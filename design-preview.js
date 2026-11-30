@@ -15,6 +15,7 @@ const none=v=>/^(?:No|None|Not supplied|Without)$/i.test(v);
 
 let selectedFloor='DMA2';
 const floorNames=['DMA2','DMA4','ZPH_009','ZPH_011','ZPH_014','ZSC_011','ZSC_016'];
+const floorLabel=f=>floorNames.includes(f)?'Mẫu '+(floorNames.indexOf(f)+1):'';
 function normalizeDesign(v){
  if(v._normalized)return v;
  const o={...v,_normalized:true,_floor:floorNames.includes(v._floor)?v._floor:selectedFloor};
@@ -147,7 +148,7 @@ async function collectDesign(v){
  const items=[];
  async function item(title,details,load,resolve,w,h){const o={title,details,missing:[],src:''};items.push(o);try{const lib=await load();const plan=resolve(lib);o.missing=plan.missing;if(plan.details)o.details=plan.details;if(!o.missing.length)o.src=await composite(plan.layers,lib,w,h);}catch(e){o.missing=[{name:'Thư viện / Library',value:e.message}];}return o;}
  const val=k=>norm(v[k]);
- const cabinDetails=[['Ceiling',val('D41')+' · '+val('D42')],['Doors',val('D46')+' · '+val('D15')],['Walls',val('D43')+' '+val('D44')+' '+val('D45')],['Transom',val('D49')],['Front return',val('D52')],['Kick plate',val('D54')],['Flooring (reference)', v._floor],['COP',val('D59')+'-'+val('D61')],['Handrails',val('D64')+' · '+val('D65')],['Mirror',val('D66')]];
+ const cabinDetails=[['Ceiling',val('D41')+' · '+val('D42')],['Doors',val('D46')+' · '+val('D15')],['Walls',val('D43')+' '+val('D44')+' '+val('D45')],['Transom',val('D49')],['Front return',val('D52')],['Kick plate',val('D54')],['Flooring (reference)', floorLabel(v._floor)],['COP',val('D59')+'-'+val('D61')],['Handrails',val('D64')+' · '+val('D65')],['Mirror',val('D66')]];
  await item('Cabin / Phòng thang',cabinDetails,async()=>{await loadLibrary();return library();},lib=>resolveSpec(v,lib),705,570);
  // A single representative entrance per floor category; merge only identical actual selections.
  const seen=new Map();
@@ -207,7 +208,7 @@ async function openCombined(v){
  const old=document.getElementById('r107-design-dialog');old?.close();old?.remove();
  const d=node('dialog','','width:min(900px,95vw);max-height:94vh;border:1px solid #aebdce;border-radius:8px;padding:12px;background:white;color:#17365d;font:14px Arial;');d.id='r107-design-dialog';
  const close=node('button','Đóng / Close','float:right;padding:6px 12px;cursor:pointer');close.onclick=()=>d.close();
- const toolbar=node('div','','padding:8px 0;display:flex;align-items:center;gap:10px;');const label=node('label','Sàn đá / Flooring (reference)');label.htmlFor='r118-floor';const select=node('select','','padding:6px 12px;background:#eef6ff;color:#17365d;border:1px solid #bfd4ea;border-radius:4px');select.id='r118-floor';for(const f of floorNames)select.add(new Option(f,f));select.value=selectedFloor;toolbar.append(label,select);
+ const toolbar=node('div','','padding:8px 0;display:flex;align-items:center;gap:10px;');const label=node('label','Sàn đá / Flooring (reference)');label.htmlFor='r118-floor';const select=node('select','','padding:6px 12px;background:#eef6ff;color:#17365d;border:1px solid #bfd4ea;border-radius:4px');select.id='r118-floor';for(const f of floorNames)select.add(new Option(floorLabel(f),f));select.value=selectedFloor;toolbar.append(label,select);
  const body=node('div','Đang tải thư viện đồ họa…');d.append(close,toolbar,body);document.body.append(d);d.addEventListener('close',()=>d.remove(),{once:true});d.showModal();let generation=0;
  async function draw(){const g=++generation;selectedFloor=select.value;body.textContent='Đang render…';try{const items=await collectDesign({...v,_floor:selectedFloor});if(!d.isConnected||g!==generation)return;body.innerHTML='<style>'+designCSS+'</style><h2>Render Design · A4 Portrait</h2>'+designMarkup(items,v);const missing=items.filter(x=>!x.src&&x.missing.length);if(missing.length){const warning=node('details','','margin-top:10px;color:#77541c;font-size:12px');warning.append(node('summary','Chi tiết chưa có đồ họa / Missing artwork'));for(const item of missing)warning.append(node('p',item.title+': '+item.missing.map(m=>m.name+' · '+m.value).join('; ')));body.append(warning);}}catch(e){if(g===generation)body.textContent=e.message;}}
  select.onchange=draw;await draw();
