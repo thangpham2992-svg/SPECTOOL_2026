@@ -145,6 +145,7 @@ function displayRuns(value,english,mixed,hints){
  let rest=source;
  function plain(chunk){
   for(const part of chunk.split(/\r?\n/)){
+   if(/^Chỉ áp dụng cho thang |^Only apply for /i.test(part)){runs.push({text:(runs.length?'\n':'')+part.trim(),scope:true});continue}
    if(/\/\d+\s*thang$/i.test(part)){add(part,false);continue}
    const pair=labelParts(part);
    if(pair){add(pair[0],false);add(pair[1],true)}
@@ -241,7 +242,7 @@ function groupSheet(template,cars,featureNotes,wideExcel=false){
   const r={...row,a:row.a.replace(/Cửa chống cháy\s*\(Fireproof door\)|Giới hạn chịu lửa cửa tầng(?:\n|\s*\()Entrance Fire resistance \/ Fire rating\)?/gi,'GHCL\nFire resistance rating'),quantity:row.quantity||/^\s*(?:Số lượng(?: thang)?|Quantity)\s*(?:\(|$)/iu.test(row.a.split(/\r?\n/)[0])};
   if(r.quantity&&!r.a&&r.values.some(v=>/\bsets?\b/i.test(v||'')))r.lower=true;
   // R112: quantity stays on a single row in the Excel summary.
-  if(wideExcel&&r.quantity)return r.a?[r]:[];
+  if(r.quantity)return r.a?[{...r,upper:false,lower:false}]:[];
   if(r.heading||r.upper||r.lower)return [r];
   const pairs=r.values.map(splitTranslation);
   if(!pairs.some(Boolean))return [r];
@@ -261,7 +262,7 @@ function groupSheet(template,cars,featureNotes,wideExcel=false){
    configs.get(config).push(peers.length?peers.map(c=>c.name).join('+'):car.name);
   });
   if(configs.size===1&&types.every(Boolean))return configs.keys().next().value;
-  return [...configs].map(([config,names])=>names.join(', ')+': '+config).join('\n');
+  return [...configs].map(([config,names])=>config+'\nChỉ áp dụng cho thang '+names.join(', ')).join('\n');
  }
  function bilingualBreak(i){
   const upper=body[i],lower=body[i+1];
@@ -328,7 +329,7 @@ function groupSheet(template,cars,featureNotes,wideExcel=false){
    const split=body.slice(index,end+1).some(item=>item.b);
    labelEnd=end;
    const note=r.itpTypes.some(Boolean)&&!body[index-1]?.itpTypes.some(Boolean)?itpNotes(r.itpTypes):'';
-   values.push([0,r.a+(note?'\n'+note:''),split?1:2,'label',end-index+1,end===index?edges:15,Boolean(r.lower&&r.a&&!hasVN(r.a)),[],false,scopeNote]);
+   values.push([0,r.a+(note?'\n'+note:''),split?1:2,'label',end-index+1,end===index?edges:15,Boolean(r.lower&&r.a&&!hasVN(r.a)),[],false,note&&/Chỉ áp dụng cho thang /.test(note)?'':scopeNote]);
   }
   if(r.b){
    let end=index;
@@ -345,7 +346,7 @@ function groupSheet(template,cars,featureNotes,wideExcel=false){
    const emphasizeIdentity=(/Manufacturer/i.test(r.a)&&value.trim()==='MITSUBISHI ELECTRIC')||
       (/Model/i.test(r.a)&&/^NEXIEZ-MRL?\b/i.test(value.trim()));
    // Write elevator quantities as real XLSX numbers, not numeric-looking text.
-   if(wideExcel&&r.quantity&&r.a){
+   if(r.quantity&&r.a){
     const qty=/^\s*(\d+)\s*(?:thang\s*(?:\(\s*\d+\s*sets?\s*\))?|sets?)?\s*\.?\s*$/i.exec(value);
     if(qty&&Number.isSafeInteger(Number(qty[1])))value=Number(qty[1]);
    }
@@ -431,6 +432,8 @@ async function buildPairBook(cars,compactHidden=true,splitForPrint=false){
    zip.file('xl/worksheets/_rels/sheet'+n+'.xml.rels',(await read('xl/worksheets/_rels/sheet1.xml.rels')).replace('drawing1.xml','drawing'+n+'.xml'));
    content=content.replace('</Types>','<Override PartName="/'+drawingPath+'" ContentType="application/vnd.openxmlformats-officedocument.drawing+xml"/></Types>');
   }
+  await window.SPEC_EXPORT.numericQuantityExport(zip,sheet);
+  await window.SPEC_EXPORT.alignProjectItemExport(zip,sheet);
   if(compactHidden)await window.SPEC_EXPORT.compactHiddenExport(zip,sheet,path);
   sheetXml=new XMLSerializer().serializeToString(sheet);
   zip.file(path,sheetXml);

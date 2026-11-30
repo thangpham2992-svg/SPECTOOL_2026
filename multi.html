@@ -1720,7 +1720,7 @@ function updateModeLinks(model){
   a.onclick=e=>{if(e.ctrlKey||e.metaKey||e.shiftKey||e.altKey)return;e.preventDefault();openSpecMode(mode,model)};
  }
 }
-</script><script src="multi.js?v=R144"></script><script>
+</script><script src="multi.js?v=R146"></script><script>
 (()=>{const head=document.querySelector('.flat-head'),menus=[...head.querySelectorAll('.flat-menu')];
 const shut=()=>menus.forEach(m=>m.open=false);
 head.addEventListener('click',e=>{const toggle=e.target.closest('summary');if(toggle){for(const m of menus)if(m!==toggle.parentElement)m.open=false}else if(e.target.closest('button'))shut()});
