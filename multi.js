@@ -58,7 +58,7 @@ window.addEventListener('message',async e=>{
 function createFrame(name,frameModel){
  const frame=make('iframe');frame.title=name;frame.hidden=true;
  const ready=new Promise(resolve=>frame.addEventListener('load',resolve,{once:true}));
- frame.src='spec.html?v=R116&model='+frameModel;document.querySelector('main').append(frame);
+ frame.src='spec.html?v=R117&model='+frameModel;document.querySelector('main').append(frame);
  return {name,frame,ready,location:{text:""},commercial:{}};
 }
 function add(){
@@ -392,7 +392,7 @@ function inactiveValue(item,section){
 // Display-only labels: never change source keys, options or exported descriptions.
 function summaryFieldTitle(f,section){
  const title=String(f.title||'');
- if(section==='V'&&/^FE-C30(?:\s*·|\s*$)/i.test(title))return 'FE-C30 · Vận hành khẩn cấp cho lực lượng chữa cháy QC06';
+ if(section==='V'&&/^FE-C30(?:\s*·|\s*$)/i.test(title))return 'FE HK with MELCO switch FE-C30 · Vận hành khẩn cấp cho lực lượng chữa cháy QC06';
  const dimensionCells=isMRL?['D28','D29','D30','D31','D32','D33','D34','D35','D36','D37']:['D29','D30','D31','D32','D33','D34','D35','D36','D37','D38','D39','D40','D41'];
  const dimension=section==='II'&&(dimensionCells.includes(f.sourceCell||f.key)||/^(?:AA|BB|HL|JJ|HH|AH|BH|AM|BM|MH|TR|Travel|OH|PD)\s*[-–—]/i.test(title));
  if(dimension&&!/\bmm\b/i.test(title))return title+' (mm)';

@@ -216,7 +216,7 @@ function sourceFeatureRows(){
  if($('model').value==='MR' && fromSource.length && !fromSource.some(f=>f.code==='FE-C30')){
   const def=(xrules().features||[]).find(f=>f.code==='FE-C30');
   if(def){const idx=fromSource.findIndex(f=>f.code==='FE');
-   fromSource.splice(idx>=0?idx+1:0,0,{...def,vi:window.SPEC_CEILING_EXIT.vi,en:window.SPEC_CEILING_EXIT.en,cell:'FE_C30',virtual:true,apply:0,table:'TblFeature_Emergency'});
+   fromSource.splice(idx>=0?idx+1:0,0,{...def,vi:window.SPEC_CEILING_EXIT.vi,en:'FE HK with MELCO switch FE-C30 — '+window.SPEC_CEILING_EXIT.en,cell:'FE_C30',virtual:true,apply:0,table:'TblFeature_Emergency'});
   }
  }
  if($('model').value==='MRL') fromSource.push(...(window.SPEC_V52_FEATURES?.virtual('MRL',db)||[]));
@@ -817,7 +817,7 @@ function renderFeatures(){
   // NSCR-C and NSCR-H are independent options; the card-reader variant
   // must never lock or overwrite the card-reader-free NSCR-C selection.
   if($('model').value==='MR'&&['FE','FE-C30'].includes(fCode)&&window.SPEC_CEILING_EXIT.sized('MR',currentValue('D45'))){
-   disabled=true;line.title='Trần FEVN10 sử dụng FE Hongkong C30.';
+   disabled=true;line.title='Trần FEVN10 sử dụng FE HK (FE-C30).';
   }
   if(fCode==='NSCR-C'){
     const model=$('model').value;
@@ -946,7 +946,7 @@ function renderITPOptions(line){
  }
  select.onchange=()=>{changes[cell]=select.value;invalidateCheck();status('Đã cập nhật loại ITP. Vui lòng chạy lại Check Spec.')};
  area.append(label,select);
- if(options.length===1){const hint=document.createElement('small');hint.textContent='FE / FE Hong Kong: bắt buộc chọn loại 3 Master Stations.';area.append(hint)}
+ if(options.length===1){const hint=document.createElement('small');hint.textContent='FE / FE HK (FE-C30): bắt buộc chọn loại 3 Master Stations.';area.append(hint)}
  line.append(area);
 }
 
@@ -2656,7 +2656,7 @@ function renderAllSpecRows(){
  // R106: the toolbar button is present at the top, independent of the section layout.
  const renderButton=$('render-cabin-top');
  if(renderButton){
-  const enabled=$('model').value==='MRL'&&window.parent===window;
+  const enabled=['MR','MRL'].includes($('model').value)&&window.parent===window;
   renderButton.hidden=!enabled;
   renderButton.style.display=enabled?'':'none';
   renderButton.onclick=null;
@@ -2664,7 +2664,7 @@ function renderAllSpecRows(){
    const button=renderButton;
    button.onclick=async()=>{
     const values=designSnapshot();button.disabled=true;
-    try{const preview=await loadDesignPreview();if($('model').value==='MRL')await preview.open(values);}
+    try{const preview=await loadDesignPreview();if($('model').value===values._model)await preview.open(values);}
     catch(e){alert(e.message);}finally{button.disabled=false;}
    };
   }
@@ -3354,21 +3354,21 @@ async function exportFinalExcel(){
 let designPreviewLoading;
 function loadDesignPreview(){
  if(window.R105_CABIN_PREVIEW?.collectDesign)return Promise.resolve(window.R105_CABIN_PREVIEW);
- if(!designPreviewLoading)designPreviewLoading=new Promise((resolve,reject)=>{const script=document.createElement('script');script.src='design-preview.js?v=R109';script.onload=()=>window.R105_CABIN_PREVIEW?.collectDesign?resolve(window.R105_CABIN_PREVIEW):reject(Error('Invalid design engine'));script.onerror=()=>{script.remove();reject(Error('Không tải được engine đồ họa.'))};document.head.append(script);}).catch(e=>{designPreviewLoading=null;throw e});
+ if(!designPreviewLoading)designPreviewLoading=new Promise((resolve,reject)=>{const script=document.createElement('script');script.src='design-preview.js?v=R120';script.onload=()=>window.R105_CABIN_PREVIEW?.collectDesign?resolve(window.R105_CABIN_PREVIEW):reject(Error('Invalid design engine'));script.onerror=()=>{script.remove();reject(Error('Không tải được engine đồ họa.'))};document.head.append(script);}).catch(e=>{designPreviewLoading=null;throw e});
  return designPreviewLoading;
 }
-function designSnapshot(){const values={};for(const cell of ['C7','C8','D14','D15','D16','D18','D41','D42','D43','D44','D45','D46','D47','D48','D49','D50','D51','D52','D53','D54','D55','D59','D60','D61','D62','D64','D65','D66','D71','E71','F71','D72','E72','F72','E73','F73','E74','F74','E75','E76','E77','E78','E79','E80','E81','E82','E83','HL_MAIN','HL_OTHER','HL_TOP'])values[cell]=activeInput(cell)?.value??currentValue(cell);return values;}
+function designSnapshot(){const values={_model:$('model').value};for(const cell of ['C7','C8','HL_MAIN','HL_OTHER','HL_TOP',...Array.from({length:75},(_,i)=>'D'+(i+10)),...Array.from({length:15},(_,i)=>'E'+(i+70)),...Array.from({length:15},(_,i)=>'F'+(i+70))])values[cell]=activeInput(cell)?.value??currentValue(cell);return values;}
 async function exportFinalPdf(){
  if(!canExportBriefly())return;
  const button=$('final-pdf');button.disabled=true;
- const designValues=$('model').value==='MRL'&&window.parent===window?designSnapshot():null;
+ const designValues=window.parent===window?designSnapshot():null;
  // Create window in direct click handler to avoid browser popup blockers during async processing.
  const popup=window.open('','_blank');
  if(popup){popup.document.write('<!doctype html><html><meta charset="utf-8"><title>Creating A4 Preview</title><body>Đang tạo A4 PDF / Preparing A4 layout...</body></html>');popup.document.close();}
  try{
   const result=await buildFinalExport();
   let design=null;
-  if(designValues&&result.model==='MRL'){
+  if(designValues&&['MR','MRL'].includes(result.model)){
    try{const preview=await loadDesignPreview();const items=await preview.collectDesign(designValues);const hasImage=items.some(x=>x.src);design={markup:hasImage?preview.designMarkup(items,designValues):'',css:preview.designCSS,warning:hasImage?'':'Thư viện chưa đủ dữ liệu để tái tạo đồ họa. Không thêm trang phối cảnh: '+items.flatMap(x=>x.missing.map(m=>m.name+': '+m.value)).join(' | ')};}
    catch(e){design={warning:'Không thể tải đồ họa: '+e.message};}
   }

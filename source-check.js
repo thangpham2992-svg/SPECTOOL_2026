@@ -150,10 +150,10 @@ window.SPEC_SOURCE_CHECK=function(model,changes,db){
  }
 
  if(model==='MR'&&window.SPEC_CEILING_EXIT.c30Selected(changes)&&['1','TRUE','V','✓'].includes(String(value('SpecForm','A93').value).toUpperCase())){
-  issue('Feature!FE-exclusive','FE_C30','FE và FE Hongkong C30 chỉ được chọn một phương án.');
+  issue('Feature!FE-exclusive','FE_C30','FE và FE HK (FE-C30) chỉ được chọn một phương án.');
  }
  if(model==='MR'&&window.SPEC_CEILING_EXIT.sized(model,value('SpecForm','D45').value)&&!window.SPEC_CEILING_EXIT.c30Selected(changes)){
-  issue('Feature!Ceiling-FE-C30','FE_C30','Trần FEVN10 yêu cầu chọn FE Hongkong C30 tại mục V – Tính năng khẩn cấp.');
+  issue('Feature!Ceiling-FE-C30','FE_C30','Trần FEVN10 yêu cầu chọn FE HK (FE-C30) tại mục V – Tính năng khẩn cấp.');
  }
  // Alpha-specific additions, with MR legacy logic unchanged except the 2-stop Travel cap.
  if(window.SPEC_ALPHA_5865){
@@ -487,7 +487,7 @@ window.SPEC_SOURCE_CHECK=function(model,changes,db){
    verified.push('MRL Version02: AECC/AECH, AECH/AIL, AIL control + Hall Lantern, FHL/Hall Lantern');
  }
  // ITP selection: a required and operation-dependent option whenever ITP feature is enabled.
- // Values and FE/FE Hong Kong constraint are sourced from DataTable!DN:DP.
+ // Values and FE/FE HK (FE-C30) constraint are sourced from DataTable!DN:DP.
  {
   const itpRow=model==='MR'?175:177,itpInput='H'+itpRow;
   const selected=value('SpecForm','A'+itpRow),kind=value('SpecForm',itpInput);
@@ -506,7 +506,7 @@ window.SPEC_SOURCE_CHECK=function(model,changes,db){
    else if(!choice)issue('ITP!Required',itpInput,'Vui lòng chọn loại ITP');
    else if(!options.some(x=>x.name===choice))issue('ITP!Option',itpInput,'Loại ITP không phù hợp hệ điều khiển hiện tại');
    else if(group==='1C-2BC'&&(feActive.value===1||feActive.value===true||String(feActive.value).toUpperCase()==='V')&&!options.some(x=>x.name===choice&&x.mandatory))
-    issue('ITP!FE',itpInput,'FE / FE Hong Kong yêu cầu 6V Single – 3 Master Stations');
+    issue('ITP!FE',itpInput,'FE / FE HK (FE-C30) yêu cầu 6V Single – 3 Master Stations');
    else verified.push('SpecForm!'+itpInput+' — ITP/Operation/FE');
   }
  }

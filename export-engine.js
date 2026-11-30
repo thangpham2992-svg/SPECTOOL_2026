@@ -327,7 +327,7 @@
      }
    }
    // Mirror weight adjustment is calculated in Excel only; do not append note in Export.
-   // MR FE-Hongkong (FE-C30): the historical template omits a dedicated row.
+   // MR FE HK (FE-C30): the historical template omits a dedicated row.
    // In this variant the existing FE bilingual export slot represents FE-C30.
    // Avoid adding rows to the XLSX layout or mislabeling standard FE.
    if(model==='MR' && window.SPEC_CEILING_EXIT.c30Selected(changes)){
@@ -335,9 +335,9 @@
      if(heading)hiddenRows.delete(cellRow(heading));
      hiddenRows.delete(93);hiddenRows.delete(94);
      cells.D93='FE-C30';cells.D94='FE-C30';
-     cells.A93='(FE-C30) FE-Hongkong with MELCO switch';
+     cells.A93='FE HK with MELCO switch FE-C30';
      cells.C93=window.SPEC_CEILING_EXIT.en;
-     cells.A94='Vận hành khẩn cấp chữa cháy FE Hongkong (FE-C30)';
+     cells.A94='Vận hành khẩn cấp chữa cháy FE HK (FE-C30)';
      cells.C94=window.SPEC_CEILING_EXIT.vi;
      includedFeatures.push({group:'Emergency',code:'FE-C30',row:null,option:'A',exportRows:[93,94]});
    }
