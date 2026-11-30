@@ -143,12 +143,17 @@ async function composite(layers,lib,w,h){
  const images=await Promise.all(layers.map(name=>new Promise((resolve,reject)=>{const img=new Image();img.onload=()=>resolve(img);img.onerror=()=>reject(Error('Không đọc được ảnh: '+name));img.src='data:image/webp;base64,'+lib.images[name];})));
  ctx.imageSmoothingEnabled=true;ctx.imageSmoothingQuality='high';for(const img of images)ctx.drawImage(img,0,0,w,h);return canvas.toDataURL('image/png');
 }
+function designKey(v){
+ v=normalizeDesign(v);
+ const keys=['D14','D15','D16',...Array.from({length:26},(_,i)=>'D'+(41+i)),...Array.from({length:2},(_,i)=>'D'+(71+i)),...Array.from({length:13},(_,i)=>'E'+(71+i)),...Array.from({length:4},(_,i)=>'F'+(71+i)),'HL_MAIN','HL_OTHER','HL_TOP'];
+ return JSON.stringify([v._model,v._floor,v._model!=='MR'&&Number(v.D18)===2,...keys.map(k=>norm(v[k]))]);
+}
 async function collectDesign(v){
  v=normalizeDesign(v);
  const items=[];
  async function item(title,details,load,resolve,w,h){const o={title,details,missing:[],src:''};items.push(o);try{const lib=await load();const plan=resolve(lib);o.missing=plan.missing;if(plan.details)o.details=plan.details;if(!o.missing.length)o.src=await composite(plan.layers,lib,w,h);}catch(e){o.missing=[{name:'Thư viện / Library',value:e.message}];}return o;}
  const val=k=>norm(v[k]);
- const cabinDetails=[['Ceiling',val('D41')+' · '+val('D42')],['Doors',val('D46')+' · '+val('D15')],['Walls',val('D43')+' '+val('D44')+' '+val('D45')],['Transom',val('D49')],['Front return',val('D52')],['Kick plate',val('D54')],['Flooring (reference)', floorLabel(v._floor)],['COP',val('D59')+'-'+val('D61')],['Handrails',val('D64')+' · '+val('D65')],['Mirror',val('D66')]];
+ const cabinDetails=[['Ceiling',val('D41')+' · '+val('D42')],['Doors',[val('D46'),val('D46')==='Painted'?val('D47'):/Laminated|Pattern-printed/.test(val('D46'))?val('D48'):'',val('D15')].filter(Boolean).join(' · ')],['Walls',[val('D43'),val('D43')==='Painted'?val('D44'):/Laminated|Pattern-printed/.test(val('D43'))?val('D45'):''].filter(Boolean).join(' · ')],['Transom',[val('D49'),val('D49')==='Painted'?val('D50'):/Laminated|Pattern-printed/.test(val('D49'))?val('D51'):''].filter(Boolean).join(' · ')],['Front return',[val('D52'),val('D52')==='Painted'?val('D53'):''].filter(Boolean).join(' · ')],['Kick plate',val('D54')],['Flooring (reference)', floorLabel(v._floor)],['COP',val('D59')+'-'+val('D61')],['Handrails',val('D64')+' · '+val('D65')],['Mirror',val('D66')]];
  await item('Cabin / Phòng thang',cabinDetails,async()=>{await loadLibrary();return library();},lib=>resolveSpec(v,lib),705,570);
  // A single representative entrance per floor category; merge only identical actual selections.
  const seen=new Map();
@@ -163,7 +168,7 @@ async function collectDesign(v){
  return items;
 }
 const esc107=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const designCSS=`.r107-design{font:8pt Arial,sans-serif;color:#20344c;line-height:1.22}.r107-design h2{font-size:12pt;margin:2mm 0 1.5mm;color:#17365d;border-bottom:1px solid #a8bacb;padding-bottom:1mm}.r107-design h3{font-size:8.5pt;margin:0 0 1mm;color:#17365d}.r107-design .design-meta{font-size:9pt;margin-bottom:2mm;overflow-wrap:anywhere}.r107-cabin{display:grid;grid-template-columns:61% 39%;gap:2mm;align-items:start}.r107-design img{display:block;max-width:100%;object-fit:contain;margin:auto}.r107-cabin img{width:100%;height:auto;aspect-ratio:705/570;max-height:93mm}.r107-design dl{margin:0;font-size:7.2pt;line-height:1.15;overflow-wrap:anywhere}.r107-design dt{font-weight:bold;margin-top:.6mm}.r107-design dd{margin:0}.r107-halls{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:2mm}.r107-halls.one{grid-template-columns:1fr}.r107-halls.two{grid-template-columns:repeat(2,minmax(0,1fr))}.r107-halls.two .r107-hallbody{display:grid;grid-template-columns:48% 52%;gap:1.5mm;align-items:start}.r107-halls.two .r107-missing{grid-column:1/-1}.r107-halls.one .r107-hallbody{display:grid;grid-template-columns:40% 60%;align-items:start;gap:3mm}.r107-halls img{height:58mm;width:auto;aspect-ratio:405/570;max-width:100%}.r107-halls:not(.one):not(.two) dl{font-size:6.6pt}.r107-missing{border:1px solid #d8b980;background:#fff8eb;padding:2mm;color:#77541c;font-size:7.5pt;overflow-wrap:anywhere}.r107-design .design-note{font-size:7pt;color:#546476;margin:2mm 0 0}.r107-hallbody{min-width:0}.r107-design .r107-hall{min-width:0}
+const designCSS=`.design-en{color:#245a86;font-style:italic;font-weight:400}.r107-design dd .design-en{display:block}.r107-design-page .spec-masthead{font-family:Arial,sans-serif;margin-bottom:3mm}.r107-design-page .spec-company{font-size:10pt;font-weight:bold}.r107-design-page .spec-address{font-size:7.5pt;font-weight:400}.r107-design-page .spec-logo-row{height:15mm;display:flex;align-items:center}.r107-design-page .spec-logo{width:33mm;max-height:15mm;object-fit:contain}.r107-design-page .spec-report-title{text-align:center;margin:1mm 0 2mm}.r107-design-page .r107-design dl{line-height:1.12}.r107-design{font:8pt Arial,sans-serif;color:#20344c;line-height:1.22}.r107-design h2{font-size:12pt;margin:2mm 0 1.5mm;color:#17365d;border-bottom:1px solid #a8bacb;padding-bottom:1mm}.r107-design h3{font-size:8.5pt;margin:0 0 1mm;color:#17365d}.r107-design .design-meta{font-size:9pt;margin-bottom:2mm;overflow-wrap:anywhere}.r107-cabin{display:grid;grid-template-columns:61% 39%;gap:2mm;align-items:start}.r107-design img{display:block;max-width:100%;object-fit:contain;margin:auto}.r107-cabin img{width:100%;height:auto;aspect-ratio:705/570;max-height:93mm}.r107-design dl{margin:0;font-size:7.2pt;line-height:1.15;overflow-wrap:anywhere}.r107-design dt{font-weight:bold;margin-top:.6mm}.r107-design dd{margin:0}.r107-halls{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:2mm}.r107-halls.one{grid-template-columns:1fr}.r107-halls.two{grid-template-columns:repeat(2,minmax(0,1fr))}.r107-halls.two .r107-hallbody{display:grid;grid-template-columns:48% 52%;gap:1.5mm;align-items:start}.r107-halls.two .r107-missing{grid-column:1/-1}.r107-halls.one .r107-hallbody{display:grid;grid-template-columns:40% 60%;align-items:start;gap:3mm}.r107-halls img{height:58mm;width:auto;aspect-ratio:405/570;max-width:100%}.r107-halls:not(.one):not(.two) dl{font-size:6.6pt}.r107-missing{border:1px solid #d8b980;background:#fff8eb;padding:2mm;color:#77541c;font-size:7.5pt;overflow-wrap:anywhere}.r107-design .design-note{font-size:7pt;color:#546476;margin:2mm 0 0}.r107-hallbody{min-width:0}.r107-design .r107-hall{min-width:0}
 /* R109: A4 appendix uses the actual printable space below the masthead. */
 .r107-design-page .r107-design{display:flex;flex-direction:column;box-sizing:border-box;gap:1.4mm;min-height:0;}
 .r107-design-page .design-meta{flex:none;margin-bottom:0;font-size:9pt;}
@@ -191,18 +196,24 @@ const designCSS=`.r107-design{font:8pt Arial,sans-serif;color:#20344c;line-heigh
 .r107-design-page .only-hall .r107-halls.two img,.r107-design-page .r107-halls.three img{object-position:center;}
 .r107-design-page .r107-design.compact-details dl{font-size:7.2pt;line-height:1.1;}
 `;
+const detailLabels={'Ceiling':'Trần cabin','Doors':'Cửa','Walls':'Vách cabin','Transom':'Đố cửa trên','Front return':'Vách trước','Kick plate':'Viền chân vách','Flooring (reference)':'Sàn đá (tham khảo)','COP':'Bảng điều khiển','Handrails':'Tay vịn','Mirror':'Gương','Jamb':'Khung bao','PIV':'Hộp gọi có hiển thị (PIV)','HBV':'Hộp gọi (HBV)','PIH / PID':'Đèn báo tầng (PIH / PID)','Hall Lantern':'Đèn báo chiều'};
+const vocab=[['Hairline stainless-steel','Inox sọc nhuyễn'],['Mirror stainless-steel','Inox gương'],['SUS-HL','Inox sọc nhuyễn'],['SUS-M','Inox gương'],['SUS-Shiny vibration','Inox hoa văn rung bóng'],['Shiny vibration','Inox hoa văn rung bóng'],['Pattern-printed steel sheet PPS','Thép in hoa văn PPS'],['Laminated steel sheet','Thép phủ màng trang trí'],['Painted steel sheet','Thép phủ sơn'],['Painted','Phủ sơn'],['Dark gray','Xám đậm'],['Aluminum','Nhôm'],['1 pc on rear wall','1 thanh tại vách sau'],['1 pc on right side wall','1 thanh tại vách phải'],['1 pc on left side wall','1 thanh tại vách trái'],['2 pcs on both side walls','2 thanh tại hai vách bên'],['2 pcs on rear & right side wall','2 thanh tại vách sau và phải'],['2 pcs on rear & left side wall','2 thanh tại vách sau và trái'],['3 pcs on 3 walls','3 thanh tại ba vách'],['By local','Cung cấp trong nước'],['Not supplied','Không cung cấp']];
+function viValue(s){let r=norm(s);for(const [en,vi] of vocab)r=r.replaceAll(en,vi);return r;}
+function enValue(s){return norm(s).replace(/Mẫu (\d+)/g,'Sample $1');}
 function designMarkup(items,v,onlyVi=false){
  const e=esc107;
  const shown=x=>{const s=norm(x);return s&&!/^(?:No|None|Not supplied|Without|Không cung cấp(?:\s*\(Not supplied\))?)$/i.test(s)};
- const details=o=>'<dl>'+o.details.filter(([k,x])=>shown(x)).map(([k,x])=>'<div><dt>'+e(k)+'</dt><dd>'+e(x)+'</dd></div>').join('')+'</dl>';
+ const bilingual=(vi,en)=>e(vi)+(onlyVi?'':' <em class="design-en">/ '+e(en)+'</em>');
+ const details=o=>'<dl>'+o.details.filter(([k,x])=>shown(x)).map(([k,x])=>{const vi=viValue(x),en=enValue(x);return '<div><dt>'+bilingual(detailLabels[k]||k,k)+'</dt><dd>'+e(vi)+(!onlyVi&&vi!==en?'<em class="design-en">'+e(en)+'</em>':'')+'</dd></div>';}).join('')+'</dl>';
+ const floorTitle=s=>s.split(' · ').map(part=>{const a=part.split(' / ');return bilingual(a[1]||a[0],a[0]);}).join(' · ');
  const content=o=>o.src?'<img width="'+(o===items[0]?705:405)+'" height="570" alt="'+e(o.title)+'" src="'+o.src+'">'+details(o):'';
  const cabin=items[0];
  const halls=items.slice(1).filter(o=>o.src);
- const hallBlock=halls.length?'<div class="design-section hall-section"><h2>IV. Phối cảnh cửa tầng / Landing design</h2><div class="r107-halls'+(halls.length===1?' one':halls.length===2?' two':' three')+'">'+halls.map(o=>'<div class="r107-hall"><h3>'+e(o.title)+'</h3><div class="r107-hallbody">'+content(o)+'</div></div>').join('')+'</div></div>':'';
- return '<div class="r107-design'+(cabin.src?(halls.length?'':' only-cabin'):' only-hall')+'"><div class="design-meta"><b>Công trình / Project:</b> '+e(v.C7)+' &nbsp; <b>Hạng mục / Item:</b> '+e(v.C8)+'<br><b>Model:</b> '+(v._model==='MR'?'NEXIEZ-MR':'NEXIEZ-MRL Version2')+'</div>'+
-  (cabin.src?'<div class="design-section cabin-section"><h2>III. Phối cảnh cabin / Cabin design</h2><div class="r107-cabin">'+content(cabin)+'</div></div>':'')+
+ const hallBlock=halls.length?'<div class="design-section hall-section"><h2>'+bilingual('II. Phối cảnh cửa tầng','Landing design')+'</h2><div class="r107-halls'+(halls.length===1?' one':halls.length===2?' two':' three')+'">'+halls.map(o=>'<div class="r107-hall"><h3>'+floorTitle(o.title)+'</h3><div class="r107-hallbody">'+content(o)+'</div></div>').join('')+'</div></div>':'';
+ return '<div class="r107-design'+(cabin.src?(halls.length?'':' only-cabin'):' only-hall')+'"><div class="design-meta"><b>'+bilingual('Công trình','Project')+':</b> '+e(v.C7)+' &nbsp; <b>'+bilingual('Hạng mục','Item')+':</b> '+e(v.C8)+(v._location?' &nbsp; <b>'+bilingual('Vị trí','Location')+':</b> '+e(v._location):'')+'<br><b>'+bilingual('Mã hiệu','Model')+':</b> '+(v._model==='MR'?'NEXIEZ-MR':'NEXIEZ-MRL Version2')+'</div>'+
+  (cabin.src?'<div class="design-section cabin-section"><h2>'+bilingual('I. Phối cảnh cabin','Cabin design')+'</h2><div class="r107-cabin">'+content(cabin)+'</div></div>':'')+
   hallBlock+
-  '<p class="design-note">Hình ảnh mang tính chất tham khảo.</p></div>';
+  '<p class="design-note">'+bilingual('Hình ảnh mang tính chất tham khảo.','Images are for reference only.')+'</p></div>';
 }
 async function openCombined(v){
  const old=document.getElementById('r107-design-dialog');old?.close();old?.remove();
@@ -213,6 +224,6 @@ async function openCombined(v){
  async function draw(){const g=++generation;selectedFloor=select.value;body.textContent='Đang render…';try{const items=await collectDesign({...v,_floor:selectedFloor});if(!d.isConnected||g!==generation)return;body.innerHTML='<style>'+designCSS+'</style><h2>Render Design · A4 Portrait</h2>'+designMarkup(items,v);const missing=items.filter(x=>!x.src&&x.missing.length);if(missing.length){const warning=node('details','','margin-top:10px;color:#77541c;font-size:12px');warning.append(node('summary','Chi tiết chưa có đồ họa / Missing artwork'));for(const item of missing)warning.append(node('p',item.title+': '+item.missing.map(m=>m.name+' · '+m.value).join('; ')));body.append(warning);}}catch(e){if(g===generation)body.textContent=e.message;}}
  select.onchange=draw;await draw();
 }
-window.R105_CABIN_PREVIEW={open:openCombined,resolveSpec,hallSpec,collectDesign,designMarkup,designCSS};
+window.R105_CABIN_PREVIEW={open:openCombined,resolveSpec,hallSpec,collectDesign,designMarkup,designCSS,designKey};
 
 })();

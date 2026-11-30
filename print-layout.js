@@ -58,7 +58,7 @@
      const pr=q(run,'rPr');
      const italic=!!q(pr,'i'),rgb=attr(q(pr,'color'),'rgb','');
      const blue=/^(?:FF)?245A86$/i.test(rgb);
-     const rawHtml=esc(str).replace(/\r\n|\r|\n/g,'<br>');
+     const rawHtml=esc(str.normalize('NFC')).replace(/\r\n|\r|\n/g,'<br>');
      const b=q(pr,'b'),bold=b&&!['0','false'].includes(attr(b,'val','1'));
      const html=bold?'<strong>'+rawHtml+'</strong>':rawHtml;
      const explicitColor=/^(?:[0-9a-f]{2})?[0-9a-f]{6}$/i.test(rgb)?'#'+rgb.slice(-6):'';
@@ -133,13 +133,13 @@
            if(!fits())throw Error('Một nhóm dòng quá dài cho khổ giấy hiện tại. Hãy chọn A4 ngang hoặc giảm nội dung.');
          }
        }
-       if(!summary){
-         const template=document.getElementById('r107-design-template');
-         if(template&&sources[0]){
+       {
+         for(const template of document.querySelectorAll('template.r122-design-template')){
+           if(!sources[0])continue;
            const page=document.createElement('article');page.className='spec-print-page r107-design-page';
            const content=document.createElement('div');content.className='spec-page-content';page.append(content);
            const header=sources[0].querySelector('.spec-masthead')?.cloneNode(true);
-           if(header){const heading=header.querySelector('.spec-report-title');if(heading)heading.innerHTML='<span class="report-title-vi">PHỐI CẢNH THIẾT KẾ</span><span class="report-title-en">Design illustration</span>';content.append(header);}
+           if(header){const heading=header.querySelector('.spec-report-title');if(heading)heading.innerHTML='<span class="report-title-vi">PHỐI CẢNH THIẾT KẾ</span>'+(template.dataset.onlyVi==='true'?'':'<span class="report-title-en">Design illustration</span>');content.append(header);}
            const block=template.content.cloneNode(true);content.append(block);
            const footer=document.createElement('div');footer.className='spec-page-number';page.append(footer);
            document.body.append(page);
@@ -343,7 +343,7 @@
      // In current MR/MRL exports Feature rows are Vietnamese FIRST, English SECOND.
      // English-to-next-Vietnamese is the boundary between DIFFERENT features,
      // not a bilingual pair; removing that edge erases an item border.
-     if(vnThenEn){
+     if(vnThenEn||(/^Số lượng/i.test(label)&&/^\d+\s*thang/i.test(upper)&&/^\d+\s*sets?\b/i.test(lower))){
        bilingualUpper.add(rn);bilingualLower.add(rn+1);
        if(sameFeature){featureBodyRows.add(rn);featureBodyRows.add(rn+1)}
      }
@@ -452,6 +452,7 @@
    table.excel em{color:#245A86;font-style:italic}
    .spec-report-title{line-height:1.32;text-align:center;font-weight:700;margin:5px 0 9px;color:#203f65}
    ${reportTitleCss}
+   tr.excel-heading td,tr.excel-heading td *{font-family:Arial,"Liberation Sans",sans-serif!important;letter-spacing:normal!important;font-variant:normal!important;text-decoration:none!important;line-height:1.35!important;}
    
    table.excel{border-collapse:collapse;border-spacing:0;table-layout:fixed;width:100%;font-size:8.2pt;line-height:1.18}
    table.excel td{padding:3px 4px;vertical-align:middle;white-space:pre-wrap;overflow-wrap:break-word;word-break:normal;line-height:1.23;min-width:0}
@@ -487,9 +488,9 @@
    `;
    return '<!doctype html><html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>'+esc(modelName)+' | A4 Portrait Specification</title><style>'+css+iosPrintCSS+numbered.css+(design?.css||'')+'</style></head><body>'+
    '<div class="print-toolbar"><div><div class="title">Bản in Spec / Print-ready Specification</div><div class="sub">'+esc(modelName)+' · '+project+' · A4 dọc · Chọn A4, tỷ lệ 100%, tắt Headers and footers nếu trình duyệt vẫn hiển thị</div>'+(design?.warning?'<div class="sub" style="color:#8c5315">'+esc(design.warning)+'</div>':'')+'</div><button disabled onclick="window.print()">In / Save as PDF</button></div>'+
-   '<main class="paper '+(model==='MRL'?'mrl-export':'')+'">'+masthead+'<table class="excel"><colgroup>'+colgroup+'</colgroup><tbody>'+printRows.join('')+'</tbody></table></main>'+(design?.markup?'<template id="r107-design-template">'+design.markup+'</template>':'')+numbered.script+'</body></html>';
+   '<main class="paper '+(model==='MRL'?'mrl-export':'')+'">'+masthead+'<table class="excel"><colgroup>'+colgroup+'</colgroup><tbody>'+printRows.join('')+'</tbody></table></main>'+(design?.markup?'<template class="r122-design-template" data-only-vi="'+Boolean(design.onlyVi)+'">'+design.markup+'</template>':'')+numbered.script+'</body></html>';
  }
- async function summaryFromXlsx(bytes,orientation){
+ async function summaryFromXlsx(bytes,orientation,design=null){
    const portrait=orientation!=='landscape',paper=portrait?'A4 dọc':'A4 ngang',numbered=numberedPrint(orientation,true);
    const zip=await JSZip.loadAsync(bytes);
    const read=async path=>parse(await zip.file(path).async('string'));
@@ -529,7 +530,8 @@
      }
      pages.push('<section><img class="logo" alt="Mitsubishi Electric" src="'+FALLBACK_LOGO+'"><table>'+cols+'<tbody>'+pre+'</tbody></table><table>'+cols+'<thead>'+head+'</thead><tbody>'+body+'</tbody></table></section>');
    }
-   return '<!doctype html><html lang="vi"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Spec Summary · '+paper+'</title><style>@page{size:A4 '+(portrait?'portrait':'landscape')+';margin:0}*{box-sizing:border-box}body{font:10pt Arial,sans-serif;color:#17365d;background:#edf1f6;margin:0}section{background:white;max-width:'+(portrait?'192':'279')+'mm;margin:12px auto;padding:4mm;break-before:page}section:first-of-type{break-before:auto}.logo{display:block;width:20mm;margin:0 0 2mm}table{width:100%;border-collapse:collapse;table-layout:fixed}td{padding:'+(portrait?'2px 2px':'2px 4px')+';overflow-wrap:anywhere}thead{display:table-header-group}tr{break-inside:avoid}.title td{text-align:center!important;text-decoration:none!important;padding:5px 2px 8px;line-height:1.32}'+reportTitleCss+'nav{position:sticky;top:0;background:#fff;padding:10px;text-align:center}button{padding:8px 16px}@media print{nav{display:none}body{background:#fff;print-color-adjust:exact;-webkit-print-color-adjust:exact}section{padding:0;margin:0;max-width:none}}'+numbered.css+'</style><body><nav>Spec Summary · '+paper+' &nbsp; <button disabled onclick="window.print()">In / Save as PDF</button></nav>'+pages.join('')+numbered.script+'</body></html>';
+   const appendices=(design?.markups||[]).map(markup=>'<template class="r122-design-template" data-only-vi="'+Boolean(design.onlyVi)+'"><header class="spec-masthead"><div class="spec-company">'+esc(design.meta?.company||'MITSUBISHI ELECTRIC VIETNAM')+'<div class="spec-address">'+esc(design.meta?.address||'')+'</div></div><div class="spec-logo-row"><img class="spec-logo" src="'+FALLBACK_LOGO+'" alt="Mitsubishi Electric"></div><h1 class="spec-report-title"><span class="report-title-vi">PHỐI CẢNH THIẾT KẾ</span>'+(design.onlyVi?'':'<span class="report-title-en">Design illustration</span>')+'</h1></header>'+markup+'</template>').join('');
+   return '<!doctype html><html lang="vi"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Spec Summary · '+paper+'</title><style>@page{size:A4 '+(portrait?'portrait':'landscape')+';margin:0}*{box-sizing:border-box}body{font:10pt Arial,sans-serif;color:#17365d;background:#edf1f6;margin:0}section{background:white;max-width:'+(portrait?'192':'279')+'mm;margin:12px auto;padding:4mm;break-before:page}section:first-of-type{break-before:auto}.logo{display:block;width:20mm;margin:0 0 2mm}table{width:100%;border-collapse:collapse;table-layout:fixed}td{padding:'+(portrait?'2px 2px':'2px 4px')+';overflow-wrap:anywhere}thead{display:table-header-group}tr{break-inside:avoid}.title td{text-align:center!important;text-decoration:none!important;padding:5px 2px 8px;line-height:1.32}'+reportTitleCss+'nav{position:sticky;top:0;background:#fff;padding:10px;text-align:center}button{padding:8px 16px}@media print{nav{display:none}body{background:#fff;print-color-adjust:exact;-webkit-print-color-adjust:exact}section{padding:0;margin:0;max-width:none}}'+numbered.css+(design?.css||'')+' @page designPortrait{size:A4 portrait;margin:0}.spec-print-page.r107-design-page{page:designPortrait;width:210mm;height:296.2mm;padding:13mm 11mm 14mm}.spec-print-page.r107-design-page .spec-page-number{right:11mm}'+ '</style><body><nav>Spec Summary · '+paper+' &nbsp; <button disabled onclick="window.print()">In / Save as PDF</button></nav>'+pages.join('')+appendices+numbered.script+'</body></html>';
  }
  window.SPEC_PRINT_LAYOUT={fromXlsx,summaryFromXlsx};
 })();

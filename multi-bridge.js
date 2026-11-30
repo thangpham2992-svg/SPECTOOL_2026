@@ -89,7 +89,17 @@ window.addEventListener('message',async event=>{
   }else   if(data.action==='pairRows'){
    if(runCheckSpec().length)throw Error('Vui lòng xử lý các mục trong Check Spec.');
    const x=await buildFinalExport(Boolean(data.payload?.includeTechDetails),false);reply.result=await window.SPEC_PRINT_LAYOUT.fromXlsx(x.data,x.model,true);
-  }else if(data.action==='summaryPrint'){const book=await buildPairBook(data.payload,false,true);reply.result=await window.SPEC_PRINT_LAYOUT.summaryFromXlsx(await book.arrayBuffer(),data.payload[0]?.orientation);
+   }else if(data.action==='designSnapshot'){reply.result=designSnapshot();
+  }else if(data.action==='summaryPrint'){
+   const book=await buildPairBook(data.payload,false,true);let design=null;
+   const entries=data.payload.filter(x=>x.designValues);
+   if(entries.length)try{
+    const engine=await loadDesignPreview(),groups=new Map(),markups=[];
+    for(const entry of entries){const v={...entry.designValues,_floor:entry.designFloor};const key=engine.designKey(v);if(!groups.has(key))groups.set(key,{v,names:[],locations:new Set()});const g=groups.get(key);g.names.push(entry.name);if(entry.location)g.locations.add(entry.location);}
+    for(const g of groups.values()){g.v.C8=g.names.join(',');g.v._location=[...g.locations].join(', ');const items=await engine.collectDesign(g.v);if(items.some(x=>x.src))markups.push(engine.designMarkup(items,g.v,entries[0].onlyVi));}
+    design={markups,css:engine.designCSS,onlyVi:entries[0].onlyVi,meta:entries[0].rows.find(r=>r.meta)?.meta};
+   }catch(e){console.warn('Summary design:',e);design={warning:'Không thể tải phối cảnh: '+e.message};}
+   reply.result=await window.SPEC_PRINT_LAYOUT.summaryFromXlsx(await book.arrayBuffer(),data.payload[0]?.orientation,design);
   }else if(data.action==='pairBook'){reply.result=await buildPairBook(data.payload);
   }else if(data.action==='excel'){
    if(runCheckSpec().length)throw Error('Vui lòng xử lý các mục trong Check Spec.');

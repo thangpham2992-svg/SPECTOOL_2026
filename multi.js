@@ -58,7 +58,7 @@ window.addEventListener('message',async e=>{
 function createFrame(name,frameModel){
  const frame=make('iframe');frame.title=name;frame.hidden=true;
  const ready=new Promise(resolve=>frame.addEventListener('load',resolve,{once:true}));
- frame.src='spec.html?v=R117&model='+frameModel;document.querySelector('main').append(frame);
+ frame.src='spec.html?v=R122&model='+frameModel;document.querySelector('main').append(frame);
  return {name,frame,ready,location:{text:""},commercial:{}};
 }
 function add(){
@@ -782,6 +782,7 @@ function checkPopup(title,failures=[],canExport=false){
   }
  }
  if(canExport)body.append(make('p',cars.map(c=>c.name).join(' · ')+' · '+(el('only-vi').checked?'Vietnamese Only':'Song ngữ')+(el('export-tech-details').checked?' · Có trích xuất chi tiết':'')+' · Chọn khổ giấy và định dạng xuất'));
+ if(canExport){const label=make('label');label.style.display='block';const check=make('input');check.type='checkbox';check.id='r122-design-export';check.checked=true;label.append(check,document.createTextNode(' Xuất kèm phối cảnh thiết kế (PDF)'));const floor=make('select');floor.id='r122-design-floor';for(const [i,code] of ['DMA2','DMA4','ZPH_009','ZPH_011','ZPH_014','ZSC_011','ZSC_016'].entries())floor.add(new Option('Mẫu '+(i+1),code));body.append(label,make('p','Sàn đá minh họa'),floor);check.onchange=()=>floor.disabled=!check.checked;}
  if(canExport||failures.some(f=>cars.includes(f.car)))appendLeadTimeResults(body);
  for(const id of ['confirmExport','confirmPdf','exportOrientation'])el(id).hidden=!canExport;
  dialog.returnValue='';if(!dialog.open)dialog.showModal();
@@ -874,6 +875,7 @@ async function run(format){
   }
   if(failures.length){if(preview&&!preview.closed)preview.close();await reportErrors(failures);main.inert=false;await checkPopup('Check Spec · Cần sửa lỗi',failures);return}
   if(format==='pdf'){
+   if(el('r122-design-export')?.checked){for(let i=0;i<cars.length;i++){book[i].designValues=await request(cars[i],'designSnapshot');book[i].designFloor=el('r122-design-floor').value;}}
    const markup=await request(cars[0],'summaryPrint',book);
    if(!preview||preview.closed)throw Error('Tab bản in đã đóng.');
    preview.document.open();preview.document.write(markup);preview.document.close();preview.document.title=projectExportName(project.get('C7'));preview.focus();

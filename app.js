@@ -3354,7 +3354,7 @@ async function exportFinalExcel(){
 let designPreviewLoading;
 function loadDesignPreview(){
  if(window.R105_CABIN_PREVIEW?.collectDesign)return Promise.resolve(window.R105_CABIN_PREVIEW);
- if(!designPreviewLoading)designPreviewLoading=new Promise((resolve,reject)=>{const script=document.createElement('script');script.src='design-preview.js?v=R120';script.onload=()=>window.R105_CABIN_PREVIEW?.collectDesign?resolve(window.R105_CABIN_PREVIEW):reject(Error('Invalid design engine'));script.onerror=()=>{script.remove();reject(Error('Không tải được engine đồ họa.'))};document.head.append(script);}).catch(e=>{designPreviewLoading=null;throw e});
+ if(!designPreviewLoading)designPreviewLoading=new Promise((resolve,reject)=>{const script=document.createElement('script');script.src='design-preview.js?v=R122';script.onload=()=>window.R105_CABIN_PREVIEW?.collectDesign?resolve(window.R105_CABIN_PREVIEW):reject(Error('Invalid design engine'));script.onerror=()=>{script.remove();reject(Error('Không tải được engine đồ họa.'))};document.head.append(script);}).catch(e=>{designPreviewLoading=null;throw e});
  return designPreviewLoading;
 }
 function designSnapshot(){const values={_model:$('model').value};for(const cell of ['C7','C8','HL_MAIN','HL_OTHER','HL_TOP',...Array.from({length:75},(_,i)=>'D'+(i+10)),...Array.from({length:15},(_,i)=>'E'+(i+70)),...Array.from({length:15},(_,i)=>'F'+(i+70))])values[cell]=activeInput(cell)?.value??currentValue(cell);return values;}
@@ -3369,7 +3369,7 @@ async function exportFinalPdf(){
   const result=await buildFinalExport();
   let design=null;
   if(designValues&&['MR','MRL'].includes(result.model)){
-   try{const preview=await loadDesignPreview();const items=await preview.collectDesign(designValues);const hasImage=items.some(x=>x.src);design={markup:hasImage?preview.designMarkup(items,designValues):'',css:preview.designCSS,warning:hasImage?'':'Thư viện chưa đủ dữ liệu để tái tạo đồ họa. Không thêm trang phối cảnh: '+items.flatMap(x=>x.missing.map(m=>m.name+': '+m.value)).join(' | ')};}
+   try{const preview=await loadDesignPreview();const items=await preview.collectDesign(designValues);const hasImage=items.some(x=>x.src);design={markup:hasImage?preview.designMarkup(items,designValues,$('only-vi').checked):'',css:preview.designCSS,onlyVi:$('only-vi').checked,warning:hasImage?'':'Thư viện chưa đủ dữ liệu để tái tạo đồ họa. Không thêm trang phối cảnh: '+items.flatMap(x=>x.missing.map(m=>m.name+': '+m.value)).join(' | ')};}
    catch(e){design={warning:'Không thể tải đồ họa: '+e.message};}
   }
   const html=await window.SPEC_PRINT_LAYOUT.fromXlsx(result.data,result.model,false,design);
