@@ -56,7 +56,14 @@ window.addEventListener('message',async event=>{
      if(input.id==='itp-type')title='ITP · Loại liên lạc nội bộ / Interphone type';
      const piv=hall?.querySelector("select[data-cell]");
      const isPiv=piv&&/^K36_PIV/.test(fieldsByCell.get(piv.dataset.cell)?.name||'');
-     result.push({pivKey:isPiv?piv.dataset.cell:null,doublePiv:isPiv&&hallIndicatorCount(piv.value,'PIV')===2,sharedCode:sharedMrCode(input),key,sourceCell:input.dataset.cell||input.closest('.field')?.querySelector('.mr-original-internal[data-cell]')?.dataset.cell||'',title,group,featureTable:featureGroup?activeFeatureTable:null,value:input.type==='checkbox'?(input.checked?'1':'0'):input.value,
+     const sourceCell=input.dataset.cell||input.closest('.field')?.querySelector('.mr-original-internal[data-cell]')?.dataset.cell||'';
+     const fieldName=fieldsByCell.get(sourceCell)?.name||fieldsByCell.get(hall?.querySelector('select[data-cell]')?.dataset.cell)?.name||'';
+     const semantic=section==='V'?'':fieldName?(fieldName+(input.classList.contains('hall-qty')?':qty':'')):'';
+     // Read the authoritative Version2 catalogue, not the default checked state.
+     const featureCode=feature?.querySelector('.fcode')?.textContent?.trim();
+     const catalog=window.SPEC_V52_FEATURES;
+     const standardAlways=section==='V'&&$('model').value==='MRL'&&input.type==='checkbox'&&catalog?.catalog[catalog.canonical(featureCode)]?.statuses==='SSS';
+     result.push({searchText:[title,field,heading,feature?.querySelector('.fdesc small')?.textContent,featureCode].filter(Boolean).join(' '),standardAlways:Boolean(standardAlways),semantic,pivKey:isPiv?piv.dataset.cell:null,doublePiv:isPiv&&hallIndicatorCount(piv.value,'PIV')===2,sharedCode:sharedMrCode(input),key,sourceCell:input.dataset.cell||input.closest('.field')?.querySelector('.mr-original-internal[data-cell]')?.dataset.cell||'',title,group,featureTable:featureGroup?activeFeatureTable:null,value:input.type==='checkbox'?(input.checked?'1':'0'):input.value,
       locked:input.disabled||input.readOnly,options:input.options?Array.from(input.options).filter(o=>!o.disabled).map(o=>[o.value,o.textContent]):input.type==='checkbox'?[['1','Có'],['0','Không']]:null});
     }
    }
@@ -66,6 +73,26 @@ window.addEventListener('message',async event=>{
     for(const t of tables){activeFeatureTable=t;renderFeatures();readControls($('features'),$('feature-tabs').querySelector('.feature-tab-current')?.textContent||t)}
     activeFeatureTable=previous;renderFeatures();
    }else readControls(section==='P'?$('project-fields'):document.querySelector('.spec-section[data-section="'+section+'"]'));
+   if(section==='I'){
+    const mr=$('model').value==='MR';
+    const entrance=result.find(f=>f.key===(mr?'D20':'D16'));
+    if(entrance){entrance.semantic='common:entrance';entrance.title='Loại mở cửa (Entrance type)';}
+    if(mr){
+     for(const [key,title] of [['D24','Thanh dẫn hướng Cabin (CAR Rail)'],['D25','Thanh dẫn hướng Đối trọng (CWT Rail)']]){
+      const f=result.find(x=>x.key===key);if(f){f.title=title;f.locked=true;f.semantic=key==='D24'?'common:car-rail':'common:cwt-rail';}
+     }
+     result.push({key:'ui:mr-standard-regulation',sourceCell:'',semantic:'common:regulation',title:'Tiêu chuẩn (Regulation)',searchText:'Tiêu chuẩn Regulation Mitsubishi Standard',group:'Thông số',value:'Mitsubishi Standard',locked:true,options:[['Mitsubishi Standard','Mitsubishi Standard']]});
+    }else{
+     const regulation=result.find(f=>f.key==='D26');
+     if(regulation)regulation.semantic='common:regulation';
+     const rails=window.SPEC_EXPORT?.mrlGuideRails(...['D13','D17','D35','D26','D24'].map(currentValue));
+     for(const [key,semantic,title,value] of [['ui:mrl-car-rail','common:car-rail','Thanh dẫn hướng Cabin (CAR Rail)',rails?.car],['ui:mrl-cwt-rail','common:cwt-rail','Thanh dẫn hướng Đối trọng (CWT Rail)',rails?.cwt]])result.push({key,semantic,title,group:'Thông số',value:value||'Mitsubishi Standard',locked:true});
+    }
+   }
+   if(section==='IV'&&$('model').value==='MR'){
+    const inherited=result.filter(f=>/^K36_(?:PIV|HBV|PIH_PID)OtherFloor(?::qty)?$/.test(f.semantic));
+    for(const f of inherited)result.push({...f,semantic:f.semantic.replace('OtherFloor','TopFloor'),group:f.group.replace(/Tầng khác/gi,'Tầng trên cùng').replace(/Other floors/gi,'Top floor'),locked:true});
+   }
    reply.result=result;
   }else if(data.action==='set'){
    const {key,value}=data.payload;
@@ -147,3 +174,6 @@ window.addEventListener('change',event=>{
  input.value=String(currentValue(input.dataset.cell));
  window.parent.postMessage({channel:'summary-speed',value},'*');
 },true);
+
+// Model ownership belongs to the Summary column, not its embedded detail form.
+if(window.parent!==window){const picker=document.getElementById("model");if(picker){picker.disabled=true;picker.title="Đổi Model tại hàng Model trong Spec Summary";}}

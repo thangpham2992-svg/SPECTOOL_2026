@@ -81,6 +81,26 @@ window.SPEC_CEILING_EXIT=Object.freeze({
  vi:'Khi có hỏa hoạn và công tắc vận hành FE kích hoạt, tất cả các cuộc gọi thang và gọi tầng đều bị hủy, thang máy sẽ lập tức trở về tầng đã được chỉ định trước. Sau đó, thang máy chỉ đáp ứng các cuộc gọi trong thang phục vụ cho công tác chữa cháy và cứu hộ - Vận hành theo yêu cầu QC06',
  en:'During a fire, when the fire operation switch is activated, the car calls of a specified car and all hall calls are canceled and the car immediately returns to a predetermined floor. The car then responds only to car calls which facilitate fire-fighting and rescue operations-Following QC06'
 });
+// R143: G11L1P Rev.M Table 4.2 Note 2 / Table 4.4 Note 3.
+// Jamb paint is intentionally excluded: Table 4.4 (2/2) does not specify a palette.
+window.SPEC_MRL_FACTORY_PAINT=Object.freeze(Object.fromEntries(
+ [['D44','D43'],['D47','D46'],['D50','D49'],['D53','D52'],['F73','E73'],['F74','E74']]
+ .map(([cell,parent])=>[cell,{parent,codes:Object.freeze(['Y033D','Y002B','Y116B','Y014B','Y055B'])}])));
+window.SPEC_MRL_PAINT_VALIDATE=function(model,get){
+ if(model!=='MRL')return [];
+ const errors=[];
+ const fail=(cell,message)=>errors.push({id:'MRL!Paint-'+cell,cell,message});
+ for(const [cell,rule] of Object.entries(window.SPEC_MRL_FACTORY_PAINT)){
+  const finish=String(get(rule.parent)??'').trim(),code=String(get(cell)??'').trim();
+  if(/^Painted\b/i.test(finish)&&!rule.codes.includes(code))fail(cell,'Mã màu sơn nhà máy phải thuộc: '+rule.codes.join(', ')+' / Invalid factory paint code: '+(code||'blank'));
+ }
+ const ceiling=String(get('D41')??''),color=String(get('D42')??'');
+ const options=window.SPEC_CEILING_FINISH?.options('MRL',ceiling)||[];
+ if(options.length&&!options.includes(color))fail('D42','Màu/hoàn thiện trần không hợp lệ / Invalid ceiling finish: '+(color||'blank'));
+ const kick=String(get('D54')??'');
+ if(/^Painted\b/i.test(kick)&&!/dark gray only/i.test(kick))fail('D54','Viền chân vách sơn chỉ dùng màu xám đậm / Dark gray only');
+ return errors;
+};
 window.SPEC_SOURCE_CHECK=function(model,changes,db){
  const Engine=window.SpecExcelSourceEngine?.SourceEngine;
  if(!Engine||!db)return {errors:['SOURCE: Không tải được Excel calculation engine / Missing source engine'],warnings:[],verified:[],unverified:['Excel engine unavailable'],details:[],pass:false};
@@ -88,6 +108,7 @@ window.SPEC_SOURCE_CHECK=function(model,changes,db){
  const issues=[],unverified=[],verified=[],warnings=[],details=[],conditionCount={total:0,pass:0,fail:0,unknown:0};
  const addrPattern=/\$?([A-Z]{1,3})\$?(\d+)/g;
  const value=(sh,addr)=>eng.safe(sh,addr);
+ for(const e of window.SPEC_MRL_PAINT_VALIDATE(model,cell=>{const r=value('SpecForm',cell);return r.ok?r.value:'';}))issues.push(e);
  const base=str=>typeof str==='string'?str:'';
  const featureTables=Object.fromEntries(Object.entries(db.tables||{}).filter(([k])=>/^TblFeature_/.test(k)));
  const featureByCode={};

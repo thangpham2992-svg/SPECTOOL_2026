@@ -35,6 +35,30 @@
  // User-provided NEXIEZ_MR_Duty_Table.xlsx: Type A, Capacity B, Speed C, outputs E/F/G.
  // Distinguish B750 from Passenger at 750kg/60mpm: rope counts differ.
  const MR_DUTY_TABLE={"Passenger|450|60":{"sheave":410,"motor":2.8,"rope":"Ø10 × 3"},"Passenger|550|60":{"sheave":410,"motor":3.7,"rope":"Ø10 × 3"},"Passenger|550|90":{"sheave":410,"motor":5.6,"rope":"Ø10 × 3"},"Passenger|550|105":{"sheave":410,"motor":6.5,"rope":"Ø10 × 3"},"Passenger|600|60":{"sheave":410,"motor":3.7,"rope":"Ø10 × 3"},"Passenger|600|90":{"sheave":410,"motor":5.6,"rope":"Ø10 × 3"},"Passenger|600|105":{"sheave":410,"motor":6.5,"rope":"Ø10 × 3"},"Passenger|700|60":{"sheave":410,"motor":4.6,"rope":"Ø10 × 3"},"Passenger|700|90":{"sheave":410,"motor":6.9,"rope":"Ø10 × 3"},"Passenger|700|105":{"sheave":410,"motor":8.1,"rope":"Ø10 × 3"},"Passenger|750|60":{"sheave":410,"motor":4.6,"rope":"Ø10 × 3"},"Passenger|750|90":{"sheave":410,"motor":6.9,"rope":"Ø10 × 4"},"Passenger|750|105":{"sheave":410,"motor":8.1,"rope":"Ø10 × 4"},"Passenger|900|60":{"sheave":410,"motor":5.6,"rope":"Ø10 × 4"},"Passenger|900|90":{"sheave":410,"motor":8.3,"rope":"Ø10 × 4"},"Passenger|900|105":{"sheave":410,"motor":9.7,"rope":"Ø10 × 4"},"Passenger|1000|60":{"sheave":410,"motor":6.2,"rope":"Ø10 × 4"},"Passenger|1000|90":{"sheave":410,"motor":9.2,"rope":"Ø10 × 4"},"Passenger|1000|105":{"sheave":410,"motor":11,"rope":"Ø10 × 4"},"Passenger|1150|60":{"sheave":500,"motor":7.1,"rope":"Ø10 × 4"},"Passenger|1150|90":{"sheave":500,"motor":11,"rope":"Ø10 × 4"},"Passenger|1150|105":{"sheave":500,"motor":13,"rope":"Ø10 × 4"},"Passenger|1350|60":{"sheave":500,"motor":8.3,"rope":"Ø10 × 5"},"Passenger|1350|90":{"sheave":500,"motor":13,"rope":"Ø10 × 5"},"Passenger|1350|105":{"sheave":500,"motor":15,"rope":"Ø10 × 5"},"B750|750|60":{"sheave":410,"motor":4.6,"rope":"Ø10 × 4"},"B750|750|90":{"sheave":410,"motor":6.9,"rope":"Ø10 × 4"},"B750|750|105":{"sheave":410,"motor":8.1,"rope":"Ø10 × 4"},"B1000|1000|60":{"sheave":410,"motor":6.2,"rope":"Ø10 × 4"},"B1000|1000|90":{"sheave":410,"motor":9.2,"rope":"Ø10 × 4"},"B1000|1000|105":{"sheave":410,"motor":11,"rope":"Ø10 × 4"}};
+ // R140: MR-only factory guide rail table (speed in m/min).
+ function mrGuideRails(carCode,speed){
+   const code=String(carCode||'').trim().toUpperCase();
+   const kg=Number(/\((\d+)\s*KG\)/i.exec(code)?.[1]);
+   const bed1000=/^B1000\b/.test(code);
+   const max=kg===450?60:([550,600,700].includes(kg)||bed1000)?105:[750,900,1000,1150,1350].includes(kg)?150:0;
+   const v=Number(speed);
+   if(![60,90,105,120,150].includes(v)||v>max)return null;
+   return {car:kg>=1150?'T89/B':'T75-3/B',cwt:kg>=1150||bed1000?'5K':'3K'};
+ }
+ // R141: MELCO std, wall/column fixing, without CWT safety. D-AA-9960.R1-E p2; D-AA-9961.R1-E p1.
+ function mrlGuideRails(carCode,speed,travel,regulation,safety){
+   const code=String(carCode||'').trim().toUpperCase();
+   const match=/^P0?(6|8|11|13[WD]|17[WD]|18|21[WD]|24)-(CO|2S)\s*\((\d+)\s*KG\)/.exec(code);
+   if(!match||String(regulation).trim()!=='Mitsubishi Standard'||!/^(?:Không cung cấp(?: \(Not provided\))?|Not provided|No)$/i.test(String(safety).trim()))return null;
+   const kg=Number(match[3]),v=Number(speed),tr=Number(travel);
+   const codes={450:['6'],630:['8'],825:['11'],1000:['13W','13D'],1275:['17W','17D'],1350:['18'],1600:['21W','21D'],1800:['24']};
+   if(!codes[kg]?.includes(match[1])||!Number.isFinite(tr)||tr<=0)return null;
+   if(([1350,1800].includes(kg)||/W$/.test(match[1])&&kg>=1275)&&match[2]!=='CO')return null;
+   const speeds=kg<=630||kg===1800?[60,96,105]:[60,96,105,120,150];
+   const max=kg===1800||v===60?60000:kg<=630?80000:105000;
+   if(!speeds.includes(v)||tr>max)return null;
+   return {car:kg===450?'T75-3/B':kg<=1000?'T89/B':'T127-1/B',cwt:kg<=630?'T75-3/B':'T89/B'};
+ }
  function mrDutyBySpec(eng){
    const carCode=text(eng.safe('SpecForm','D13').value);
    const kgMatch=/\((\d+(?:[.,]\d+)?)\s*KG\)/i.exec(carCode);
@@ -61,9 +85,10 @@
  }
 
  const isNotSupplied=v=>/^\s*Not suppl(?:ied|y)\s*$/i.test(text(v));
- function currentResult(model,changes,db){
+ function currentResult(model,changes,db,validateVersion2){
    if(!window.SPEC_SOURCE_CHECK)throw Error('Thiếu Source Check Engine / Validation engine not loaded');
-   const result=window.SPEC_SOURCE_CHECK(model,changes,db);
+   const result=model==='MRL'?(typeof validateVersion2==='function'?validateVersion2():null):window.SPEC_SOURCE_CHECK(model,changes,db);
+   if(!result)throw Error('Version2: cần kiểm tra Technical Study G11L1 trước khi xuất / Unified validation required');
    if(result.status!=='PASS')throw Error('Chỉ xuất khi Check Spec = PASS / Export blocked: '+result.status+'. '+result.errors.slice(0,3).map(e=>e.message).join(' | ')+' '+result.unverified.slice(0,2).join(' | '));
    return result;
  }
@@ -110,9 +135,9 @@
    });
    merges.setAttribute('count',String(all(merges,'mergeCell').length));
  }
- function exportModel(model,changes,db){
+ function exportModel(model,changes,db,validateVersion2){
    if(!db?.sheets?.SpecFormExport||!db?.tables)throw Error('Thiếu SpecFormExport hoặc DataTable / Workbook source missing');
-   currentResult(model,changes,db);
+   currentResult(model,changes,db,validateVersion2);
    const eng=new window.SpecExcelSourceEngine.SourceEngine(db,changes);
    // JD is a Webtool-only supplemental field, not an Excel DataTable formula.
    // Validate it before any export is built, even when exportModel is invoked directly.
@@ -167,7 +192,7 @@
    // Match the exact old heading only; do not rewrite technical fire options.
    for(const addr of Object.keys(cells)){
      if(/^Cửa chống cháy\s*\(Fireproof door\)\s*$/i.test(text(cells[addr]).trim()))
-       cells[addr]='Giới hạn chịu lửa cửa tầng\n(Entrance Fire resistance / Fire rating)';
+       cells[addr]='GHCL\n(Fire resistance rating)';
    }
    // Explicit rated duration requested for the EN81-58(II) option in both
    // NEXIEZ-MR and NEXIEZ-MRL Version2. The source SpecFormExport omits
@@ -176,10 +201,11 @@
    const fireExportAddr=nameAddr(db,'SpecFormExport','K36_FireproofDoor');
    if(fireInputAddr&&fireExportAddr){
      const fireSelected=text(eng.safe('SpecForm',fireInputAddr).value).trim();
+     if(fireSelected==='GHCL E30')cells[fireExportAddr]='GHCL E30';
      if(/^EN81[-\s]*58\s*\(II\)$/i.test(fireSelected)){
        cells[fireExportAddr]=
-        'Cửa chống cháy EN81-58(II), khả năng chịu lửa 120 phút.\n'+
-        '(Fire-rated landing door EN81-58(II), 120-minute fire resistance.)';
+        'GHCL EN81-58(II), khả năng chịu lửa 120 phút.\n'+
+        '(GHCL EN81-58(II), 120-minute fire resistance.)';
      }
    }
    const featureGroups=['Emergency','Door','Operation','Signal','Traffic'];
@@ -194,7 +220,7 @@
      for(let row=+bounds[2]+1;row<=+bounds[4];row++){
        const code=text(eng.safe('SpecForm','B'+row).value).trim();if(!code)continue;
        // MBSS signal-type door sensor is discontinued. Never include it in exports.
-       if(code.toUpperCase()==='MBSS'){for(let er=xrange[0];er<=305;er++)if(text(cells['D'+er]).trim().toUpperCase()==='MBSS')hiddenRows.add(er);removedFeatures.push({group,code,row});continue;}
+       if(['MBSS','MBS3'].includes(code.toUpperCase())){for(let er=xrange[0];er<=305;er++)if(text(cells['D'+er]).trim().toUpperCase()===code.toUpperCase())hiddenRows.add(er);removedFeatures.push({group,code,row});continue;}
        const apply=eng.safe('SpecForm','A'+row),option=eng.safe('SpecForm','E'+row);
        if(!apply.ok||!option.ok)throw Error('Không tính được Feature '+code+' tại dòng '+row+' / Cannot evaluate feature state');
        const present=on(apply.value)&&text(option.value).toUpperCase()!=='X';
@@ -432,7 +458,9 @@
    }
    // v4.2: Remove the legacy decorative-weight exclusion note from any export.
    for(const addr of Object.keys(cells))if(typeof cells[addr]==='string')cells[addr]=cells[addr]
-     .replace(/\s*[-–]?\s*Trừ\s*:\s*Handrail\s*&\s*mirror\s*nhập khẩu\s*;\s*sàn\s*\(By local\)/gi,'');
+     .replace(/\s*[-–]?\s*Trừ\s*:\s*Handrail\s*&\s*mirror\s*nhập khẩu\s*;\s*sàn\s*\(By local\)/gi,'')
+     .replace(/\s*\(\s*Khối lượng không bao gồm sàn đá\s*\)/gi,'')
+     .replace(/Sàn đá granite cung cấp trong nước/gi,'Sàn đá granite tự nhiên cung cấp trong nước');
    // MRL entrance design: use the same simple device/floor hierarchy as MR,
    // instead of multi-row vertical merges that spill unpredictably across A4 pages.
    // All values still come from the selected SpecFormExport workbook (not guesses).
@@ -602,6 +630,9 @@
        .replace(/suốt khoảng\s*1800\s*mm\s*/gi,'')
        .replace(/cover a door height of approximately\s*1800\s*mm\s*/gi,'are arranged along the door height ')
        .replace(/\(Overhead height\)/gi,'(Overhead)');
+     if(/^C\d+$/.test(addr)&&text(cells['D'+addr.slice(1)]).trim().toUpperCase()==='MBS'){
+       cells[addr]=cells[addr].replace(/Multiple infrared\s*-\s*light beams cover a door height to detect passengers or objects as the doors close\./gi,'Multiple infrared - light beams are arranged along the door height to detect passengers or objects as the doors close.');
+     }
    }
    // v5.8.203: the standard COP and wheelchair COP boxes are
    // SUS430 hairline stainless steel. The grade becomes SUS304 ONLY when
@@ -706,6 +737,10 @@
    // coordinates. Both models insert rail rows before rendering; raw C35 is
    // blank (MR) or a section heading (MRL). Writing VVVF to raw C35 used to
    // leak text into final C37/C38 and inflate MRL's merged section heading.
+   if(model==='MR'){
+     const rails=mrGuideRails(eng.safe('SpecForm','D13').value,eng.safe('SpecForm','D15').value);
+     cells.C29=rails?.car||'Mitsubishi Standard';cells.C30=rails?.cwt||'Mitsubishi Standard';
+   }
    const controlSourceAddress = model==='MR'?'C33':'C32';
    cells[controlSourceAddress]='Động cơ máy kéo và động cơ cửa cabin được điều khiển bằng công nghệ biến đổi điện áp và tần số (VVVF), kết hợp với hệ thống điều khiển vi xử lý.\n'+
      'The traction machine and cabin door motor are controlled by Variable Voltage Variable Frequency (VVVF) technology, in combination with a microprocessor-based control system';
@@ -731,7 +766,7 @@
    }
    const fatal=unresolved.filter(e=>!hiddenRows.has(cellRow(e.addr))&&/^[ABC]/.test(e.addr));
    if(fatal.length)throw Error('Công thức Export chưa tính được / Cannot evaluate '+fatal.slice(0,5).map(x=>x.addr+' '+x.error).join(' | '));
-   return {model,cells,hiddenRows,removedFeatures,includedFeatures,sections,hiddenHall,hallLanternExportRows,totalFormulaUnresolved:unresolved.length,fatal,traction:model==='MR'?mrDutyBySpec(eng):null,mrlMotor:model==='MRL'?mrlMotorBySpec(eng):null};
+   return {model,rails:model==='MRL'?mrlGuideRails(...['D13','D17','D35','D26','D24'].map(a=>eng.safe('SpecForm',a).value)):null,cells,hiddenRows,removedFeatures,includedFeatures,sections,hiddenHall,hallLanternExportRows,totalFormulaUnresolved:unresolved.length,fatal,traction:model==='MR'?mrDutyBySpec(eng):null,mrlMotor:model==='MRL'?mrlMotorBySpec(eng):null};
  }
  // Material thickness for MR and MRL Version2; applied only when technical export is enabled.
  // Laminated steel sheet corresponds to the PPS column of the supplied material-thickness chart.
@@ -1032,6 +1067,7 @@
      const noDotLabel=/^(?:mã hiệu|tên model|model|hãng sản xuất|manufacturer|xuất xứ|origin|tải trọng|capacity|số lượng|quantity|tốc độ|speed|số điểm dừng|stops and opens|tầng (?:không )?phục vụ|(?:non[- ]?)?service floors?|danh sách tầng|kích thước|(?:car internal|door|hoistway|machine room) size|hành trình|travel|chiều sâu pit|pit depth|đỉnh hố thang|overhead|khối lượng|decoration weight|nguồn điện|power supply|lighting supply|tên thang|elev name|công trình|project|hạng mục|item)(?:\b|\s|$)/iu;
      const standalone=s=>{
        const v=s.replace(/\.+$/,'').trim();
+       if(/^(?:T75-3\/B|T89\/B|T127-[12]\/B|3K|5K)$/i.test(v))return true;
        if(/^(?:[-–—]+|N\/A|Mitsubishi Standard)$/i.test(v))return true;
        if(/^\d[\d.,\s×x+\-/]*(?:\s*(?:mm|kg|m\/s|mpm|m\/phút|m\/giây|kW|Hz|V|A|thang|sets?|persons?|người))$/i.test(v)||/^\d+(?:[.,]\d+)?$/.test(v))return true;
        const rest=v.replace(exportCodePattern(),'').replace(/[\s()/,+–-]/g,'');
@@ -1155,6 +1191,35 @@
      const row=c.parentNode;row.setAttribute('ht',String(Math.max(Number(row.getAttribute('ht'))||0,bilingual?44:30)));row.setAttribute('customHeight','1');
    }
  }
+ // R144: Rail designations are technical values, never English translations.
+ async function plainRailExport(zip,x){
+   const path='xl/styles.xml',sd=parse(await zip.file(path).async('string'));
+   const fonts=all(sd,'fonts')[0],xfs=all(sd,'cellXfs')[0],cache=new Map();
+   const read=c=>all(c,'t').map(t=>t.textContent||'').join('');
+   function plainStyle(id){
+     id=Number(id)||0;if(cache.has(id))return cache.get(id);
+     const xf=(all(xfs,'xf')[id]||all(xfs,'xf')[0]).cloneNode(true);
+     const font=(all(fonts,'font')[Number(xf.getAttribute('fontId')||0)]||all(fonts,'font')[0]).cloneNode(true);
+     for(const el of Array.from(font.children))if(['i','color'].includes(el.localName))el.remove();
+     const color=sd.createElementNS(n,'color');color.setAttribute('rgb','FF000000');font.appendChild(color);
+     xf.setAttribute('fontId',String(all(fonts,'font').length));xf.setAttribute('applyFont','1');fonts.appendChild(font);
+     const index=all(xfs,'xf').length;xfs.appendChild(xf);cache.set(id,index);return index;
+   }
+   for(const row of all(x,'row')){
+     const cells=Array.from(row.children).filter(c=>c.localName==='c');
+     const b=cells.find(c=>/^B\d+$/.test(c.getAttribute('r')||''));
+     const label=b?read(b).trim():'';
+     if(!/^(?:Cabin\s*\(CAR\)|(?:Rail\s+)?[Đđ]ối trọng\s*(?:\(CWT\)|CWT)|(?:CAR|CWT)\s*Rail)$/i.test(label))continue;
+     for(const c of cells){
+       if(!/^[B-Z]+\d+$/.test(c.getAttribute('r')||''))continue;
+       const value=read(c).trim();if(!value)continue;
+       if(c!==b&&!/^(?:T\d+(?:-\d+)?\/B|[35]K|Mitsubishi Standard)\.?$/i.test(value))continue;
+       updateCell(x,c,value.replace(/\.$/,''));c.setAttribute('s',String(plainStyle(c.getAttribute('s'))));
+     }
+   }
+   fonts.setAttribute('count',String(all(fonts,'font').length));xfs.setAttribute('count',String(all(xfs,'xf').length));
+   if(cache.size)zip.file(path,serial(sd));
+ }
  // Project the final, styled sheet so Form đơn, PDF and Spec Summary share the same language rules.
  async function vietnameseSheet(zip,x,lastDataColumn){
    const styles=parse(await zip.file('xl/styles.xml').async('string'));
@@ -1165,8 +1230,8 @@
    // Match Vietnamese vowels and tone marks. Ø (diameter) and × are engineering symbols.
    const vn=t=>/[đĐ]|[aeiouy][\u0300\u0301\u0302\u0303\u0306\u0309\u031b\u0323]/i.test(t.normalize('NFD'));
    const detailTranslation=t=>!vn(t)&&/\b(?:display floor and direction|hall indicators?|handrail|button diameter|thickness|hairline faceplate)\b/i.test(t);
-   const technical=t=>/^\d+\s*V\s+(?:Single|Multi)\s*[-–]\s*\d+\s*Master Stations?$/i.test(t.trim())||/^Mitsubishi\s+Standard$/i.test(t.trim())||/^(?:[A-Z0-9][A-Z0-9./×+– -]*|\d+[\d., ×x+-]*(?:mm|kg|m\/s|m²)?)$/.test(t.trim());
-   const local=t=>t.replace(/8th Floor – Tower B – Viettel Tower, 285 Cach Mang Thang 8 Street, Hoa Hung Ward, HCMC/g,'Tầng 8 – Tháp B – Tòa nhà Viettel, 285 Cách Mạng Tháng 8, phường Hòa Hưng, TP. Hồ Chí Minh').replace(/\b(\d+)\s*V\s+(Single|Multi)\s*[–-]\s*(\d+)\s*Master Stations?\b/gi,(_,v,k,n)=>v+'V '+(k.toLowerCase()==='single'?'Single':'Multi')+' - '+n+' Master station').replace(/(\d+)\s*Lines\b/gi,'$1 đường').replace(/\(Main specifications\)/ig,'').trim();
+   const technical=t=>/^\d+\s*V\s*(?:[-–—]\s*)?(?:Single|Multi|\d+\s*Lines?)(?:\s*[-–—]\s*\d+\s*Master Stations?)?\.?$/i.test(t.trim())||/^\d+\s*Lines?\.?$/i.test(t.trim())||/^Mitsubishi\s+Standard$/i.test(t.trim())||/^(?:[A-Z0-9][A-Z0-9./×+– -]*|\d+[\d., ×x+-]*(?:mm|kg|m\/s|m²)?)$/.test(t.trim());
+   const local=t=>t.replace(/8th Floor – Tower B – Viettel Tower, 285 Cach Mang Thang 8 Street, Hoa Hung Ward, HCMC/g,'Tầng 8 – Tháp B – Tòa nhà Viettel, 285 Cách Mạng Tháng 8, phường Hòa Hưng, TP. Hồ Chí Minh').replace(/\b(\d+)\s*V\s+(Single|Multi)\s*[–-]\s*(\d+)\s*Master Stations?\b/gi,(_,v,k,n)=>v+'V '+(k.toLowerCase()==='single'?'Single':'Multi')+' - '+n+' Master station').replace(/\(Main specifications\)/ig,'').trim();
    const ranges=new Map(all(x,'mergeCell').map(el=>{const [a,b]=el.getAttribute('ref').split(':');return [a,b]}));
    const widths=new Map();
    for(const col of all(x,'col'))for(let i=+col.getAttribute('min');i<=Math.min(lastDataColumn,+col.getAttribute('max'));i++)widths.set(i,+col.getAttribute('width'));
@@ -1263,6 +1328,16 @@
          }
          value=local(value).split(/\r?\n/).map(line=>line.trim()).filter(line=>line&&!/^Only apply for\b/i.test(line)).join('\n');
          if(vn(value))value=value.replace(/\s*\(([^()]*[a-z][^()]*)\)/gi,(match,inside)=>!vn(inside)&&/\b(?:Emergency exit|Basic specifications|Main specifications|Provided on|Not supplied|Control system)\b/i.test(inside)?'':match);
+       }
+       // R135: CWT part identifiers can be embedded in the English description
+       // (e.g. Side drop - BWH-620D.). Preserve them in the Vietnamese data cell.
+       if(col>=3){
+         const codes=[...new Set(original.match(/\b(?:BWH[-–]\s*)?(?:620|720)[A-Z]{1,2}\b/gi)||[])];
+         const missing=codes.filter(code=>!value.toUpperCase().includes(code.toUpperCase()));
+         if(missing.length){
+           value=value.trim().replace(/[.]$/,'');
+           value+=(value?' - ':'')+missing.join(' / ')+'.';
+         }
        }
        if(col===1&&featureCodes.has(number)&&vn(value)){
          const lines=value.split('\n'),code=featureCodes.get(number);
@@ -1780,7 +1855,7 @@
        for(const [col,value,style] of [
          ['A',top?'Thanh dẫn hướng (Rail)':'',findStyle('A')],
          ['B',label,findStyle('B')],
-         ['C','Mitsubishi Standard',findStyle('C')]]){
+         ['C',(top?doc.rails?.car:doc.rails?.cwt)||'Mitsubishi Standard',findStyle('C')]]){
          const c=x.createElementNS(n,'c');c.setAttribute('r',col+num);c.setAttribute('s',style);updateCell(x,c,value);row.appendChild(c);
        }
        const following=Array.from(sheetData.children).find(el=>el.localName==='row'&&Number(el.getAttribute('r'))>num);
@@ -2459,7 +2534,7 @@
        // The fireproof-door label must span A:B *and* both language rows.
        // MR's source template had A88:A89 only; MRL already used A:B.
        const label=content(getCell(row,'A')||x.createElementNS(n,'c')).trim();
-       if(/Cửa chống cháy|Fireproof door|Giới hạn chịu lửa cửa tầng|Entrance Fire resistance/i.test(label)){
+       if(/Cửa chống cháy|Fireproof door|Giới hạn chịu lửa cửa tầng|Entrance Fire resistance|^GHCL/i.test(label)){
          const candidates=mergeEls().filter(el=>{const q=parseRange(el.getAttribute('ref'));
            return q&&q.a==='A'&&q.r1===rn&&q.r2===rn+1;});
          if(candidates.length===1){
@@ -2954,7 +3029,7 @@
      let fireFixed=0;
      for(const row of rows){
        const rn=+row.getAttribute('r'),a=get(row,'A'),txt=value(a);
-       if(!/(?:Giới hạn chịu lửa cửa tầng|Cửa chống cháy\s*\(Fireproof door\))/i.test(txt))continue;
+       if(!/(?:^GHCL|Giới hạn chịu lửa cửa tầng|Cửa chống cháy\s*\(Fireproof door\))/i.test(txt))continue;
        const below=rowMap.get(rn+1);
        const hasSecond=!!below && !value(get(below,'A')).trim() && !value(get(below,'B')).trim() &&
          (!!value(get(below,'C')).trim() || mergeSet().some(m=>{const r=rangeMatch(m.getAttribute('ref'));return r&&+r[2]===rn&&+r[4]>rn;}));
@@ -2972,9 +3047,9 @@
        // Bilingual label with a line break; the EN line is blue italic.
        if(a){
          const parts=[
-           {text:'Giới hạn chịu lửa cửa tầng',english:false},
+           {text:'GHCL',english:false},
            {text:'\n',english:false},
-           {text:'Entrance Fire resistance / Fire rating',english:true}
+           {text:'Fire resistance rating',english:true}
          ];
          for(const old of Array.from(a.children).filter(e=>['is','v','f'].includes(e.localName)))old.remove();
          a.setAttribute('t','inlineStr');const inline=x.createElementNS(n,'is');
@@ -4719,11 +4794,13 @@
      if(c&&(all(c,'t').some(t=>t.textContent.trim())||all(c,'v').some(v=>v.textContent.trim())))
        throw Error('Unexpected content in section II merged C'+rn);
    }
+   await plainRailExport(zip,x);
    if(doc.onlyVi)await vietnameseSheet(zip,x,3);
    await insertAutomaticOperationRows(zip,x,workbook,doc);
    await normalizeExportPunctuation(zip,x);
    await emphasizeExportCodes(zip,x);
    await normalizeReportTitle(zip,x);
+   await plainRailExport(zip,x);
    if(doc.compactHidden)doc.compacted=await compactHiddenExport(zip,x,finalpath,all(workbook,'definedName'));
    zip.file(finalpath,serial(x));zip.file('xl/workbook.xml',serial(workbook));zip.file('xl/_rels/workbook.xml.rels',serial(rels));
    // remove unused worksheets and their sheet relationships; keep style and drawing parts.
@@ -4867,5 +4944,5 @@
    @page{size:A4 portrait;margin:12mm 10mm 13mm}*{box-sizing:border-box}body{font-family:Arial,sans-serif;font-size:9pt;color:#1b1b1b;margin:0;padding:0}header{margin:0 0 12px;border-bottom:2px solid #b5161c;padding:7px 0 10px}header strong{font-size:13pt;color:#10345c}header small{display:block;margin-top:3px}table{border-collapse:collapse;width:100%;table-layout:fixed}td{border:1px solid #777;padding:4px 5px;vertical-align:top;white-space:pre-line;overflow-wrap:anywhere;line-height:1.33}td:nth-child(1){width:31%;font-weight:600}td:nth-child(2){width:21%}td:nth-child(3){width:48%}tr.section td{font-weight:700;background:#e9edf2;color:#132e4c;break-after:avoid}tr.subsection td{font-weight:700;background:#f3f4f5;break-after:avoid}tr.feature td:first-child{font-weight:500}tr{break-inside:avoid}.spec-english,em{color:#245A86;font-style:italic}.toolbar{position:sticky;top:0;padding:12px;background:#f7f8fa;border-bottom:1px solid #aaa;margin-bottom:12px;font-family:Arial,sans-serif}.toolbar button{padding:9px 16px;background:#ad1119;color:white;border:0;border-radius:5px;cursor:pointer}.toolbar small{margin-left:12px;color:#555}footer{color:#666;font-size:8pt;padding-top:8px} @media print{.toolbar{display:none}header{margin:0 0 10px}footer{display:none}} 
    </style></head><body><div class="toolbar"><button onclick="window.print()">In / Save as A4 PDF</button><small>Chọn máy in “Save as PDF” trong hộp thoại / Select Save as PDF.</small></div><header><strong>MITSUBISHI ELECTRIC VIETNAM — SPECIFICATION</strong><small>${escape(title)} | ${escape(v('B8'))} — ${escape(v('B9'))}</small></header><table><tbody>${rows.join('')}</tbody></table><footer>Source: SpecFormExport | A4 portrait | Excel Database</footer></body></html>`;
  }
- window.SPEC_EXPORT={normalizeReportTitle,automaticOperationFeatures,normalizeExportPunctuation,compactHiddenExport,emphasizeExportCodes,exportCodePattern,vietnameseSheet,exportModel,xlsxFromModel,printHtml,attachMRMaterialThickness};
+ window.SPEC_EXPORT={plainRailExport,mrGuideRails,mrlGuideRails,normalizeReportTitle,automaticOperationFeatures,normalizeExportPunctuation,compactHiddenExport,emphasizeExportCodes,exportCodePattern,vietnameseSheet,exportModel,xlsxFromModel,printHtml,attachMRMaterialThickness};
 })();

@@ -1373,7 +1373,7 @@ body{background:#f5f2ed}.workspace{max-width:1324px;padding:26px 24px 90px}.work
 .error-pulse{animation:errorPulse .85s ease-in-out 4;background-color:#fff1f1!important;scroll-margin-top:80px}
 @media(prefers-reduced-motion:reduce){.error-pulse{animation:none;outline:3px solid #bd222d}}
 </style><style>
-#overview nav.sections button.has-spec-error,#overview nav.sections button.has-spec-error:hover,#overview nav.sections button.active.has-spec-error{background:#bd222d!important;border-color:#981722!important;color:white!important;box-shadow:inset 0 -3px #85111c}
+.workspace nav.sections button.has-spec-error,.workspace nav.sections button.has-spec-error:hover,.workspace nav.sections button.active.has-spec-error{background:#bd222d!important;border-color:#981722!important;color:white!important;box-shadow:inset 0 -3px #85111c}
 #overview .matrix .has-spec-error:is(input,select,td){background:#fff0f1!important;border-color:#bd222d!important;box-shadow:inset 0 0 0 1px #bd222d}
 </style><style>
 #overview .matrix :is(input,select).inactive-value:not(.has-spec-error):not(:disabled){background:#fafbfc!important;border-color:#97b7d3!important;color:#223f57!important}
@@ -1507,18 +1507,18 @@ body{background:#f5f2ed}.workspace{max-width:1324px;padding:26px 24px 90px}.work
 </style>
 <style id="summary-theme-r89">
 /* R89: scoped Summary section palette; error and inactive states remain unchanged. */
-#overview .matrix>section#part-I,#overview nav.sections button[data-section="I"]{--sec-bg:#eaf3fc;--sec-light:#f3f8fd;--sec-border:#accce9;--sec-ink:#24577c;--sec-accent:#5799cd}
-#overview .matrix>section#part-II,#overview nav.sections button[data-section="II"]{--sec-bg:#e7f3ed;--sec-light:#f2f8f4;--sec-border:#b8d9c6;--sec-ink:#285f47;--sec-accent:#58a47a}
-#overview .matrix>section#part-III,#overview nav.sections button[data-section="III"]{--sec-bg:#f1edf9;--sec-light:#f8f5fc;--sec-border:#d3c4e9;--sec-ink:#62497f;--sec-accent:#9779bd}
-#overview .matrix>section#part-IV,#overview nav.sections button[data-section="IV"]{--sec-bg:#faf0df;--sec-light:#fdf7ed;--sec-border:#e9d2ad;--sec-ink:#795723;--sec-accent:#c49a57}
-#overview .matrix>section#part-V,#overview nav.sections button[data-section="V"]{--sec-bg:#f8e9ed;--sec-light:#fdf3f5;--sec-border:#e5bdc8;--sec-ink:#85465a;--sec-accent:#c27b91}
+#overview .matrix>section#part-I,.workspace nav.sections button[data-section="I"]{--sec-bg:#eaf3fc;--sec-light:#f3f8fd;--sec-border:#accce9;--sec-ink:#24577c;--sec-accent:#5799cd}
+#overview .matrix>section#part-II,.workspace nav.sections button[data-section="II"]{--sec-bg:#e7f3ed;--sec-light:#f2f8f4;--sec-border:#b8d9c6;--sec-ink:#285f47;--sec-accent:#58a47a}
+#overview .matrix>section#part-III,.workspace nav.sections button[data-section="III"]{--sec-bg:#f1edf9;--sec-light:#f8f5fc;--sec-border:#d3c4e9;--sec-ink:#62497f;--sec-accent:#9779bd}
+#overview .matrix>section#part-IV,.workspace nav.sections button[data-section="IV"]{--sec-bg:#faf0df;--sec-light:#fdf7ed;--sec-border:#e9d2ad;--sec-ink:#795723;--sec-accent:#c49a57}
+#overview .matrix>section#part-V,.workspace nav.sections button[data-section="V"]{--sec-bg:#f8e9ed;--sec-light:#fdf3f5;--sec-border:#e5bdc8;--sec-ink:#85465a;--sec-accent:#c27b91}
 #overview .matrix>section[id^="part-"]{border-color:var(--sec-border)}
 #overview .matrix>section[id^="part-"]>h2{background:var(--sec-bg);color:var(--sec-ink);border-bottom-color:var(--sec-border)}
 #overview .matrix>section[id^="part-"]>h2::before{background:var(--sec-accent)}
 #overview .matrix>section[id^="part-"] h3:not(.inactive-group),#overview .matrix>section[id^="part-"] .name-header th{background:var(--sec-light);color:var(--sec-ink);border-color:var(--sec-border)}
-#overview nav.sections button[data-section]:not([data-section="P"]):not(.has-spec-error){background:var(--sec-light)!important;color:var(--sec-ink)!important;border-color:var(--sec-border)!important}
-#overview nav.sections button[data-section]:not([data-section="P"]):not(.has-spec-error):is(:hover,.active){background:var(--sec-bg)!important;border-color:var(--sec-accent)!important}
-#overview nav.sections button[data-section]:not([data-section="P"]):not(.has-spec-error).active{box-shadow:inset 0 -3px var(--sec-accent)}
+.workspace nav.sections button[data-section]:not([data-section="P"]):not(.has-spec-error){background:var(--sec-light)!important;color:var(--sec-ink)!important;border-color:var(--sec-border)!important}
+.workspace nav.sections button[data-section]:not([data-section="P"]):not(.has-spec-error):is(:hover,.active){background:var(--sec-bg)!important;border-color:var(--sec-accent)!important}
+.workspace nav.sections button[data-section]:not([data-section="P"]):not(.has-spec-error).active{box-shadow:inset 0 -3px var(--sec-accent)}
 </style>
 <style id="summary-mr-room-r90">
 /* Machine-room dimensions remain editable and fully validated. */
@@ -1576,8 +1576,8 @@ body>.workspace{max-width:none;width:100%;padding:10px 16px 32px;box-sizing:bord
 .quick-exports button.branded-export{display:inline-flex!important;width:auto!important;min-width:0!important;min-height:28px!important;height:28px!important;border-radius:3px;align-items:center;gap:0;padding:0!important}
 .quick-exports .export-icon-pane{display:none!important}.quick-exports .export-button-label{padding:4px 9px!important;font-size:12px!important}
 .workspace>.desktop-check-float,.workspace>.mobile-actions{display:none!important}
-#overview nav.sections{position:sticky;top:var(--summary-toolbar);z-index:20;background:#f4f6f8;margin:0;padding:5px 0;gap:4px}
-#overview nav.sections button{border-radius:3px;padding:5px 12px;min-height:27px;font-weight:600}
+.workspace nav.sections{position:sticky;top:var(--summary-toolbar);z-index:20;background:#f4f6f8;margin:0;padding:5px 0;gap:4px}
+.workspace nav.sections button{border-radius:3px;padding:5px 12px;min-height:27px;font-weight:600}
 #overview .controls{margin:2px 0 5px;min-height:0;gap:10px}
 #overview .matrix>section[id^="part-"]{padding:0 0 5px;border-radius:3px;box-shadow:none;margin-bottom:12px;scroll-margin-top:calc(var(--summary-toolbar) + var(--summary-nav) + 5px)}
 #overview .matrix>section[id^="part-"]>h2{margin:0;padding:6px 10px;border-radius:0;background:var(--sec-bg);border-bottom:1px solid var(--sec-border);font-size:16px}
@@ -1608,7 +1608,7 @@ body>.workspace{max-width:none;width:100%;padding:10px 16px 32px;box-sizing:bord
 #overview .matrix>section[id^="part-"] .name-header th input:not(:disabled):not(.has-spec-error):not(.error-pulse){background:transparent!important;border-color:transparent!important;color:#fff!important}
 #overview .matrix>section[id^="part-"] .name-header th input:not(:disabled):not(.has-spec-error):focus{background:#fff!important;color:#17365d!important}
 @media(min-width:851px){#overview .matrix,#overview .matrix>section{overflow:visible}#overview .matrix .name-header{position:sticky;top:calc(var(--summary-toolbar) + var(--summary-nav));z-index:10;box-shadow:0 2px 4px #193b5a22}}
-@media(max-width:850px){body>.workspace{padding:6px 8px 20px!important}.flat-head>.flat-row{flex-wrap:wrap}.flat-head .flat-actions{position:static}.flat-head .flat-status{flex-basis:100%}#overview nav.sections{top:0}#overview .matrix>section[id^="part-"]{scroll-margin-top:var(--summary-nav)}#overview .matrix :is(input:not([type=checkbox]),select){height:30px!important;min-height:30px!important}.flat-head .flat-actions .flat-pop{z-index:81}}
+@media(max-width:850px){body>.workspace{padding:6px 8px 20px!important}.flat-head>.flat-row{flex-wrap:wrap}.flat-head .flat-actions{position:static}.flat-head .flat-status{flex-basis:100%}.workspace nav.sections{top:0}#overview .matrix>section[id^="part-"]{scroll-margin-top:var(--summary-nav)}#overview .matrix :is(input:not([type=checkbox]),select){height:30px!important;min-height:30px!important}.flat-head .flat-actions .flat-pop{z-index:81}}
 </style>
 <style id="summary-autofit-r96">
 /* One width model for every table, including merged group rows. */
@@ -1658,7 +1658,7 @@ body>.workspace{max-width:none;width:100%;padding:10px 16px 32px;box-sizing:bord
 #overview .matrix>section[id^="part-"] .name-header .elevator-header th input{font-weight:700;text-align:center}
 #overview .matrix tr:nth-child(even) td:not(.has-spec-error):not(.error-pulse){background:#edf4fb}
 #overview .matrix tr:nth-child(odd) td:not(.has-spec-error):not(.error-pulse){background:#fff}
-#overview nav.sections button[data-section]:not([data-section="P"]):not(.has-spec-error){background:var(--sec-bg)!important}
+.workspace nav.sections button[data-section]:not([data-section="P"]):not(.has-spec-error){background:var(--sec-bg)!important}
 .workspace .flat-head #sharedProject input:not(.has-spec-error){background:#f1f7fd!important;border-color:#c4d9ec!important}
 #overview .matrix td:first-child{color:#17365d}
 #overview .matrix :is(input,select):not(:disabled):not(.has-spec-error):focus{background:#e8f2ff!important;border-color:#7ba9da!important}
@@ -1676,9 +1676,25 @@ body>.workspace{max-width:none;width:100%;padding:10px 16px 32px;box-sizing:bord
 #overview .matrix .commercial-info-table td:first-child{font-weight:600;color:#17365d}
 #overview .matrix .commercial-info-table textarea{display:block;box-sizing:border-box;width:100%;min-width:0;min-height:29px;padding:5px 7px;border:1px solid #b7cde4;border-radius:3px;background:#fff;color:#17365d;font:inherit;resize:vertical}
 #overview .matrix .commercial-info-table textarea:focus{outline:1px solid #7ba9da;background:#f3f8ff}
+</style><style>.r123-model-row th{background:#dce9f5!important;color:#193654!important;padding:4px!important}.r123-model-row select{width:100%;min-width:0;font:700 11px Arial!important;color:#193654!important;background:#f1f7fd!important;border:1px solid #9bb9d5!important;height:32px!important}.r123-model-row select.mrl{background:#f0edf9!important;border-color:#b8b0d9!important}.r123-model-row select:disabled{opacity:1!important}.empty-slot{background:#f0f2f5!important;color:#8b98a4!important}</style><style id="r127-summary-toolbar">
+.flat-head .flat-row.flat-actions{gap:5px;flex-wrap:wrap;align-items:center;padding:5px 7px}
+.flat-head .flat-actions>nav.sections{position:static;display:flex;flex-wrap:wrap;align-items:center;gap:4px;margin:0;padding:0;background:transparent;z-index:auto}
+.flat-head .flat-actions>nav.sections button{white-space:nowrap;font-size:12px;padding:5px 7px;min-height:28px}
+.flat-head .flat-actions>button,.flat-head .flat-actions>select,.flat-head .flat-actions>details,.flat-head .flat-actions>.quick-exports{flex:none;white-space:nowrap}
+.flat-head .flat-actions>button,.flat-head .flat-actions>select,.flat-head .flat-actions>details>summary{padding:5px 6px;min-height:28px}
+.flat-head .flat-actions #detailQuick{min-width:0}
+.flat-head .flat-actions #check{padding:5px 8px}
+.flat-head .flat-actions #search{flex:1 1 150px;min-width:132px;max-width:255px;width:160px;height:29px;min-height:29px;padding:4px 8px;border:1px solid #b9cfe4;border-radius:4px;background:#fff!important;color:#17365d;font:12px Arial;box-sizing:border-box}
+.flat-head .flat-actions #search:focus{outline:2px solid #8eb8e0;outline-offset:0}
+.flat-head .flat-row:first-child .flat-status{flex:0 1 50%;text-align:right;min-width:0}
+.flat-head .flat-row:first-child #statusText{font:600 12px Arial;white-space:normal;overflow-wrap:anywhere}
+#searchFeedback{font:12px Arial;color:#456682}
+#overview .r127-no-results{padding:12px;color:#456682;background:#fff;border:1px solid #d5e1ed;border-radius:4px}
+@media(min-width:1550px){.flat-head .flat-actions>nav.sections{flex-wrap:nowrap;gap:3px}.flat-head .flat-actions{flex-wrap:nowrap;gap:4px}.flat-head .flat-actions>nav.sections button{padding:4px 6px;font-size:11.5px}.flat-head .flat-actions #search{min-width:110px;flex:1 1 110px}.flat-head .flat-actions>details>summary,.flat-head .flat-actions>button{font-size:12px;padding:4px 6px}}
+@media(max-width:850px){.flat-head .flat-actions>nav.sections{flex-basis:100%}.flat-head .flat-row:first-child .flat-status{flex-basis:100%;text-align:left}.flat-head .flat-actions #search{max-width:none;flex-basis:100%}}
 </style></head><body><header class="site-header"><div class="brand"><i class="brand-bar" aria-hidden="true"></i><div class="brand-text">MITSUBISHI ELECTRIC <span class="brand-country">VIETNAM</span><span class="brand-sub">SALES ENGINEERING • TECHNICAL SPECIFICATION</span></div></div><div class="mode-switch"><a data-spec-mode="single" href="index.html">Spec đơn</a><span class="mode-current">Spec Summary</span></div><span id="modelBadge" class="brand-side">NEXIEZ-MR</span><button class="phone-fullscreen" type="button" aria-label="Toàn màn hình" title="Toàn màn hình" hidden>⛶</button></header>
 
-<main class="workspace"><section class="flat-head"><div class="flat-row"><div class="flat-title"><h1 class="intro-title">Đặc tính kỹ thuật <span style="font-weight:500;color:#78899c;font-size:.72em">/ Specifications</span></h1></div><div class="model-control"><label class="model-prompt" for="summaryModel">Chọn Model / Select model <span aria-hidden="true">→</span></label><select id="summaryModel" aria-label="Chọn model"><option value="MR">NEXIEZ-MR ALPHA</option><option value="MRL">NEXIEZ-MRL Version2 ALPHA</option></select></div></div><div class="flat-row"><div id="sharedProject" class="project-grid"></div></div><div class="flat-row flat-actions"><div class="flat-status"><p role="status" id="statusText" class="check-top">Chưa kiểm tra</p></div><select id="car" aria-label="Chọn cột"></select><button type="button" id="detailQuick">Form đơn cột đang chọn</button><details class="flat-menu"><summary>Cột</summary><div class="flat-pop "><button id="addCar">+ Thêm cột</button><button id="renameCar">Đổi mã thang</button><button id="deleteCar">Xóa cột</button></div></details><button type="button" id="copyColumnsBtn" title="Copy cấu hình giữa các cột">⧉ Copy</button><button type="button" id="mergeLocationsBtn" title="Gộp hoặc tách hàng Vị trí">▦ Merg vị trí</button><details class="flat-menu"><summary>Lưu tệp</summary><div class="flat-pop "><button type="button" class="btn btn-secondary" id="save-summary-draft">Lưu bản nhập (.json)</button><button type="button" class="btn btn-secondary" id="open-summary-draft">Mở bản nhập (.json)</button></div></details><button id="check">Kiểm tra Spec</button><span id="quickExports" class="quick-exports"></span><details class="flat-menu"><summary>Xuất file</summary><div class="flat-pop export-pop"><label class="tech-export-choice" for="only-vi"><input id="only-vi" type="checkbox"><span><strong>Vietnamese Only</strong></span></label><label class="tech-export-choice" for="export-tech-details"><input id="export-tech-details" type="checkbox"><span><strong>Trích xuất chi tiết – Động cơ, độ ồn, chiều dày…</strong></span></label><div class="export-buttons"><button class="btn btn-secondary branded-export branded-excel" id="exportBook" type="button" title="Xuất Excel · A4 ngang"><span class="export-icon-pane"><svg class="export-svg" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M7 2.8h7.6L20 8.2V21H7V2.8Z"></path><path d="M14.5 2.8v5.5H20M10 12h7M10 15.5h7M10 19h7M13.5 11v8"></path><path d="M4 8.6h8v11H4z"></path><path d="m6 12 4 5m0-5-4 5"></path></svg></span><span class="export-button-label">Xuất Excel · A4 ngang</span></button><button class="branded-export branded-pdf" id="exportPdf" type="button" aria-label="Xuất A4 PDF"><span class="export-icon-pane"><svg class="export-svg" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M5 2.5h9l5 5V21.5H5zM14 2.5v5h5"></path><path d="M8 17.5c2.2-2.8 3.7-5.8 4.6-8.1.4 3 1.4 5.4 3.1 7.3-2.8-1-5.5-1-7.7.8Z"></path></svg></span><span class="export-button-label">PDF</span></button></div></div></details></div><input type="file" hidden accept=".json,application/json" id="summary-draft-file"><span role="status" id="draft-feedback"></span></section><div id="overview" class="box"><nav class="sections"></nav><div class="controls"><input id="search" hidden placeholder="Tìm hạng mục" aria-label="Tìm hạng mục"><label><input id="diff" type="checkbox"> Chỉ xem khác biệt</label><select id="featureGroup" hidden aria-label="Nhóm tính năng"></select></div><section id="carErrors" hidden aria-live="polite"></section><div class="matrix"></div></div>
+<main class="workspace"><section class="flat-head"><div class="flat-row"><div class="flat-title"><h1 class="intro-title">Đặc tính kỹ thuật <span style="font-weight:500;color:#78899c;font-size:.72em">/ Specifications</span></h1></div></div><div class="flat-row"><div id="sharedProject" class="project-grid"></div></div><div class="flat-row flat-actions"><div class="flat-status"><p role="status" id="statusText" class="check-top">Chưa kiểm tra</p></div><select id="car" aria-label="Chọn cột"></select><button type="button" id="detailQuick" title="Form đơn cột đang chọn">Form đơn</button><details class="flat-menu"><summary>Cột</summary><div class="flat-pop "><button id="addCar">+ Thêm cột</button><button id="renameCar">Đổi mã thang</button><button id="deleteCar">Xóa cột</button></div></details><button type="button" id="copyColumnsBtn" title="Copy cấu hình giữa các cột">⧉ Copy</button><button type="button" id="mergeLocationsBtn" title="Gộp hoặc tách hàng Vị trí">▦ Merg vị trí</button><details class="flat-menu"><summary>Lưu tệp</summary><div class="flat-pop "><button type="button" class="btn btn-secondary" id="save-summary-draft">Lưu bản nhập (.json)</button><button type="button" class="btn btn-secondary" id="open-summary-draft">Mở bản nhập (.json)</button></div></details><button id="check">Kiểm tra Spec</button><span id="quickExports" class="quick-exports"></span><details class="flat-menu"><summary>Xuất file</summary><div class="flat-pop export-pop"><label class="tech-export-choice" for="only-vi"><input id="only-vi" type="checkbox"><span><strong>Vietnamese Only</strong></span></label><label class="tech-export-choice" for="export-tech-details"><input id="export-tech-details" type="checkbox"><span><strong>Trích xuất chi tiết – Động cơ, độ ồn, chiều dày…</strong></span></label><div class="export-buttons"><button class="btn btn-secondary branded-export branded-excel" id="exportBook" type="button" title="Xuất Excel · A4 ngang"><span class="export-icon-pane"><svg class="export-svg" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M7 2.8h7.6L20 8.2V21H7V2.8Z"></path><path d="M14.5 2.8v5.5H20M10 12h7M10 15.5h7M10 19h7M13.5 11v8"></path><path d="M4 8.6h8v11H4z"></path><path d="m6 12 4 5m0-5-4 5"></path></svg></span><span class="export-button-label">Xuất Excel · A4 ngang</span></button><button class="branded-export branded-pdf" id="exportPdf" type="button" aria-label="Xuất A4 PDF"><span class="export-icon-pane"><svg class="export-svg" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M5 2.5h9l5 5V21.5H5zM14 2.5v5h5"></path><path d="M8 17.5c2.2-2.8 3.7-5.8 4.6-8.1.4 3 1.4 5.4 3.1 7.3-2.8-1-5.5-1-7.7.8Z"></path></svg></span><span class="export-button-label">PDF</span></button></div></div></details></div><input type="file" hidden accept=".json,application/json" id="summary-draft-file"><span role="status" id="draft-feedback"></span></section><div id="overview" class="box"><nav class="sections"></nav><div class="controls"><input id="search" type="search" placeholder="Tìm mã, từ khóa…" aria-label="Tìm trong toàn bộ Summary" autocomplete="off" spellcheck="false"><label><input id="diff" type="checkbox"> Chỉ xem khác biệt</label><select id="featureGroup" hidden aria-label="Nhóm tính năng"></select><span id="searchFeedback" role="status" hidden></span></div><section id="carErrors" hidden aria-live="polite"></section><p id="r123-mixed-note" hidden style="padding:8px 12px;background:#eaf3fc;color:#244b70;border:1px solid #b9d0e7;border-radius:4px;font:12px Arial">Mixed Model · Kiểm tra và xuất theo từng Model, chung bảng Summary.</p><div class="matrix"></div></div>
 <aside class="desktop-check-float" aria-label="Kiểm tra thông số nhanh / Floating Check Spec">
  <button id="desktop-check-floating" type="button" aria-label="Chạy Check Spec">✓ Check Spec</button>
  <span id="desktop-check-floating-status" class="desktop-check-float-status" aria-live="polite">Chưa kiểm tra</span>
@@ -1689,8 +1705,8 @@ body>.workspace{max-width:none;width:100%;padding:10px 16px 32px;box-sizing:bord
 </aside>
 <div class="mobile-actions" aria-label="Thao tác nhanh"><button id="m-check" type="button">✓ Check Spec</button><button id="m-xlsx" type="button">Excel .xlsx</button><button id="m-pdf" type="button">A4 PDF</button></div><dialog id="editor"><h2 id="caption"></h2><div id="entry"></div><p>Áp dụng cho thang</p><div id="picks"></div><div class="controls"><button id="apply">Áp dụng</button><button id="cancel">Đóng</button></div></dialog><dialog class="r111-dialog" id="columnCopyDialog"><h2>Copy nội dung cột</h2><label>Cột nguồn<select id="copySource"></select></label><div class="r111-dialog-line"><b>Cột đích</b><button type="button" id="copyAllTargets">Chọn tất cả</button></div><div id="copyTargets" class="r111-targets"></div><p class="r111-hint">Copy thông số I–V, giữ tên thang, vị trí và nhóm điều khiển.</p><p id="copyError" role="alert"></p><div class="r111-dialog-line"><button type="button" onclick="this.closest('dialog').close()">Đóng</button><button type="button" class="r111-primary" id="applyColumnCopy">Copy</button></div></dialog><dialog class="r111-dialog" id="locationMergeDialog"><h2>Merg vị trí / Merge location</h2><label>Từ cột<select id="locationFirst"></select></label><label>Đến cột<select id="locationLast"></select></label><label>Vị trí chung<input id="locationName" placeholder="Ví dụ: Tòa A"></label><p class="r111-hint">Gộp các cột liền nhau. Chỉ gộp hàng Vị trí; tên thang và nhóm điều khiển không đổi. Bỏ gộp sẽ giữ tên vị trí ở từng ô.</p><p id="locationError" role="alert"></p><div class="r111-dialog-line"><button type="button" onclick="this.closest('dialog').close()">Đóng</button><button type="button" id="applyLocationUnmerge">Bỏ gộp</button><button type="button" class="r111-primary" id="applyLocationMerge">Gộp</button></div></dialog></main><dialog id="checkExportDialog" aria-labelledby="checkExportTitle"><h2 id="checkExportTitle"></h2><div id="checkExportBody"></div><form method="dialog"><button value="close" autofocus>Đóng</button><select id="exportOrientation" aria-label="Khổ giấy"><option value="portrait">A4 dọc</option><option value="landscape">A4 ngang</option></select><button id="confirmExport" value="xlsx">Xuất Excel</button><button id="confirmPdf" value="pdf">Xuất PDF</button></form></dialog><script>
 function openSpecMode(mode,model){
- const name='spec-R117-'+mode+'-'+model;
- const url=(mode==='summary'?'multi.html':'index.html')+'?v=R117&model='+model;
+ const name='spec-R135-'+mode+'-'+model;
+ const url=(mode==='summary'?'multi.html':'index.html')+'?v=R135&model='+model;
  const w=window.open('',name);
  if(!w){location.href=url;return;}
  try{if(w.location.href==='about:blank')w.location.href=url;}catch(e){/* Existing local-file tab: keep its current draft. */}
@@ -1699,21 +1715,24 @@ function openSpecMode(mode,model){
 function updateModeLinks(model){
  for(const a of document.querySelectorAll('[data-spec-mode]')){
   const mode=a.dataset.specMode;
-  a.href=(mode==='summary'?'multi.html':'index.html')+'?v=R117&model='+model;
-  a.target='spec-R117-'+mode+'-'+model;
+  a.href=(mode==='summary'?'multi.html':'index.html')+'?v=R135&model='+model;
+  a.target='spec-R135-'+mode+'-'+model;
   a.onclick=e=>{if(e.ctrlKey||e.metaKey||e.shiftKey||e.altKey)return;e.preventDefault();openSpecMode(mode,model)};
  }
 }
-</script><script src="multi.js?v=R122"></script><script>
+</script><script src="multi.js?v=R144"></script><script>
 (()=>{const head=document.querySelector('.flat-head'),menus=[...head.querySelectorAll('.flat-menu')];
 const shut=()=>menus.forEach(m=>m.open=false);
 head.addEventListener('click',e=>{const toggle=e.target.closest('summary');if(toggle){for(const m of menus)if(m!==toggle.parentElement)m.open=false}else if(e.target.closest('button'))shut()});
 document.addEventListener('click',e=>{if(!e.target.closest('.flat-menu'))shut()});
 document.addEventListener('keydown',e=>{if(e.key==='Escape'){const m=menus.find(x=>x.open);if(m){m.open=false;m.querySelector('summary').focus()}}});
-const actions=head.querySelector('.flat-actions'),nav=document.querySelector('#overview nav.sections');
+const actions=head.querySelector('.flat-actions'),nav=document.querySelector('.workspace nav.sections');
+const search=document.getElementById('search');
+head.querySelector('.flat-row').append(actions.querySelector('.flat-status'));
+actions.prepend(nav,search);
 const quick=document.getElementById('quickExports');
 for(const id of ['desktop-export-xlsx','desktop-export-pdf'])quick.append(document.getElementById(id));
-const measure=()=>{document.documentElement.style.setProperty('--summary-toolbar',actions.getBoundingClientRect().height+'px');document.documentElement.style.setProperty('--summary-nav',nav.getBoundingClientRect().height+'px');};
+const measure=()=>{document.documentElement.style.setProperty('--summary-toolbar',actions.getBoundingClientRect().height+'px');document.documentElement.style.setProperty('--summary-nav','0px');};
 measure();if('ResizeObserver' in window){const observer=new ResizeObserver(measure);observer.observe(actions);observer.observe(nav)}window.addEventListener('resize',measure);
 })();
 </script></body></html>

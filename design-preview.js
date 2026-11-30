@@ -144,9 +144,13 @@ async function composite(layers,lib,w,h){
  ctx.imageSmoothingEnabled=true;ctx.imageSmoothingQuality='high';for(const img of images)ctx.drawImage(img,0,0,w,h);return canvas.toDataURL('image/png');
 }
 function designKey(v){
+ const grade=norm(v[v._model==='MR'?'D44':'D40']);
+ const mrSill=norm(v.D62),mrBraille=norm(v.D66);
  v=normalizeDesign(v);
- const keys=['D14','D15','D16',...Array.from({length:26},(_,i)=>'D'+(41+i)),...Array.from({length:2},(_,i)=>'D'+(71+i)),...Array.from({length:13},(_,i)=>'E'+(71+i)),...Array.from({length:4},(_,i)=>'F'+(71+i)),'HL_MAIN','HL_OTHER','HL_TOP'];
- return JSON.stringify([v._model,v._floor,v._model!=='MR'&&Number(v.D18)===2,...keys.map(k=>norm(v[k]))]);
+ if(v._model==='MR')v={...v,D58:mrSill,D63:mrBraille};
+ // R137: group by actual interior selections, not flooring or decoration mass.
+ const keys=['D14','D15','D16',...Array.from({length:26},(_,i)=>'D'+(41+i)).filter(k=>!['D55','D56','D57'].includes(k)),...Array.from({length:2},(_,i)=>'D'+(71+i)),...Array.from({length:13},(_,i)=>'E'+(71+i)),...Array.from({length:4},(_,i)=>'F'+(71+i)),'HL_MAIN','HL_OTHER','HL_TOP'];
+ return JSON.stringify([v._model,grade,v._model!=='MR'&&Number(v.D18)===2,...keys.map(k=>norm(v[k]))]);
 }
 async function collectDesign(v){
  v=normalizeDesign(v);

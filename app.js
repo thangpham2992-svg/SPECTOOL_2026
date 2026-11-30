@@ -9,6 +9,7 @@ const get=(node,tag)=>first(node,tag)?.textContent||'';
 const modelFiles={MR:'SpecToolGXLM2P.xlsx',MRL:'SpecToolGQXL2P.xlsx'};
 let models={MR:structuredClone(window.SPEC_EMBEDDED.MR),MRL:structuredClone(window.SPEC_EMBEDDED.MRL)};
 let layouts=structuredClone(window.SPEC_LAYOUT);
+for(const rows of Object.values(layouts))for(const row of rows)if(/^Cửa chống cháy\s*\(Fireproof door\)$/i.test(row.B||''))row.B='GHCL (Fire resistance rating)';
 for(const k of ['MR','MRL']) models[k].fields.push(...structuredClone(window.SPEC_EXTRAS[k]));
 let sourceFiles={},current=null,changes={};
 let restoringSingleDraft=false;
@@ -184,7 +185,7 @@ function sourceFeatureRows(){
    const src=addr=>{const v=sh[addr];return v&&typeof v==='object'?(v.v??''):(v??'')};
    const code=String(src('B'+r)||'').trim();if(!code)continue;
    // End-of-production: remove MBSS from MR/MRL selection and clear stale saved checkmarks.
-   if(code.toUpperCase()==='MBSS'){changes['A'+r]='0';continue;}
+   if(['MBSS','MBS3'].includes(code.toUpperCase())){changes['A'+r]='0';continue;}
    // Some legacy workbooks store the complete Hall Call card-reader description
    // in the feature CODE column. That source line is the same NSCR-H option,
    // not another independently selectable feature. Use the single NSCR-H
@@ -246,7 +247,7 @@ function sourceFeatureRows(){
    vi:'Cáp động cấp nguồn cho điều hòa cabin, nằm bên trong giếng thang (hố thang máy).',
    en:'Power supply traveling cable for the elevator car air conditioner, inside the hoistway.',suggestion:'Requires ITV'});
  }
- return (fromSource.length?fromSource:xrules().features||[]).filter(f=>String(f.code||'').trim().toUpperCase()!=='MBSS');
+ return (fromSource.length?fromSource:xrules().features||[]).filter(f=>!['MBSS','MBS3'].includes(String(f.code||'').trim().toUpperCase()));
 }
 const lockedNames=new Set(['K7_DoorType','K17_CarW','K17_CarD','K18_CarJJ']);
 // MRL: K18_CarJJ is selectable; the capacity row gives a default, not a fixed value.
@@ -399,6 +400,20 @@ function closeNy40Popup(){const overlay=$('ny40-popup');if(overlay){overlay.clas
 // COP model is an Excel formula, not a user-entered choice.
 function refreshCalculatedOutputs(){
  const model=$('model').value;
+ if(model==='MR'){
+  const rails=window.SPEC_EXPORT?.mrGuideRails(currentValue('D13'),currentValue('D15'));
+  for(const [addr,value] of [['D24',rails?.car],['D25',rails?.cwt]]){
+   const el=activeInput(addr);if(!el)continue;
+   el.value=value||'Mitsubishi Standard';el.readOnly=true;el.closest('.field')?.classList.add('locked');
+   el.title=value?'Tự động theo bảng ray NEXIEZ-MR':'Chưa có mã ray trong bảng được cung cấp';
+   el.removeAttribute('data-cf-locked');
+  }
+ }
+
+ if(model==='MRL'){
+  const rails=window.SPEC_EXPORT?.mrlGuideRails(...['D13','D17','D35','D26','D24'].map(currentValue));
+  for(const [id,value] of [['mrl-car-rail',rails?.car],['mrl-cwt-rail',rails?.cwt]]){const el=$(id);if(el)el.value=value||'Mitsubishi Standard';}
+ }
  if(model==='MR'){
   const cap=selectedCapacity(),pos=String(cap['CWT-Position']||'').trim();
   if(pos){
@@ -981,6 +996,10 @@ function landingDoorChoices(field,workbook){
  return result.length?result:null;
 }
 function workbookChoices(field,engine=null){
+ if($('model').value==='MRL'){
+  const rule=window.SPEC_MRL_FACTORY_PAINT?.[field.cell];
+  if(rule)return paintedMaterial(currentValue(rule.parent))?rule.codes.slice():[];
+ }
  // Source XLSX already validates this Table 4.3 exception in R14, but its
  // legacy data-validation ranges for D14/D16 don't expose the valid choice.
  // These two fields must use the manual-specific UI choices, independent of the
@@ -1082,6 +1101,18 @@ function workbookChoices(field,engine=null){
  return [...new Set(list.map(v=>String(v??'').trim()).filter(Boolean))];
 }
 function hasDropdown(field){return Boolean(field.validation||supplementalListSources[field.name]||(field.options||[]).length||field.cell==='D23'&&$('model').value==='MRL'||field.name==='K18_CarJJ'&&$('model').value==='MRL')}
+// R142: persist the actual default shown for active MRL entrance paint inputs.
+function syncMRLPaintInputs(){
+ if($('model').value!=='MRL')return;
+ for(const [parentName,colorName] of finishDependents){
+  const parent=current.fields.find(f=>f.name===parentName),field=current.fields.find(f=>f.name===colorName);
+  if(!parent||!field)continue;
+  const el=activeInput(field.cell);if(!el)continue;
+  if(!paintedMaterial(currentValue(parent.cell))){el.value='';changes[field.cell]='';continue;}
+  const val=String(el.value||'').trim();
+  if(val&&workbookChoices(field).includes(val))changes[field.cell]=val;
+ }
+}
 function syncDropdownOptions(){
  const workbook=workbookEngineData();if(!workbook||!window.SpecExcelSourceEngine)return;
  const engine=new window.SpecExcelSourceEngine.SourceEngine(workbook,changes);
@@ -1126,6 +1157,7 @@ function syncDropdownOptions(){
   }
   el.value=old&&[...el.options].some(x=>x.value===old)?old:(opts[0]||'');
  }
+ syncMRLPaintInputs();
 }
 
 // Mitsubishi design guide — visual reference beside the existing source-compatible dropdowns.
@@ -2035,7 +2067,7 @@ function refreshCarDesignStates(){
    if(input.tagName==='SELECT'){
     const choices=[...input.options].filter(o=>!o.dataset.invalid && o.value).map(o=>o.value);
     const currentVal=String(currentValue(input.dataset.cell)||'');
-    if(choices.length && !choices.includes(currentVal)){
+    if(choices.length && !choices.includes(currentVal) && !(model==='MRL' && currentVal && window.SPEC_MRL_FACTORY_PAINT?.[input.dataset.cell])){
      const next=choices[0];input.value=next;changes[input.dataset.cell]=next;
     }
    }
@@ -2465,6 +2497,28 @@ function renderAllSpecRows(){
     const cwtRow=sectionI?.querySelector('.spec-row[data-row="'+(model==='MR'?'22':'23')+'"]');
     if(doorRow&&cwtRow)doorRow.after(cwtRow);
   }
+  {
+   const mr=$('model').value==='MR';
+   const grid=root.querySelector('.spec-section[data-section="I"] .section-fields');
+   if(mr){
+    const car=grid?.querySelector('.spec-row[data-row="24"]'),cwt=grid?.querySelector('.spec-row[data-row="25"]'),structure=grid?.querySelector('.spec-row[data-row="26"]');
+    if(car&&cwt){
+     car.querySelector('.spec-row-title').textContent='Thanh dẫn hướng Cabin (CAR Rail)';
+     cwt.querySelector('.spec-row-title').textContent='Thanh dẫn hướng Đối trọng (CWT Rail)';
+     if(structure)car.after(structure,cwt);else car.after(cwt);
+     car.classList.add('rail-vertical');cwt.classList.add('rail-vertical');
+    }
+   }else if(grid){
+    for(const [id,label] of [['mrl-car-rail','Thanh dẫn hướng Cabin (CAR Rail)'],['mrl-cwt-rail','Thanh dẫn hướng Đối trọng (CWT Rail)']]){
+     const r=document.createElement('div');r.className='spec-row rail-vertical';
+     const title=document.createElement('div');title.className='spec-row-title';title.textContent=label;
+     const area=document.createElement('div');area.className='spec-row-inputs';
+     const field=document.createElement('div');field.className='field locked';
+     const input=document.createElement('input');input.id=id;input.readOnly=true;input.value='Mitsubishi Standard';
+     field.append(input);area.append(field);r.append(title,area);grid.append(r);
+    }
+   }
+  }
   mountMRLVerticalOptions(root);
   mountMRCapacitySelector(root);
   buildCarDesignLines();
@@ -2778,7 +2832,7 @@ function refreshLeadTime(){
 document.addEventListener('change',()=>queueMicrotask(refreshLeadTime));
 
 document.addEventListener('change',e=>{if(e.target.closest?.('#fields,#features'))queueMicrotask(refreshChildVisibility)},true);
-function load(){mrlTravelEN8172='No';mrlVerticalBufferCap='No';clearGroupControlPreview();hallManualSelections=new Set();hallAutoSelections=new Set();hallManualQuantities=new Set();featureTouched=new Set();window.__lastCheck=null;if($('check-top')){$('check-top').textContent='Chưa kiểm tra';$('check-top').className='check-top';}if($('check-issues'))$('check-issues').replaceChildren();changes={};let model=$('model').value;current=models[model];restoreHallLanternFromSource();renderAllSpecRows();if(model==='MR')applyValue('D33','2100');setMRDefaultGroupAndFER();setMRLHandrailDefault();if(isMRBedCapacity())applyMRBedDefaults(currentValue('D13'));captureMRRoomAllowance();refreshTwoStopTravelWarning();refreshMRBedShaftNotes();setupSpecialOptions();refreshMRLTravelMinimum();flooringManual=false;updateFlooringWeight(true);syncDropdownOptions();syncLandingFinishFromCar();refreshNY40CopChoices();refreshSideDrop();refreshLocks();refreshDesignHints();updateFinishPreviews();refreshMirrorWeightHint();refreshMRLOverheadMinimum(false);refreshMRLShaftMinimum();renderFeatures();refreshMRLTravelMinimum();refreshGroupControlPreview();refreshHallQuantities();refreshMRLDecorationMaximum();$('numvalid').textContent=current.validations.length;$('numtables').textContent=current.table_count;$('filename').textContent=sourceFiles[model]?.name||modelFiles[model]+' (embedded copy)';status('Đã hiển thị '+(current.layout||layouts[model]).length+' dòng có nội dung trong SpecForm của '+$('model').selectedOptions[0].text+'.\nCheck Spec: tính lại công thức DataTable. Export Excel/A4 theo dữ liệu SpecFormExport, chỉ khi Check Spec PASS.','');refreshLeadTime();}
+function load(){mrlTravelEN8172='No';mrlVerticalBufferCap='No';clearGroupControlPreview();hallManualSelections=new Set();hallAutoSelections=new Set();hallManualQuantities=new Set();featureTouched=new Set();window.__lastCheck=null;if($('check-top')){$('check-top').textContent='Chưa kiểm tra';$('check-top').className='check-top';}if($('check-issues'))$('check-issues').replaceChildren();changes={};let model=$('model').value;current=models[model];restoreHallLanternFromSource();renderAllSpecRows();if(model==='MR')applyValue('D33','2100');setMRDefaultGroupAndFER();const edm=sourceFeatureRows().find(f=>f.code==='EDM');if(edm)changes[edm.cell]='1';setMRLHandrailDefault();if(isMRBedCapacity())applyMRBedDefaults(currentValue('D13'));captureMRRoomAllowance();refreshTwoStopTravelWarning();refreshMRBedShaftNotes();setupSpecialOptions();refreshMRLTravelMinimum();flooringManual=false;updateFlooringWeight(true);syncDropdownOptions();syncLandingFinishFromCar();refreshNY40CopChoices();refreshSideDrop();refreshLocks();refreshDesignHints();updateFinishPreviews();refreshMirrorWeightHint();refreshMRLOverheadMinimum(false);refreshMRLShaftMinimum();renderFeatures();refreshMRLTravelMinimum();refreshGroupControlPreview();refreshHallQuantities();refreshMRLDecorationMaximum();$('numvalid').textContent=current.validations.length;$('numtables').textContent=current.table_count;$('filename').textContent=sourceFiles[model]?.name||modelFiles[model]+' (embedded copy)';status('Đã hiển thị '+(current.layout||layouts[model]).length+' dòng có nội dung trong SpecForm của '+$('model').selectedOptions[0].text+'.\nCheck Spec: tính lại công thức DataTable. Export Excel/A4 theo dữ liệu SpecFormExport, chỉ khi Check Spec PASS.','');refreshLeadTime();}
 
 function issueDetails(raw){
  const m=/^([A-Z]{1,3}\d+):\s*(.*)$/.exec(raw);
@@ -2932,6 +2986,7 @@ function classifyMRLHoistingBeamOH(actual,remain,removed){
 }
 function check(){
  const model=$('model').value;
+ syncMRLPaintInputs();
  // Also normalize imported/legacy MR configurations where D68 still carries
  // a location after D67 was switched to 'Not supplied'.
  if(model==='MR'&&String(currentValue('D67')).trim()==='Not supplied'&&String(currentValue('D68')).trim())applyValue('D68','');
@@ -3105,6 +3160,7 @@ function check(){
    label+(required?' — Chưa nhập dữ liệu bắt buộc. / Required input is blank.':' — Trường không áp dụng cho cấu hình này, cần xóa dữ liệu. / Clear inapplicable input.');
  }
  if(result.errors.length)result.status='FAIL';
+ result.pass=result.status==='PASS';
  renderSourceCheck(result);
  window.__lastCheck=result;
  status(result.status==='PASS'?'PASS — Đạt':result.status==='FAIL'?`FAIL — ${result.errors.length} lỗi`:'CHƯA XÁC MINH',result.status==='FAIL'?'error':'');
@@ -3309,7 +3365,7 @@ function projectExportName(value){
 async function buildFinalExport(includeTechDetails=Boolean($('export-tech-details')?.checked),onlyVi=Boolean($('only-vi')?.checked),compactHidden=false){
   const model=$('model').value,db=workbookEngineData();
   // Source validation MUST pass before any export side effect.
-  const evaluation=window.SPEC_EXPORT.exportModel(model,changes,db);
+  const evaluation=window.SPEC_EXPORT.exportModel(model,changes,db,model==='MRL'?()=>{check();return window.__lastCheck;}:undefined);
   // Optional presentation-only detail rows; defaults OFF for both models.
   evaluation.automaticOperation=window.SPEC_EXPORT.automaticOperationFeatures(model,currentValue('D26'),mrlVerticalBufferCap);
   evaluation.includeTechDetails=includeTechDetails; evaluation.onlyVi=onlyVi; evaluation.compactHidden=compactHidden;
@@ -3354,7 +3410,7 @@ async function exportFinalExcel(){
 let designPreviewLoading;
 function loadDesignPreview(){
  if(window.R105_CABIN_PREVIEW?.collectDesign)return Promise.resolve(window.R105_CABIN_PREVIEW);
- if(!designPreviewLoading)designPreviewLoading=new Promise((resolve,reject)=>{const script=document.createElement('script');script.src='design-preview.js?v=R122';script.onload=()=>window.R105_CABIN_PREVIEW?.collectDesign?resolve(window.R105_CABIN_PREVIEW):reject(Error('Invalid design engine'));script.onerror=()=>{script.remove();reject(Error('Không tải được engine đồ họa.'))};document.head.append(script);}).catch(e=>{designPreviewLoading=null;throw e});
+ if(!designPreviewLoading)designPreviewLoading=new Promise((resolve,reject)=>{const script=document.createElement('script');script.src='design-preview.js?v=R137';script.onload=()=>window.R105_CABIN_PREVIEW?.collectDesign?resolve(window.R105_CABIN_PREVIEW):reject(Error('Invalid design engine'));script.onerror=()=>{script.remove();reject(Error('Không tải được engine đồ họa.'))};document.head.append(script);}).catch(e=>{designPreviewLoading=null;throw e});
  return designPreviewLoading;
 }
 function designSnapshot(){const values={_model:$('model').value};for(const cell of ['C7','C8','HL_MAIN','HL_OTHER','HL_TOP',...Array.from({length:75},(_,i)=>'D'+(i+10)),...Array.from({length:15},(_,i)=>'E'+(i+70)),...Array.from({length:15},(_,i)=>'F'+(i+70))])values[cell]=activeInput(cell)?.value??currentValue(cell);return values;}
@@ -3447,7 +3503,7 @@ async function applyWorkbook(model,name,bytes,quiet=false){
   parsed.fields.push({...x,value:raw&&typeof raw==='object'?(raw.v??x.value):(raw??x.value)});
  }
  const fire=parsed.fields.find(f=>f.name==='K36_FireproofDoor');
- if(fire){fire.options=['Not supplied','GHCL E30','EN81-58(II)'];fire.validation='"Not supplied,GHCL E30,EN81-58(II)"';}
+ if(fire){fire.label='GHCL (Fire resistance rating)';fire.options=['Not supplied','GHCL E30','EN81-58(II)'];fire.validation='"Not supplied,GHCL E30,EN81-58(II)"';}
  window.SPEC_MATERIAL_5825?.patchFields(model,parsed.fields);
  window.SPEC_MATERIAL_5825?.patchDatabase(model==='MRL'?parsed.engineData:null);
  parsed.fields.sort((a,b)=>split(a.cell)[1]-split(b.cell)[1]);

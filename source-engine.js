@@ -70,7 +70,7 @@ function patchFlooring(data){
   const name=String(key?.v??key??'');
   if(/^Local granite \(20 mm\)$/i.test(name)){
    for(const mm of [18,20,25]){
-    const values=[`Local granite (${mm} mm)`,`Sàn đá granite cung cấp trong nước, chiều dày hoàn thiện sau thi công ${mm}mm`,`Local natural granite, finishing thickness ${mm} mm`];
+    const values=[`Local granite (${mm} mm)`,`Sàn đá granite tự nhiên cung cấp trong nước, chiều dày hoàn thiện sau thi công ${mm}mm`,`Local natural granite, finishing thickness ${mm} mm`];
     for(let c=b.c1;c<=b.c2;c++)cells[colText(c)+end]=values[c-b.c1];
     end++;
    }

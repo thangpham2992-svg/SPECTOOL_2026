@@ -3,16 +3,123 @@ const edgeStyles={"company": [10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22
 const bilingualStyles={"96,4": 173, "96,8": 174, "96,12": 175, "97,4": 176, "97,8": 177, "97,12": 178, "98,4": 179, "98,8": 180, "98,12": 181, "99,4": 182, "99,8": 183, "99,12": 184, "100,8": 185, "101,8": 186, "102,8": 187, "103,8": 188, "104,4": 189, "105,4": 190, "106,4": 191, "107,4": 192, "111,4": 193, "111,8": 194, "111,12": 195, "112,4": 196, "112,8": 197, "112,12": 198, "113,4": 199, "113,8": 200, "113,12": 201, "114,4": 202, "114,8": 203, "114,12": 204, "115,8": 205, "116,8": 206, "117,8": 207, "118,8": 208, "119,4": 209, "120,4": 210, "121,4": 211, "122,4": 212, "126,4": 213, "126,8": 214, "126,12": 215, "127,4": 216, "127,8": 217, "127,12": 218, "128,4": 219, "128,8": 220, "128,12": 221, "129,4": 222, "129,8": 223, "129,12": 224, "130,8": 225, "131,8": 226, "132,8": 227, "133,8": 228, "134,4": 229, "135,4": 230, "136,4": 231, "137,4": 232, "158,4": 233, "158,8": 234, "158,12": 235, "159,4": 236, "159,8": 237, "159,12": 238, "160,4": 239, "160,8": 240, "160,12": 241, "161,4": 242, "161,8": 243, "161,12": 244, "162,8": 245, "163,8": 246, "164,8": 247, "165,8": 248, "166,4": 249, "167,4": 250, "168,4": 251, "169,4": 252, "142,4": 253, "142,8": 254, "142,12": 255, "143,4": 256, "143,8": 257, "143,12": 258, "144,4": 259, "144,8": 260, "144,12": 261, "145,4": 262, "145,8": 263, "145,12": 264, "146,8": 265, "147,8": 266, "148,8": 267, "149,8": 268, "150,4": 269, "151,4": 270, "152,4": 271, "153,4": 272};
 const formStyles={"company": 1, "version": 2, "title": 3, "project": 1, "entry": 4, "header": 5, "section": 6, "label": 7, "value": 8, "en": 9, "feature_value": 141, "feature_en": 157, "feature_heading": 273};
 const xmlText=v=>String(v??'').replace(/[^\u0009\u000A\u000D\u0020-\uD7FF\uE000-\uFFFD\u{10000}-\u{10FFFF}]/gu,'').replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'})[c]);
+// Mixed-model alignment is based on source report labels and complete feature codes,
+// never on the workbook row number. Fold continuation translations into their parent.
+function mixedReportRows(source){
+ const rows=[];let section='',featureGroup='',label='',sub='';const counts=new Map();
+ const norm=x=>String(x||'').normalize('NFC').replace(/\s+/g,' ').trim();
+ for(let i=0;i<source.length;i++){
+  const raw=source[i],r={...raw,englishParts:[...(raw.englishParts||[])]};
+  if(r.heading){section=norm(r.a);featureGroup='';label='';sub='';}
+  const inFeatures=/^V\./i.test(section);
+  if(inFeatures&&/^\s*[-–—_]\s*Tính năng/i.test(r.a))featureGroup=norm(r.a);
+  if(!inFeatures&&!r.heading&&!r.preamble&&!r.quantity&&r.upper&&source[i+1]?.lower&&!source[i+1].a&&!source[i+1].b){
+   const lower=source[++i];r.value=[r.value,lower.value].filter(Boolean).join('\n');r.englishParts.push(...(lower.englishParts||[]),lower.value);r.upper=false;r.lower=false;
+  }
+  if(r.a){label=norm(r.a);sub='';}if(r.b)sub=norm(r.b);
+  const canonicalLabel=label.replace('Loại mở cửa Door-Gate type','Loại mở cửa Entrance type');
+  const canonicalSub=sub.replace(/^Rail đối trọng \(CWT\)$/i,'Đối trọng (CWT)');
+  let base=JSON.stringify([section,canonicalLabel,canonicalSub]);
+  // For bilingual feature pairs, use the complete parenthesized code(s) and language part.
+  if(inFeatures&&!r.heading&&!/^\s*[-–—_]\s*Tính năng/i.test(r.a)){
+   const english=r.lower?r.a:r.upper&&source[i+1]?.lower?source[i+1].a:'';
+   const code=String(english||'').match(/^\s*((?:\([A-Z0-9][A-Za-z0-9 /-]*\)\s*)+)/)?.[1];
+   if(code)base=JSON.stringify([section,featureGroup,norm(code).toUpperCase(),r.lower?'EN':'VI']);
+  }
+  const n=counts.get(base)||0;counts.set(base,n+1);r.key=base+n;
+  // Explicit label on each subgroup, including the MR continuation rows.
+  if(!inFeatures&&r.b&&!r.a)r.a=source.slice(0,i+1).reverse().find(x=>x.a)?.a||'';
+  rows.push(r);
+ }
+ return rows;
+}
+// R130: common Mitsubishi vocabulary. Normalize only proven equivalent phrases;
+// preserve full part codes, material grades, dimensions, options and quantities.
+function canonicalSummaryValue(row,value){
+ if(value==null)return value;
+ let v=String(value).normalize('NFC').replace(/\r\n/g,'\n');
+ const label=String(row.a||'');
+ const bare=v.replace(/[().]/g,'').replace(/\s+/g,' ').trim();
+ if(/Braille letter|Ký tự Braille|^Gương(?:\s|$)|^Mirror(?:\s|$)|Wheelchair COP/i.test(label)){
+  if(/^(?:Không cung cấp(?: Not supplied)?|Not supplied|No)$/i.test(bare))return 'Không cung cấp.\nNot supplied.';
+  if(/Braille/i.test(label)&&/^(?:Có cung cấp|Cung cấp)(?: Supplied)?$|^Supplied$/i.test(bare))return 'Có cung cấp.\nSupplied.';
+  if(/Gương|Mirror/i.test(label))v=v.replace(/Full-size (?:glass )?mirror with aluminum frame/gi,'Full-size glass mirror with aluminum frame').replace(/Full-height SUS-M\s*\(SUS304\) rear wall/gi,'Full-height mirror finish SUS304 rear wall');
+ }
+
+ v=v.replace(/Multiple infrared\s*-\s*light beams cover a door height to detect passengers or objects as the doors close\./gi,'Multiple infrared - light beams are arranged along the door height to detect passengers or objects as the doors close.');
+ if(/Quạt thông gió|^Ventilation$/im.test(label)&&/^(?:Quạt hướng trục DC\.?\s*\n\s*\(?DC axial flow fan\.?\)?\.?|DC axial flow fan\.?)$/i.test(v.trim()))v='Trên trần phòng thang.\nProvided on the ceiling.';
+ v=v.replace(/Cửa chống cháy\s+(?:GHCL\s+)?/gi,'GHCL ').replace(/Fire-rated landing door\s*[–—-]?\s*(?:GHCL\s+)?/gi,'GHCL ');
+ if(/Jamb Model|Khung cửa tầng/i.test(label)){
+  v=v.replace(/^(?:Model\s+)?E-102(?:\s+khung bản hẹp)?\s*,\s*/gim,'Model E-102 khung bản hẹp, ');
+  v=v.replace(/^(\(?)(?:Model\s+)?E-102(?:\s+Narrow jamb)?\s*,\s*(?=Stainless|Painted|Steel)/gim,'$1Model E-102 narrow jamb, ');
+  // The first replacement also matches English lines; restore the English wording.
+  v=v.replace(/^(\(?)(?:Model\s+)?E-102\s+khung bản hẹp,\s*(?=Stainless|Painted|Steel)/gim,'$1Model E-102 narrow jamb, ');
+ }
+ if(/Landing door|^Cửa tầng/i.test(label)&&!/emergency|fire|thoát hiểm|chịu lửa/i.test(label)){
+  v=v.replace(/^(\(?)Cửa tầng\s+inox/gim,'$1Inox ').replace(/^(\(?)Landing door\s*:\s*stainless steel/gim,'$1Stainless steel ');
+ }
+ if(/Hall indicators & buttons|Hiển thị và nút bấm/i.test(label)){
+  v=v.replace(/(\b(?:PIV|HBV)\d*-[A-Z0-9]+)\s+-\s+plastic case with\b/gi,'$1, plastic box with');
+ }
+ // R138: use the same door-material wording in both source models.
+ if(/Jamb Model|Khung cửa tầng|Landing door|^Cửa tầng/i.test(label)&&!/emergency|fire|thoát hiểm|chịu lửa/i.test(label)){
+  v=v.replace(/\bInox\s+sọc\s+nhuyễn\b/gi,'Inox sọc nhuyễn')
+     .replace(/\bStainless steel hairline\b/gi,'Stainless steel hairline')
+     .replace(/\b(?:panel\s+)?thickness\s*[:=]?\s*(\d+(?:[.,]\d+)?)\s*mm\b/gi,(_,n)=>'thickness '+n.replace(',','.')+' mm')
+     .replace(/\bdày\s*[:=]?\s*(\d+(?:[.,]\d+)?)\s*mm\b/gi,(_,n)=>'dày '+n.replace(',','.')+' mm');
+ }
+ return v;
+}
+function summaryCompareKey(v){
+ if(v==null)return null;
+ return String(v).normalize('NFC').replace(/\s+/g,' ').trim().toLowerCase().replace(/\(\s*(?=[a-z])/g,'(').replace(/\s+([,.;:)])/g,'$1').replace(/([,;])\s*/g,'$1 ').replace(/(\d)\s*(mm|kg)\b/g,'$1 $2').replace(/[.]+$/,'');
+}
+// Exact whitelist: only standard E-102 / hairline door wording, with identical
+// grade and thickness. Unrecognized options retain their full comparison text.
+function summaryRowCompare(row,v){
+ const full=summaryCompareKey(v);if(full==null)return null;
+ const label=row.a+' '+row.key;
+ const jamb=/Khung cửa tầng|Jamb Model/i.test(label);
+ if(!jamb&&!/(?:Landing door|Cửa tầng)/i.test(label))return full;
+ if(/GHCL|fire|thoát hiểm|chịu lửa/i.test(label))return full;
+ const text=String(v).normalize('NFC');
+ const grade=[...new Set((text.match(/\bSUS\s*\d+[A-Z0-9]*\b/gi)||[]).map(x=>x.replace(/\s/g,'').toUpperCase()))];
+ const th=[...new Set([...text.matchAll(/(?:dày|thickness)\s*(\d+(?:[.,]\d+)?)\s*mm/gi)].map(x=>Number(x[1].replace(',','.'))))];
+ if(grade.length!==1||th.length>1)return full;
+ const cleaned=text.replace(/\bSUS\s*\d+[A-Z0-9]*\b/gi,'').replace(/(?:dày|thickness)\s*\d+(?:[.,]\d+)?\s*mm/gi,'')
+ .replace(/(?:Model\s+)?E-102(?:\s+khung bản hẹp|\s+narrow jamb)?/gi,'').replace(/(?:Cửa tầng|Landing door\s*:?)\s*/gi,'')
+ .replace(/Inox sọc nhuyễn|Stainless steel hairline/gi,'').replace(/[\s,.;():]+/g,'');
+ if(cleaned||! /Inox sọc nhuyễn|Stainless steel hairline/i.test(text)|| (jamb&&!/\bE-102\b/i.test(text)))return full;
+ return JSON.stringify([jamb?'E-102':'door','HL',grade[0],th[0]??null]);
+}
 function alignedRows(cars){
- const order=[],rows=new Map();
- cars.forEach((car,i)=>{
+ const order=[],rows=new Map(),isMixed=new Set(cars.map(c=>c.model)).size>1||cars.some(c=>c.mixedReport);
+ const indices=cars.map((_,i)=>i);if(isMixed)indices.sort((a,b)=>Number(cars[b].model==='MRL')-Number(cars[a].model==='MRL'));
+ indices.forEach(i=>{const car=cars[i];
   let cursor=0;
-  for(const r of car.rows){
+  const source=car.rows;
+  let reportRows=isMixed?mixedReportRows(source):source;
+  // MR uses other-floor fixtures at the top floor; no independent MR setting.
+  if(isMixed&&car.model==='MR'){
+   const other=reportRows.filter(r=>/Hall indicators & buttons/i.test(r.a)&&/Other floors/i.test(r.b));
+   if(other.length&&!reportRows.some(r=>/Hall indicators & buttons/i.test(r.a)&&/Top floor/i.test(r.b))){
+    const top=other.map(r=>({...r,b:r.b.replace(/Tầng khác/gi,'Tầng trên cùng').replace(/Other floors/gi,'Top floor'),key:r.key.replace(/Tầng khác/gi,'Tầng trên cùng').replace(/Other floors/gi,'Top floor')}));
+    const at=reportRows.findIndex(r=>/Hall indicators & buttons/i.test(r.a)&&/Main floor/i.test(r.b));
+    reportRows=[...reportRows];reportRows.splice(at<0?reportRows.indexOf(other[0]):at,0,...top);
+   }
+  }
+  for(const r of reportRows){
    if(!rows.has(r.key)){order.splice(cursor,0,r.key);rows.set(r.key,{...r,itpTypes:cars.map(()=>null),parts:cars.map(()=>[]),values:Array(cars.length).fill(null)})}
-   cursor=order.indexOf(r.key)+1;rows.get(r.key).itpTypes[i]=r.itpType??null;rows.get(r.key).values[i]=r.value;rows.get(r.key).parts[i]=r.englishParts||[];
+   cursor=order.indexOf(r.key)+1;rows.get(r.key).itpTypes[i]=r.itpType??null;const normalized=canonicalSummaryValue(r,r.value);rows.get(r.key).values[i]=normalized;rows.get(r.key).parts[i]=normalized===r.value?(r.englishParts||[]):[];
   }
  });
- return order.map(key=>rows.get(key));
+ return order.map(key=>rows.get(key)).filter(r=>{
+  if(!/Wheelchair COP|Bảng điều khiển cho người khuyết tật/i.test(r.a))return true;
+  const absent=v=>v==null||/^(?:[-—–]|Không cung cấp(?:[.\s]*(?:Not supplied)[.]?)?|Not supplied\.?|No)$/i.test(String(v).trim());
+  if(r.values.every(absent))return false;
+  r.values=r.values.map(v=>absent(v)?'Không cung cấp.\nNot supplied.':v);
+  return true;
+ });
 }
 const hasVN=text=>/[đĐ]|\p{Script=Latin}\p{M}/u.test(text.normalize('NFD'));
 function englishText(text){
@@ -27,6 +134,7 @@ function labelParts(text){
 }
 function displayRuns(value,english,mixed,hints){
  const runs=[];
+ if(/^(?:Cabin\s*\(CAR\)|(?:Rail\s+)?[Đđ]ối trọng\s*(?:\(CWT\)|CWT)|T\d+(?:-\d+)?\/B|[35]K)$/i.test(String(value).trim()))return [{text:String(value),en:false}];
  function add(text,en){
   if(!text.trim())return;
   runs.push({text:(runs.length?'\n':'')+(en?englishText(text):text.trim()),en});
@@ -120,18 +228,27 @@ function groupSheet(template,cars,featureNotes,wideExcel=false){
   if(!match||!vietnamese(match[1])||vietnamese(match[2])||!/[A-Za-z]/.test(match[2]))return null;
   return [match[1].trim(),match[2]];
  }
- const body=rows.filter(r=>!r.preamble).flatMap(row=>{
-  const r={...row,quantity:row.quantity||/^\s*(?:Số lượng(?: thang)?|Quantity)\s*(?:\(|$)/iu.test(row.a.split(/\r?\n/)[0])};
+ const ordered=rows.filter(r=>!r.preamble);
+ const fireIndex=ordered.findIndex(r=>/^GHCL\b|^Giới hạn chịu lửa cửa tầng|^Cửa chống cháy/i.test(r.a));
+ const doorEnd=ordered.reduce((last,r,i)=>/^(?:Cửa tầng|Landing door)(?:\s|$)/i.test(r.a)&&Boolean(r.b)?i:last,-1);
+ if(fireIndex>=0&&doorEnd>=0&&fireIndex>doorEnd+1){
+  let end=fireIndex+1;while(end<ordered.length&&!ordered[end].a&&!ordered[end].heading)end++;
+  const fire=ordered.splice(fireIndex,end-fireIndex);let at=doorEnd+1;
+  while(at<ordered.length&&!ordered[at].a&&!ordered[at].heading)at++;
+  ordered.splice(at,0,...fire);
+ }
+ const body=ordered.flatMap(row=>{
+  const r={...row,a:row.a.replace(/Cửa chống cháy\s*\(Fireproof door\)|Giới hạn chịu lửa cửa tầng(?:\n|\s*\()Entrance Fire resistance \/ Fire rating\)?/gi,'GHCL\nFire resistance rating'),quantity:row.quantity||/^\s*(?:Số lượng(?: thang)?|Quantity)\s*(?:\(|$)/iu.test(row.a.split(/\r?\n/)[0])};
   if(r.quantity&&!r.a&&r.values.some(v=>/\bsets?\b/i.test(v||'')))r.lower=true;
   // R112: quantity stays on a single row in the Excel summary.
-  if(wideExcel&&r.quantity&&r.a)return [r];
+  if(wideExcel&&r.quantity)return r.a?[r]:[];
   if(r.heading||r.upper||r.lower)return [r];
   const pairs=r.values.map(splitTranslation);
   if(!pairs.some(Boolean))return [r];
   return [{...r,upper:true,values:r.values.map((v,i)=>pairs[i]?.[0]??v)},
           {...r,a:'',b:'',lower:true,values:r.values.map((v,i)=>pairs[i]?.[1]??(v==null?null:''))}];
  });
- const mr=cars[0].model==='MR';
+ const mixedModels=new Set(cars.map(c=>c.model)).size>1||cars.some(c=>c.mixedReport),mr=!mixedModels&&cars[0].model==='MR';
  function itpNotes(types){
   const configs=new Map();
   cars.forEach((car,i)=>{
@@ -153,27 +270,24 @@ function groupSheet(template,cars,featureNotes,wideExcel=false){
   const texts=lower.values.filter(Boolean);
   return !lower.a&&!lower.b&&texts.length>0&&texts.every(v=>/^\s*\(/.test(v));
  }
- const separateLabels=new Set(['Tải trọng','Loại cửa','Tốc độ','Số điểm dừng','Tầng phục vụ','Tầng không phục vụ','Cửa tầng thoát hiểm','Loại mở cửa','Vị trí phòng máy','Vị trí đối trọng','An toàn đối trọng','Cấu trúc hố thang','Thanh dẫn hướng']);
- let labelEnd=-1,inFeatures=false,basicSection=false,separateLiftCells=false;
+ let labelEnd=-1,inFeatures=false,basicSection=false;
  for(const [index,r] of body.entries()){
   if(r.heading)basicSection=/^\s*I\./i.test(r.a);
-  if(r.a)separateLiftCells=/Ngưỡng cửa phòng thang|\bCar sill\b/i.test(r.a)||basicSection&&separateLabels.has(r.a.split(/[\n(]/)[0].trim());
   const edges=15^(bilingualBreak(index-1)?4:0)^(bilingualBreak(index)?8:0);
   const featureHeading=/^\s*[-–—_]\s*Tính năng(?:\s|$)/iu.test(r.a)&&!r.b&&r.values.every(v=>!v);
   if(r.heading)inFeatures=/tính năng|features?/iu.test(r.a);
   if(featureHeading)inFeatures=true;
   const rowNumber=lines.length+1-(cars.some(c=>c.hasLocations||c.location)?1:0)-extraRows;
-  const keepEachLift=rowNumber===45||rowNumber===46;
-  const headingCells=()=>keepEachLift?[[0,r.a.trim(),2],...cars.map((_,i)=>[2+i,''])]:[[0,r.a.trim(),total]];
+  const headingCells=()=>[[0,r.a.trim(),total]];
   if(r.heading){line(headingCells(),'section');continue}
   if(featureHeading){line(headingCells(),'feature_heading');continue}
   if((r.fullWidth&&!r.b&&r.values.every(v=>!v))){line(headingCells(),'label');continue}
   const groupControl=basicSection&&/group control operation|điều khiển (vận hành )?nhóm/i.test(r.key);
   if(groupControl)r.values=r.values.map((v,i)=>v!=null&&cars[i].bankLabel?v+'\n'+cars[i].bankLabel:v);
   if(groupControl)r.values=r.values.map((v,i)=>v!=null&&cars[i].groupId!=null?v+'\n'+(cars[i].groupLabel||cars.filter(c=>sameControlGroup(c,cars[i])).map(c=>c.name).join(' + ')):v);
-  const cop=/Car operation panel|Bảng điều khiển/i.test(r.key+' '+r.a);
-  const dimension=/Car internal size|Door size|Hoistway size|Machine room size/i.test(r.a);
+  const cop=/Car operation panel|Bảng điều khiển/i.test(r.key+' '+r.a)&&!/Wheelchair COP|người khuyết tật/i.test(r.key+' '+r.a);
   const perLift=/Hoistway size|Machine room size/i.test(r.a);
+  const siteSpecific=/Thanh dẫn hướng|\b(?:CAR|CWT) Rail\b|\bRail đối trọng\b|\bGuide rail\b/i.test(r.a+' '+r.b+' '+r.key)||perLift||/^Hành trình(?:\n|$)|^Travel(?:\n|$)|Pit depth|Overhead/i.test(r.a);
   const hall=/Hall indicators & buttons|Hiển thị và nút bấm/i.test(r.key);
   const hallCount=/\d+\s*hộp\s*\/\s*\d+\s*thang\s*\/\s*1\s*tầng/gi;
   // Match the PIV families in the single form. Only replace quantity notes for known models.
@@ -193,16 +307,24 @@ function groupSheet(template,cars,featureNotes,wideExcel=false){
   const scope=inFeatures?featureNotes.get(r.key):null;
   const labelsEnglish=(!cars[0].onlyVi&&/^Short buffercap$/i.test(r.a))||r.lower||/^\([A-Z0-9 -]+\)/.test(r.a)&&!hasVN(r.a);
   const scopeNote=scope?(labelsEnglish?'Only apply for ':'Chỉ áp dụng cho thang ')+scope.join(', '):'';
-  const common=scope?[...new Set(r.values.filter(v=>v!=null&&v.trim()))]:[];
-  const compare=common.length===1?cars.map(()=>common[0]):hall?r.values.map(v=>v==null?v:hallPattern(v)):r.values;
-  const hallMergeRule=hall||mr&&(rowNumber===74||rowNumber===75);
+  const present=r.values.filter(v=>v!=null&&v.trim()&&!/^[-—–]$/.test(v.trim()));
+  const common=inFeatures?[...new Map(present.map(v=>[summaryCompareKey(v),v])).values()]:[];
+  const scopedCommon=Boolean(scope&&common.length===1);
+  const compare=scopedCommon?cars.map(()=>common[0]):hall?r.values.map(v=>v==null?v:hallPattern(v)):r.values;
+  const allSame=compare.length>0&&compare[0]!=null&&compare.every(v=>summaryRowCompare(r,v)===summaryRowCompare(r,compare[0]));
   function sharedDoublePanel(i,j){
    return hall&&sameControlGroup(cars[i],cars[j])&&cars[i].operation==='2C-2BC'&&cars[j].operation==='2C-2BC'
     &&compare[i]?.includes('{PIV:2}')&&!compare[i].includes('{PIV:1}')&&!/\b(?:HBV|PIH|PID)\d*[- ]/i.test(compare[i]);
   }
   const values=[];
   if(index>labelEnd){
-   let end=index;while(r.a&&end+1<body.length&&!body[end+1].a&&!body[end+1].heading)end++;
+   let end=index;
+   while(r.a&&end+1<body.length&&!body[end+1].heading){
+    const next=body[end+1];
+    const sameSubgroup=!inFeatures&&Boolean(r.b)&&Boolean(next.b)&&summaryCompareKey(next.a)===summaryCompareKey(r.a);
+    if(next.a&&!sameSubgroup)break;
+    end++;
+   }
    const split=body.slice(index,end+1).some(item=>item.b);
    labelEnd=end;
    const note=r.itpTypes.some(Boolean)&&!body[index-1]?.itpTypes.some(Boolean)?itpNotes(r.itpTypes):'';
@@ -213,12 +335,12 @@ function groupSheet(template,cars,featureNotes,wideExcel=false){
    while(end<labelEnd&&!body[end+1].b)end++;
    values.push([1,r.b,1,'label',end-index+1,end===index?edges:15]);
   }
-  for(let i=0;i<cars.length;){let j=i+1;while(!cop&&!keepEachLift&&(!hallMergeRule||sharedDoublePanel(i,j))&&!(mr&&rowNumber>=56&&rowNumber<=64)&&!separateLiftCells&&!dimension&&!r.quantity&&j<cars.length&&compare[i]!=null&&compare[i]===compare[j]&&(!groupControl||sameControlGroup(cars[i],cars[j])))j++;
-   let value=compare[i]??'—';
+  for(let i=0;i<cars.length;){let j=i+1;while(j<cars.length&&!r.quantity&&!cop&&!siteSpecific&&compare[i]!=null&&summaryRowCompare(r,compare[i])===summaryRowCompare(r,compare[j])&&(hall?sharedDoublePanel(i,j):groupControl?sameControlGroup(cars[i],cars[j]):allSame))j++;
+   let value=compare[i]??(inFeatures&&scope?'':'—');
    if(perLift&&liftCounts[i]>=2&&/mm\s*$/i.test(value))value=value.trimEnd()+'/1 thang';
    if(hall){
     const lifts=liftCounts.slice(i,j).reduce((a,b)=>a+b,0);
-    value=value.replace(/\{PIV:([12])\}/g,(_,capacity)=>Math.ceil(lifts/(mr&&cars[i].operation!=='2C-2BC'?1:Number(capacity)))+' hộp / '+lifts+' thang / 1 tầng');
+    value=value.replace(/\{PIV:([12])\}/g,(_,capacity)=>Math.ceil(lifts/(cars[i].model==='MR'&&cars[i].operation!=='2C-2BC'?1:Number(capacity)))+' hộp / '+lifts+' thang / 1 tầng');
    }
    const emphasizeIdentity=(/Manufacturer/i.test(r.a)&&value.trim()==='MITSUBISHI ELECTRIC')||
       (/Model/i.test(r.a)&&/^NEXIEZ-MRL?\b/i.test(value.trim()));
@@ -273,12 +395,13 @@ async function styleSummaryIdentity(zip,sheet,cars,wideExcel){
 }
 async function buildPairBook(cars,compactHidden=true,splitForPrint=false){
  if(!cars.length||cars.length>16382)throw Error("Số cột thang không hợp lệ / Invalid elevator column count.");
+ if(new Set(cars.map(c=>c.model)).size>1)cars=cars.map(c=>({...c,mixedReport:true}));
  const zip=await JSZip.loadAsync(pairTemplate,{base64:true}),read=p=>zip.file(p).async('string');
  const template=await read('xl/worksheets/sheet1.xml'),wb='xl/workbook.xml',rels='xl/_rels/workbook.xml.rels',types='[Content_Types].xml';
  let relationships=await read(rels),content=await read(types),sheets='',titles='',start=0;
  const featureNotes=new Map();
  for(const row of alignedRows(cars)){
-  const names=cars.filter((car,index)=>Boolean(row.values[index]?.trim())).map(car=>car.name);
+  const names=cars.filter((car,index)=>Boolean(row.values[index]?.trim()&&!/^[-—–]$/.test(row.values[index].trim()))).map(car=>car.name);
   if(names.length&&names.length<cars.length)featureNotes.set(row.key,names);
  }
  // Excel: one worksheet for every elevator column; PDF retains A4 pagination.
@@ -294,11 +417,13 @@ async function buildPairBook(cars,compactHidden=true,splitForPrint=false){
   const group=cars.slice(start,start+size),n=i+1,id=i?'rIdCar'+n:'rId1',name=splitForPrint?'Spec '+(start+1)+'-'+(start+size):'Spec Summary',path='xl/worksheets/sheet'+n+'.xml';
   let sheetXml=groupSheet(template,group,featureNotes,!splitForPrint);
   const sheet=new DOMParser().parseFromString(sheetXml,'application/xml');
+  await window.SPEC_EXPORT.plainRailExport(zip,sheet);
   if(cars[0].onlyVi)await window.SPEC_EXPORT.vietnameseSheet(zip,sheet,group.length+2);
   await window.SPEC_EXPORT.normalizeExportPunctuation(zip,sheet);
   await window.SPEC_EXPORT.emphasizeExportCodes(zip,sheet);
   await window.SPEC_EXPORT.normalizeReportTitle(zip,sheet);
   await styleSummaryIdentity(zip,sheet,group,!splitForPrint);
+  await window.SPEC_EXPORT.plainRailExport(zip,sheet);
   if(i){
    const drawingPath='xl/drawings/drawing'+n+'.xml';
    zip.file(drawingPath,await read('xl/drawings/drawing1.xml'));
