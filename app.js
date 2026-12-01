@@ -1526,6 +1526,15 @@ function row(field,displayName='',compact=false){
    }
    if(['MR','MRL'].includes($('model').value))refreshTwoStopTravelWarning();
    if(field.name==='K5_Capacity')capacityUpdate(input.value);
+   if($('model').value==='MR'&&field.name==='K36_FireproofDoor'){
+    const row=selectedCapacity(),fire=/EN81\s*[-–]?\s*58\s*\(II\)/i.test(input.value);
+    for(const [cell,key] of [['D34','AH'],['D35','BH']]){
+      const lo=Number(row[key+'-CWT1'+(fire?'-FIRE':'')]);
+      const normal=Number(row[key+'-CWT1']),rated=Number(row[key+'-CWT1-FIRE']),actual=Number(currentValue(cell));
+      if(Number.isFinite(lo)&&(actual===normal||actual===rated||actual<lo)){applyValue(cell,String(lo));syncMRMachineRoomFromShaft(cell);}
+    }
+   }
+
    if($('model').value==='MRL'&&['D13','D16'].includes(field.cell)){
     const opts=allowedObservationCodes();
     if(!opts.includes(String(currentValue('D14')))&&String(currentValue('D14'))!=='No')applyValue('D14','No');
@@ -1860,7 +1869,8 @@ function syncMRMachineRoomFromShaft(shaftCell){
  if(!input||input.value.trim()===''||!Number.isFinite(v)||v<=0)return;
  const allowance=Number(mrRoomAllowance[allowanceKey]);
  if(!Number.isFinite(allowance))return;
- const updated=Math.round(v+allowance);
+ const row=selectedCapacity();
+ const updated=Math.max(Math.round(v+allowance),v,Number(row[allowanceKey.toUpperCase()])||0);
  applyValue(room,String(updated));
 }
 function capacityUpdate(capacity){
@@ -1868,7 +1878,7 @@ function capacityUpdate(capacity){
  // Mirrors mapped parameters from the base prototype, not yet a complete C# rule port.
  const fireField=current.fields.find(f=>f.name==='K36_FireproofDoor');
  const fireValue=String(fireField?currentValue(fireField.cell):'Not supplied');
- const fireProvided=fireValue!=='Not supplied'&&fireValue!=='GHCL E30'&&fireValue!=='';
+ const fireProvided=$('model').value==='MR'?/EN81\s*[-–]?\s*58\s*\(II\)/i.test(fireValue):fireValue!=='Not supplied'&&fireValue!=='GHCL E30'&&fireValue!=='';
  const map={K7_DoorType:'DoorType',K17_CarW:'AA',K17_CarD:'BB',K18_CarJJ:'JJ',K19_CarAH:fireProvided?'AH-CWT1-FIRE':'AH-CWT1',K19_CarBH:fireProvided?'BH-CWT1-FIRE':'BH-CWT1',K20_CarAM:'AM',K20_CarBM:'BM',K21_CarOH:'OH',K21_CarPD:'PD'};
  for(let [fieldName,tableCol] of Object.entries(map)){
   const f=current.fields.find(f=>f.name===fieldName);if(!f||row[tableCol]===''||row[tableCol]===undefined)continue;
@@ -1878,6 +1888,11 @@ function capacityUpdate(capacity){
  }
   // v5.8.157: capacity and counterweight are one source-backed configuration.
   if($('model').value==='MR'){
+    for(const [room,shaft,key] of [['D36','D34','AM'],['D37','D35','BM']]){
+      const minimum=Math.max(Number(row[key]),Number(currentValue(shaft)));
+      if(Number.isFinite(minimum)&&Number(currentValue(room))<minimum)applyValue(room,String(minimum));
+    }
+
     const cwtField=current.fields.find(f=>f.name==='K14_CWTLocation');
     const pos=String(row['CWT-Position']||'');
     if(cwtField && ['Rear','Side'].includes(pos)){
@@ -2469,7 +2484,7 @@ function mountHallQuantity(item,input,kind){
     exactChoice.value=String(preferred.EleCapacityName);
     // Source-specific guidance follows the selected factory code, not a separate UI group.
     p6c3Hint.textContent=/^P6C3-CO\b/i.test(String(preferred.EleCapacityName))?
-     'P6C3 theo DataTable: CO · CWT Side · AA 1200 × BB 1100 · JJ 700 mm. HH = 2100 mm; khối lượng trang trí (gồm sàn) phụ thuộc trần, tốc độ và hoàn thiện. Các giới hạn AH/BH, OH/PD và chiều cao cabin được Check Spec theo dữ liệu gốc.':'';
+     'P6C3 theo DataTable: CO · CWT Side · AA 1200 × BB 1000 · JJ 700 mm. HH = 2100 mm; khối lượng trang trí (gồm sàn) phụ thuộc trần, tốc độ và hoàn thiện. Các giới hạn AH/BH, OH/PD và chiều cao cabin được Check Spec theo dữ liệu gốc.':'';
     warning.textContent=rows.length>1?'⚠ Có '+rows.length+' mã P cùng cấu hình. Chọn mã gốc để đảm bảo Check Spec chính xác.':'';
     if(String(preferred.EleCapacityName)!==last){
       // Fire the ORIGINAL change listener: this updates all formulas, dependent specs and export changes.
@@ -3056,7 +3071,7 @@ function check(){
   }
  }
  if(model==='MR'&&/^P6C3-CO\b/i.test(String(currentValue('D13')||''))){
-  const expected=[['D14','CO','Loại cửa / Door Type'],['D29',1200,'AA'],['D30',1100,'BB'],['D32',700,'JJ']];
+  const expected=[['D14','CO','Loại cửa / Door Type'],['D29',1200,'AA'],['D30',1000,'BB'],['D32',700,'JJ']];
   for(const [cell,value,label] of expected){
    if(String(currentValue(cell)).trim()!==String(value)){
     result.errors.push({id:'MR!P6C3-'+cell,cell,message:'P6C3: '+label+' phải là '+value+' theo DataTable / Factory P6C3 configuration requires '+value+'.'});
@@ -3562,7 +3577,16 @@ async function applyWorkbook(model,name,bytes,quiet=false){
  parsed.fields.sort((a,b)=>split(a.cell)[1]-split(b.cell)[1]);
  // Apply the versioned CWT source table and ceiling-finish checks to imported old databases.
  window.SPEC_CWT_ENGINE?.applyDataset(parsed.engineData,model);
- if(model==='MR')window.SPEC_MR_BED_5871?.patchEmbedded(parsed);
+ if(model==='MR'){
+  const canonical=window.SPEC_EMBEDDED.MR.capacity;
+  const keys=['AA','BB','JJ','AH-CWT1','BH-CWT1','AH-CWT1-FIRE','BH-CWT1-FIRE','AH-Max','BH-Max','AH-Max-FIRE','BH-Max-FIRE','AM','BM'];
+  for(const row of parsed.capacity){const c=canonical.find(r=>r.EleCapacityName===row.EleCapacityName);if(c)for(const k of keys)row[k]=c[k];}
+  const sh=parsed.engineData?.sheets?.DataTable,t=parsed.engineData?.tables?.TblK5_Capacity;
+  if(sh&&t){const m=/^[A-Z]+(\d+):[A-Z]+(\d+)$/.exec(t.ref);if(m)for(let r=+m[1]+1;r<=+m[2];r++){
+    const c=canonical.find(x=>x.EleCapacityName===sh['B'+r]);if(c)for(const [i,k] of [['E','AA'],['F','BB'],['G','JJ'],['I','AH-CWT1'],['J','BH-CWT1'],['K','AH-CWT1-FIRE'],['L','BH-CWT1-FIRE'],['M','AH-Max'],['N','BH-Max'],['O','AH-Max-FIRE'],['P','BH-Max-FIRE'],['AF','AM'],['AG','BM']])sh[i+r]=c[k];
+  }}
+  window.SPEC_MR_BED_5871?.patchEmbedded(parsed);
+ }
  models[model]=parsed;sourceFiles[model]={name,bytes,engineData:parsed.engineData};
  if($('model').value===model){load();if(!quiet)status('Đã nạp Excel Database / Loaded: '+name+'\n'+parsed.fields.length+' trường SpecForm; '+parsed.validations.length+' Data Validations; '+parsed.table_count+' DataTable tables.','ok')}
  return parsed;

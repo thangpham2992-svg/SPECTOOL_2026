@@ -89,6 +89,29 @@ window.SPEC_ALPHA_5865 = Object.freeze({
         message:`Thang chỉ có 2 điểm dừng: Travel ${exceeded.travel.toLocaleString('vi-VN')} mm vượt giới hạn 11.000 mm / Maximum travel for exactly 2 stops is 11,000 mm.`});
     }
     if(model==='MR') errors.push(...(window.SPEC_MR_BED_5871?.validate(get)||[]));
+    if(model==='MR'){
+      const code=value('D13');
+      const row=window.SPEC_EMBEDDED?.MR?.capacity?.find(r=>String(r.EleCapacityName)===code);
+      const add=(cell,message)=>errors.push({id:'MR_Table7!'+cell,cell,message});
+      if(!row){add('D13','Không tìm thấy mã cấu hình chính xác trong Table 7 AES13-006 Rev. AM.');}
+      else{
+        for(const [cell,key] of [['D14','DoorType'],['D29','AA'],['D30','BB'],['D32','JJ']]){
+          if(value(cell)!==String(row[key]))add(cell,`${key} phải là ${row[key]} theo Table 7; hiện tại ${value(cell)}.`);
+        }
+        const pos=value('D22');
+        if(row['CWT-Position']==='Side'?!/Side|Bên hông/i.test(pos):!/Rear|Phía sau/i.test(pos))add('D22','Vị trí đối trọng không khớp với dòng Table 7.');
+        const fire=/EN81\s*[-–]?\s*58\s*\(II\)/i.test(value('D83'));
+        for(const [cell,key] of [['D34','AH'],['D35','BH']]){
+          const min=Number(row[key+'-CWT1'+(fire?'-FIRE':'')]),max=Number(row[key+'-Max'+(fire?'-FIRE':'')]),actual=Number(value(cell));
+          if(!value(cell)||!Number.isFinite(actual)||actual<min||actual>max)add(cell,`${key} ${value(cell)} mm ngoài giới hạn ${min}–${max} mm (Table 7${fire?', EN81-58(II)':''}).`);
+        }
+        for(const [cell,key,shaft] of [['D36','AM','D34'],['D37','BM','D35']]){
+          const min=Math.max(Number(row[key]),Number(value(shaft)));const actual=Number(value(cell));
+          if(!value(cell)||!Number.isFinite(actual)||actual<min)add(cell,`${key} tối thiểu ${min} mm theo Table 7 và kích thước giếng thang.`);
+        }
+      }
+    }
+
     if(model==='MRL'){
       errors.push(...this.mrlV02Validate(get));
       const copLocation=value('D60'),wheelchair=value('D62');
