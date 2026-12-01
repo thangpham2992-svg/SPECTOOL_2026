@@ -92,12 +92,28 @@ function summaryRowCompare(row,v){
  if(cleaned||! /Inox sọc nhuyễn|Stainless steel hairline/i.test(text)|| (jamb&&!/\bE-102\b/i.test(text)))return full;
  return JSON.stringify([jamb?'E-102':'door','HL',grade[0],th[0]??null]);
 }
+// R156: replace the entire flooring description, not just its supplier.
+function ownerFlooringRows(car){
+ if(!car.ownerFlooring)return car.rows;
+ const {weight,thickness}=car.rows[0]?.flooringLimits||{};
+ if(!Number.isFinite(weight)||weight<=0||!Number.isFinite(thickness)||thickness<=0)
+  throw Error(car.name+': Chọn loại sàn đá và kiểm tra kích thước cabin để xác định khối lượng, chiều dày sàn do Chủ đầu tư cung cấp.');
+ const vi=`Chủ đầu tư cung cấp, khối lượng sàn thang không vượt quá ${weight} kg, chiều dày sau hoàn thiện ${thickness} mm.`;
+ const en=`Supplied by the Owner, flooring weight not exceeding ${weight} kg, finished thickness ${thickness} mm.`;
+ const rows=car.rows.map(r=>({...r}));
+ const i=rows.findIndex(r=>/^(?:Sàn thang|Flooring)(?:\s|$)/i.test(r.a)&&!r.lower);
+ if(i<0)throw Error(car.name+': Không tìm thấy hạng mục sàn thang khi xuất Spec.');
+ const r=rows[i],lower=r.upper&&rows[i+1]?.lower&&!rows[i+1].a&&!rows[i+1].b;
+ if(lower){r.value=vi;r.englishParts=[];rows[i+1].value=en;rows[i+1].englishParts=[en];}
+ else{r.value=vi+'\n'+en;r.englishParts=[en];}
+ return rows;
+}
 function alignedRows(cars){
  const order=[],rows=new Map(),isMixed=new Set(cars.map(c=>c.model)).size>1||cars.some(c=>c.mixedReport);
  const indices=cars.map((_,i)=>i);if(isMixed)indices.sort((a,b)=>Number(cars[b].model==='MRL')-Number(cars[a].model==='MRL'));
  indices.forEach(i=>{const car=cars[i];
   let cursor=0;
-  const source=car.rows;
+  const source=ownerFlooringRows(car);
   let reportRows=isMixed?mixedReportRows(source):source;
   // MR uses other-floor fixtures at the top floor; no independent MR setting.
   if(isMixed&&car.model==='MR'){
@@ -286,9 +302,10 @@ function groupSheet(template,cars,featureNotes,wideExcel=false){
   const groupControl=basicSection&&/group control operation|điều khiển (vận hành )?nhóm/i.test(r.key);
   if(groupControl)r.values=r.values.map((v,i)=>v!=null&&cars[i].bankLabel?v+'\n'+cars[i].bankLabel:v);
   if(groupControl)r.values=r.values.map((v,i)=>v!=null&&cars[i].groupId!=null?v+'\n'+(cars[i].groupLabel||cars.filter(c=>sameControlGroup(c,cars[i])).map(c=>c.name).join(' + ')):v);
+  if(!r.lower&&/^Khối lượng trang trí(?:\s|$)/i.test(r.a))r.a='Khối lượng trang trí tối đa (Không bao gồm sàn đá)'+(cars[0].onlyVi?'':'\nMaximum decoration weight (Excluding stone flooring)');
   const cop=/Car operation panel|Bảng điều khiển/i.test(r.key+' '+r.a)&&!/Wheelchair COP|người khuyết tật/i.test(r.key+' '+r.a);
   const perLift=/Hoistway size|Machine room size/i.test(r.a);
-  const siteSpecific=/Thanh dẫn hướng|\b(?:CAR|CWT) Rail\b|\bRail đối trọng\b|\bGuide rail\b/i.test(r.a+' '+r.b+' '+r.key)||perLift||/^Hành trình(?:\n|$)|^Travel(?:\n|$)|Pit depth|Overhead/i.test(r.a);
+  const siteSpecific=(cars.some(c=>c.hoistwayPartition)&&/Hoistway size|Kích thước hố thang|Kích thước giếng thang/i.test(r.a))||(cars.some(c=>c.ownerFlooring)&&/Sàn thang|Flooring/i.test(r.key+' '+r.a))||/Thanh dẫn hướng|\b(?:CAR|CWT) Rail\b|\bRail đối trọng\b|\bGuide rail\b/i.test(r.a+' '+r.b+' '+r.key)||perLift||/^Hành trình(?:\n|$)|^Travel(?:\n|$)|Pit depth|Overhead/i.test(r.a);
   const hall=/Hall indicators & buttons|Hiển thị và nút bấm/i.test(r.key);
   const hallCount=/\d+\s*hộp\s*\/\s*\d+\s*thang\s*\/\s*1\s*tầng/gi;
   // Match the PIV families in the single form. Only replace quantity notes for known models.
@@ -339,6 +356,7 @@ function groupSheet(template,cars,featureNotes,wideExcel=false){
   for(let i=0;i<cars.length;){let j=i+1;while(j<cars.length&&!r.quantity&&!cop&&!siteSpecific&&compare[i]!=null&&summaryRowCompare(r,compare[i])===summaryRowCompare(r,compare[j])&&(hall?sharedDoublePanel(i,j):groupControl?sameControlGroup(cars[i],cars[j]):allSame))j++;
    let value=compare[i]??(inFeatures&&scope?'':'—');
    if(perLift&&liftCounts[i]>=2&&/mm\s*$/i.test(value))value=value.trimEnd()+'/1 thang';
+   if(!r.lower&&cars[i].hoistwayPartition===true&&/Hoistway size|Kích thước hố thang|Kích thước giếng thang/i.test(r.a)&&/\d\s*[x×]\s*\d/i.test(value))value=value.trimEnd()+'\n(Bổ sung dầm/ lưới ngăn cách giữa các thang)';
    if(hall){
     const lifts=liftCounts.slice(i,j).reduce((a,b)=>a+b,0);
     value=value.replace(/\{PIV:([12])\}/g,(_,capacity)=>Math.ceil(lifts/(cars[i].model==='MR'&&cars[i].operation!=='2C-2BC'?1:Number(capacity)))+' hộp / '+lifts+' thang / 1 tầng');
@@ -467,6 +485,7 @@ async function buildPairBook(cars,compactHidden=true,splitForPrint=false){
   await window.SPEC_EXPORT.numericQuantityExport(zip,sheet);
   await window.SPEC_EXPORT.alignProjectItemExport(zip,sheet);
   if(compactHidden)await window.SPEC_EXPORT.compactHiddenExport(zip,sheet,path);
+  await window.SPEC_EXPORT.styleHoistwayPartitionNote(zip,sheet);
   styleItpGroups(sheet);
   sheetXml=new XMLSerializer().serializeToString(sheet);
   zip.file(path,sheetXml);

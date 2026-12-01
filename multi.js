@@ -59,7 +59,7 @@ function createFrame(name,frameModel){
  const frame=make('iframe');frame.title=name;frame.hidden=true;
  const ready=new Promise(resolve=>frame.addEventListener('load',resolve,{once:true}));
  frame.src='spec.html?v=R135&model='+frameModel;document.querySelector('main').append(frame);
- return {name,model:frameModel,frame,ready,location:{text:""},commercial:{}};
+ return {name,model:frameModel,frame,ready,location:{text:""},commercial:{},hoistwayPartition:false,ownerFlooring:false};
 }
 function add(){
  clearErrorMarks();
@@ -96,7 +96,7 @@ async function changeCarModel(car,next){
  if(!confirm('Đổi Model của '+car.name+' sang '+modelName(next)+'? Cấu hình kỹ thuật cột này sẽ được khởi tạo lại. Tên, vị trí và thông tin nội bộ giữ nguyên.')){draw();return;}
  if(car.group&&!await changeGroup(car,null)){draw();return;}
  const main=document.querySelector('main');main.inert=true;let replacement;
- try{replacement=createFrame(car.name,next);await request(replacement,'fields',{section:'I'});await syncProject([replacement]);const i=cars.indexOf(car);replacement.location=car.location;replacement.commercial=car.commercial;car.frame.remove();cars[i]=replacement;clearErrorMarks();refreshColumnSelector(i);setSummaryModel(next);await refresh();status('Đã đổi Model '+car.name+' · Chưa kiểm tra');}
+ try{replacement=createFrame(car.name,next);await request(replacement,'fields',{section:'I'});await syncProject([replacement]);const i=cars.indexOf(car);replacement.location=car.location;replacement.commercial=car.commercial;replacement.hoistwayPartition=car.hoistwayPartition===true;replacement.ownerFlooring=car.ownerFlooring===true;car.frame.remove();cars[i]=replacement;clearErrorMarks();refreshColumnSelector(i);setSummaryModel(next);await refresh();status('Đã đổi Model '+car.name+' · Chưa kiểm tra');}
  catch(e){replacement?.frame.remove();status(e.message);draw();}finally{main.inert=false;}
 }
 // Workbook addresses differ between models; use stable named fields, not cell coordinates.
@@ -601,6 +601,32 @@ function drawSection(section,cache,matrix,from,to,view){
      catch(e){status(e.message)}finally{await refresh(state);main.inert=false}
     };cell.append(input);
    });
+   // Independent supply-scope flag; do not alter flooring mass or technical selection.
+   if(section==='III'&&(f.semantic==='K28_FlooringType'||(/Sàn thang|Flooring/i.test(displayTitle)&&/Loại \/ Type/i.test(displayTitle)))){
+    const note=table.insertRow();note.className='hoistway-partition-row';
+    const label=make('label');label.style.cssText='display:inline-flex;align-items:center;gap:8px;cursor:pointer';
+    const master=make('input');master.type='checkbox';master.setAttribute('aria-label','Chủ đầu tư cung cấp sàn thang · Tất cả các thang');master.title='Áp dụng cho tất cả các thang';
+    label.append('Chủ đầu tư cung cấp',master);note.insertCell().append(label);
+    const visibleBoxes=[];
+    const syncMaster=()=>{const count=cars.filter(c=>c.ownerFlooring===true).length;master.checked=cars.length>0&&count===cars.length;master.indeterminate=count>0&&count<cars.length;};
+    master.onchange=()=>{const checked=master.checked;for(const car of cars)car.ownerFlooring=checked;for(const box of visibleBoxes)box.checked=checked;syncMaster();status('Đã cập nhật phạm vi cung cấp sàn cho tất cả các thang');};
+    for(const car of view){
+     const td=note.insertCell();const box=make('input');box.type='checkbox';box.checked=car.ownerFlooring===true;
+     box.setAttribute('aria-label','Chủ đầu tư cung cấp sàn thang · '+car.name);
+     box.onchange=()=>{car.ownerFlooring=box.checked;syncMaster();status(car.name+' · Đã cập nhật phạm vi cung cấp sàn');};td.append(box);visibleBoxes.push(box);
+    }
+    syncMaster();
+   }
+   // Construction note: one independent tick per elevator, immediately below BH.
+   if(section==='II'&&(f.semantic==='K19_CarBH'||/^BH\s*[-–—]/i.test(displayTitle))){
+    const note=table.insertRow();note.className='hoistway-partition-row';
+    note.insertCell().textContent='Bổ sung dầm/ lưới ngăn cách giữa các thang';
+    for(const car of view){
+     const td=note.insertCell();const box=make('input');box.type='checkbox';box.checked=car.hoistwayPartition===true;
+     box.setAttribute('aria-label','Bổ sung dầm/ lưới ngăn cách giữa các thang · '+car.name);
+     box.onchange=()=>{car.hoistwayPartition=box.checked;status(car.name+' · Đã cập nhật ghi chú giếng thang');};td.append(box);
+    }
+   }
   }
   details.append(table);
   if(featureToggle){
@@ -960,7 +986,7 @@ async function run(format){
 
   for(const car of cars){
    const controlKey=control(car),model=car.model;
-   try{book.push({bankLabel:!car.group&&internalBanks([car],groupFields.get(car)?.find(f=>f.key===controlKey)?.value)?internalLabel(car,parseInt(groupFields.get(car).find(f=>f.key===controlKey).value,10),columnCount(car)):'',onlyVi:el('only-vi').checked,orientation,model,operation:groupFields.get(car)?.find(f=>f.key===controlKey)?.value,name:car.name,groupLabel:car.group?groupLabel(car,c=>Number(groupFields.get(c)?.find(f=>f.key==='D11')?.value)):'',commercialExpanded,commercial:commercialValues(car),location:car.location.text,locationId:locationId(car),hasLocations:cars.some(c=>c.location.text),groupId:car.group?cars.indexOf(car.group[0]):null,rows:await request(car,'pairRows',{includeTechDetails:el('export-tech-details').checked})})}
+   try{book.push({bankLabel:!car.group&&internalBanks([car],groupFields.get(car)?.find(f=>f.key===controlKey)?.value)?internalLabel(car,parseInt(groupFields.get(car).find(f=>f.key===controlKey).value,10),columnCount(car)):'',onlyVi:el('only-vi').checked,orientation,model,operation:groupFields.get(car)?.find(f=>f.key===controlKey)?.value,name:car.name,hoistwayPartition:car.hoistwayPartition===true,ownerFlooring:car.ownerFlooring===true,groupLabel:car.group?groupLabel(car,c=>Number(groupFields.get(c)?.find(f=>f.key==='D11')?.value)):'',commercialExpanded,commercial:commercialValues(car),location:car.location.text,locationId:locationId(car),hasLocations:cars.some(c=>c.location.text),groupId:car.group?cars.indexOf(car.group[0]):null,rows:await request(car,'pairRows',{includeTechDetails:el('export-tech-details').checked})})}
    catch(e){failures.push({car,errors:[e.message]})}
   }
   if(failures.length){if(preview&&!preview.closed)preview.close();await reportErrors(failures);main.inert=false;await checkPopup('Check Spec · Cần sửa lỗi',failures);return}
@@ -994,6 +1020,8 @@ function validateSummaryDraft(d){
   typeof d.onlyVi!=='boolean'||typeof d.details!=='boolean')invalid();
  const locations=new Map();
  for(const [i,c] of d.cars.entries()){
+  if(c.ownerFlooring!==undefined&&typeof c.ownerFlooring!=='boolean')invalid();
+  if(c.hoistwayPartition!==undefined&&typeof c.hoistwayPartition!=='boolean')invalid();
   if(c.commercial!==undefined&&(!c.commercial||typeof c.commercial!=='object'||Array.isArray(c.commercial)||commercialFields.some(([k])=>c.commercial[k]!==undefined&&typeof c.commercial[k]!=='string')))invalid();
   if(c.location!==undefined&&typeof c.location!=='string')invalid();
   if(c.locationId!==undefined&&(!Number.isInteger(c.locationId)||c.locationId<0||c.locationId>=d.cars.length))invalid();
@@ -1011,7 +1039,7 @@ async function saveSummaryDraft(){
  const inputs=await Promise.all(cars.map(c=>request(c,'draft')));
  const d={format:'SpecWebTool.summary',version:1,model,project:[...project],onlyVi:el('only-vi').checked,
   details:el('export-tech-details').checked,commercialExpanded,groups:summaryDraftGroups(),selected:cars.indexOf(current()),
-  cars:cars.map((c,i)=>({name:c.name,commercial:commercialValues(c),location:c.location.text,locationId:locationId(c),input:inputs[i]}))};
+  cars:cars.map((c,i)=>({name:c.name,hoistwayPartition:c.hoistwayPartition===true,ownerFlooring:c.ownerFlooring===true,commercial:commercialValues(c),location:c.location.text,locationId:locationId(c),input:inputs[i]}))};
  const name=await request(cars[0],'draftName',project.get('C7')||'Cong trinh');
  const url=URL.createObjectURL(new Blob([JSON.stringify(d,null,2)],{type:'application/json'}));
  const a=make('a');a.href=url;a.download=name;document.body.append(a);a.click();a.remove();
@@ -1022,7 +1050,7 @@ async function openSummaryDraft(file){
  const next=[];
  try{
   for(const c of d.cars){
-   const car=createFrame(c.name,c.input.model);car.commercial=commercialValues(c);next.push(car);await request(car,'openDraft',c.input);
+   const car=createFrame(c.name,c.input.model);car.commercial=commercialValues(c);car.hoistwayPartition=c.hoistwayPartition===true;car.ownerFlooring=c.ownerFlooring===true;next.push(car);await request(car,'openDraft',c.input);
    for(const [key,value] of d.project)await request(car,'set',{section:'P',key,value});
   }
   restoreLocations(next,d.cars);

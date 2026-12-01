@@ -1283,7 +1283,51 @@
    }
    if(cache.size){fonts.setAttribute('count',String(all(fonts,'font').length));xfs.setAttribute('count',String(all(xfs,'xf').length));zip.file(path,serial(sd));}
  }
- // Project the final, styled sheet so Form đơn, PDF and Spec Summary share the same language rules.
+ 
+// R153: Hoistway partition note is a user note, not a normal technical value.
+// Keep the main dimension black/upright and render the appended parenthetical
+// note in italic blue so it reads like a supplementary note in Excel/PDF.
+async function styleHoistwayPartitionNote(zip,x){
+  const path='xl/styles.xml',sd=parse(await zip.file(path).async('string'));
+  const xfs=all(sd,'cellXfs')[0],cache=new Map();
+  const sf=zip.file('xl/sharedStrings.xml'),shared=sf?all(parse(await sf.async('string')),'si'):[ ];
+  const note='(Bổ sung dầm/ lưới ngăn cách giữa các thang)';
+  const read=c=>!c?'':c.getAttribute('t')==='s'?(all(shared[+child(c,'v')?.textContent]||{},'t').map(t=>t.textContent||'').join('')):all(c,'t').map(t=>t.textContent||'').join('');
+  function wrapMiddleStyle(id){
+    id=Number(id)||0;if(cache.has(id))return cache.get(id);
+    const xf=(all(xfs,'xf')[id]||all(xfs,'xf')[0]).cloneNode(true);
+    let a=child(xf,'alignment');if(!a){a=sd.createElementNS(n,'alignment');xf.appendChild(a);}
+    a.setAttribute('wrapText','1');a.setAttribute('vertical','center');xf.setAttribute('applyAlignment','1');
+    const idx=all(xfs,'xf').length;xfs.appendChild(xf);cache.set(id,idx);return idx;
+  }
+  for(const c of all(x,'c')){
+    const value=read(c);if(!value||!value.includes('\n'+note))continue;
+    const parts=value.split('\n'+note);if(parts.length<2)continue;
+    const head=parts.shift();
+    const tail=parts.join('\n'+note);
+    for(const old of Array.from(c.children).filter(e=>['v','is','f'].includes(e.localName)))old.remove();
+    c.setAttribute('t','inlineStr');
+    const is=x.createElementNS(n,'is');
+    const runs=[
+      {text:head,color:'FF000000',italic:false},
+      {text:'\n'+note+(tail?tail:''),color:'FF245A86',italic:true}
+    ];
+    for(const part of runs){
+      if(!part.text)continue;
+      const r=x.createElementNS(n,'r'),pr=x.createElementNS(n,'rPr');
+      const font=x.createElementNS(n,'rFont');font.setAttribute('val','Arial');pr.appendChild(font);
+      if(part.italic)pr.appendChild(x.createElementNS(n,'i'));
+      const color=x.createElementNS(n,'color');color.setAttribute('rgb',part.color);pr.appendChild(color);
+      r.appendChild(pr);
+      const t=x.createElementNS(n,'t');t.setAttribute('xml:space','preserve');t.textContent=part.text;r.appendChild(t);is.appendChild(r);
+    }
+    c.appendChild(is);
+    c.setAttribute('s',String(wrapMiddleStyle(c.getAttribute('s'))));
+  }
+  if(cache.size){xfs.setAttribute('count',String(all(xfs,'xf').length));zip.file(path,serial(sd));}
+}
+
+// Project the final, styled sheet so Form đơn, PDF and Spec Summary share the same language rules.
  async function vietnameseSheet(zip,x,lastDataColumn){
    const styles=parse(await zip.file('xl/styles.xml').async('string'));
    const fonts=all(child(styles.documentElement,'fonts'),'font');
@@ -4863,6 +4907,7 @@
    await normalizeReportTitle(zip,x);
    await plainRailExport(zip,x);
    await numericQuantityExport(zip,x);
+   await styleHoistwayPartitionNote(zip,x);
    await alignProjectItemExport(zip,x);
    if(doc.compactHidden)doc.compacted=await compactHiddenExport(zip,x,finalpath,all(workbook,'definedName'));
    zip.file(finalpath,serial(x));zip.file('xl/workbook.xml',serial(workbook));zip.file('xl/_rels/workbook.xml.rels',serial(rels));
@@ -5007,5 +5052,5 @@
    @page{size:A4 portrait;margin:12mm 10mm 13mm}*{box-sizing:border-box}body{font-family:Arial,sans-serif;font-size:9pt;color:#1b1b1b;margin:0;padding:0}header{margin:0 0 12px;border-bottom:2px solid #b5161c;padding:7px 0 10px}header strong{font-size:13pt;color:#10345c}header small{display:block;margin-top:3px}table{border-collapse:collapse;width:100%;table-layout:fixed}td{border:1px solid #777;padding:4px 5px;vertical-align:top;white-space:pre-line;overflow-wrap:anywhere;line-height:1.33}td:nth-child(1){width:31%;font-weight:600}td:nth-child(2){width:21%}td:nth-child(3){width:48%}tr.section td{font-weight:700;background:#e9edf2;color:#132e4c;break-after:avoid}tr.subsection td{font-weight:700;background:#f3f4f5;break-after:avoid}tr.feature td:first-child{font-weight:500}tr{break-inside:avoid}.spec-english,em{color:#245A86;font-style:italic}.toolbar{position:sticky;top:0;padding:12px;background:#f7f8fa;border-bottom:1px solid #aaa;margin-bottom:12px;font-family:Arial,sans-serif}.toolbar button{padding:9px 16px;background:#ad1119;color:white;border:0;border-radius:5px;cursor:pointer}.toolbar small{margin-left:12px;color:#555}footer{color:#666;font-size:8pt;padding-top:8px} @media print{.toolbar{display:none}header{margin:0 0 10px}footer{display:none}} 
    </style></head><body><div class="toolbar"><button onclick="window.print()">In / Save as A4 PDF</button><small>Chọn máy in “Save as PDF” trong hộp thoại / Select Save as PDF.</small></div><header><strong>MITSUBISHI ELECTRIC VIETNAM — SPECIFICATION</strong><small>${escape(title)} | ${escape(v('B8'))} — ${escape(v('B9'))}</small></header><table><tbody>${rows.join('')}</tbody></table><footer>Source: SpecFormExport | A4 portrait | Excel Database</footer></body></html>`;
  }
- window.SPEC_EXPORT={alignProjectItemExport,numericQuantityExport,plainRailExport,mrGuideRails,mrlGuideRails,normalizeReportTitle,automaticOperationFeatures,normalizeExportPunctuation,compactHiddenExport,emphasizeExportCodes,exportCodePattern,vietnameseSheet,exportModel,xlsxFromModel,printHtml,attachMRMaterialThickness};
+ window.SPEC_EXPORT={styleHoistwayPartitionNote,alignProjectItemExport,numericQuantityExport,plainRailExport,mrGuideRails,mrlGuideRails,normalizeReportTitle,automaticOperationFeatures,normalizeExportPunctuation,compactHiddenExport,emphasizeExportCodes,exportCodePattern,vietnameseSheet,exportModel,xlsxFromModel,printHtml,attachMRMaterialThickness};
 })();

@@ -2802,7 +2802,9 @@ function calculateMRLLeadTime(){
  if((/YZ[- ]?5(?:2A|3A)/.test(mirror)&&![1000,1100].includes(aa))||/YZ[- ]?55SN/.test(mirror))
    add(50,'Mirror '+val('D66')+( /YZ[- ]?55SN/.test(mirror)?'':' (AA không phải 1000/1100 mm)'));
  if(/^NY-40/.test(norm(val('D14'))))add(50,'Observation NY-40');
- // 50-day CL1 exception is for named regulation packages, not every CL1.
+ // CL1 under MELCO (Mitsubishi Standard): 50-day factory tier.
+ if(/^CL1(?:[- ]|$)/.test(ceiling)&&mrlG11Regulation()==='MELCO std.')
+   add(50,'Ceiling '+val('D41')+' — Mitsubishi Standard (MELCO)');
  // 90 days: CL2/DL5/DL6/DL7 only when SUS-M finish is positively selected.
  const finishInfo=[val('D40'),val('D42'),ceiling].map(norm).join(' ');
  if(/^(?:CL2|DL5|DL6|DL7)(?:[- ]|$)/.test(ceiling)&&/SUS[- ]?M\b/.test(finishInfo))

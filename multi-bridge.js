@@ -116,6 +116,10 @@ window.addEventListener('message',async event=>{
   }else   if(data.action==='pairRows'){
    if(runCheckSpec().length)throw Error('Vui lòng xử lý các mục trong Check Spec.');
    const x=await buildFinalExport(Boolean(data.payload?.includeTechDetails),false);reply.result=await window.SPEC_PRINT_LAYOUT.fromXlsx(x.data,x.model,true);
+   // Use the same default calculation as the normal local-granite input.
+   const floor=flooringAddresses(),thickness=Number(String(currentValue(floor.type)).match(/\((\d+(?:\.\d+)?)\s*mm\)/i)?.[1]);
+   const weight=computedFlooringWeight();
+   if(reply.result.length)reply.result[0].flooringLimits={weight,thickness};
    }else if(data.action==='designSnapshot'){reply.result=designSnapshot();
   }else if(data.action==='summaryPrint'){
    const book=await buildPairBook(data.payload,false,true);let design=null;
