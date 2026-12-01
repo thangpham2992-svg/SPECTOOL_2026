@@ -94,7 +94,8 @@
    const v=(model==='MR'?MR_POWER_FEEDER:MRL_POWER_FEEDER)[`${d.capacity}|${d.speed}`];
    return v?{motor:v[0],breaker:v[1],kva:model==='MR'&&v[2]<v[0]?Math.ceil(v[0]):v[2],heat:v[3]}:null;
  }
- function powerText(model,f){
+ function powerText(model,f,detail=false){
+   if(!detail)return ['Xoay chiều 3 pha, 380V, 50Hz.','Three-phase AC, 380V, 50Hz.'];
    const vi='Xoay chiều 3 pha, 380V (+5% / −10%), 50Hz';
    const en='Three-phase AC, 380V (+5% / −10%), 50Hz';
    if(!f)return [vi+'. Công suất nguồn điện và CB: cần xác nhận.',en+'. Power supply capacity and breaker rating: to be confirmed.'];
@@ -4892,7 +4893,7 @@ async function styleHoistwayPartitionNote(zip,x){
      const readLabel=c=>!c?'':c.getAttribute('t')==='s'?(strings[Number(child(c,'v')?.textContent)]||''):all(c,'t').map(t=>t.textContent||'').join('');
      const targets=[{raw:model==='MR'?'C33':'C32',label:/^(?:Hệ điều khiển|Control system)(?:\s*\(?Control system\)?)?\s*:?$/iu,group:false}];
      if(model==='MRL')targets.push({raw:'C25',label:/^(?:Điều khiển vận hành nhóm|Điều khiển nhóm|Group control operation|Group control)(?:\s*\(?Group control(?: operation)?\)?)?\s*:?$/iu,group:true});
-     targets.push({source:powerText(model,doc.powerFeeder).join('\n'),label:/^(?:Nguồn điện động lực|Nguồn động lực|Power supply)(?:\s*\(?Power supply\)?)?\s*:?$/iu,group:false});
+     targets.push({source:powerText(model,doc.powerFeeder,doc.includeTechDetails===true).join('\n'),label:/^(?:Nguồn điện động lực|Nguồn động lực|Power supply)(?:\s*\(?Power supply\)?)?\s*:?$/iu,group:false});
      if(doc.includeTechDetails&&doc.powerFeeder)targets.push({source:motorText(doc.powerFeeder).join('\n'),label:/^Công suất máy kéo(?:\s*\(?Motor\)?)?\s*[–—-]?\s*kW\s*$/iu,group:false});
      for(const target of targets){
        const source=String(target.source??doc.cells[target.raw]??'');
@@ -4902,7 +4903,7 @@ async function styleHoistwayPartitionNote(zip,x){
        const en=groupTriplet?chunks.slice(2).join('\n'):chunks.slice(1).join('\n');
        if(!chunks[0]||!en)continue;
        const contentRuns=groupTriplet?[[chunks[0]+'\n',false],[chunks[1]+'\n',false],[en,true]]:[[chunks[0]+'\n',false],[en,true]];
-       const row=tableRows.find(r=>target.label.test(readLabel(Array.from(r.children).find(c=>c.localName==='c'&&/^A\d+$/.test(c.getAttribute('r')||''))).replace(/\s+/g,' ').trim()));
+       const row=tableRows.find(r=>{const label=readLabel(Array.from(r.children).find(c=>c.localName==='c'&&/^A\d+$/.test(c.getAttribute('r')||'')));return target.label.test(label.replace(/\s+/g,' ').trim())||label.split(/\r?\n/).some(v=>target.label.test(v.trim()));});
        if(!row)continue;
        const address='C'+row.getAttribute('r');
        const cell=Array.from(row.children).find(c=>c.localName==='c'&&c.getAttribute('r')===address);
@@ -4994,6 +4995,34 @@ async function styleHoistwayPartitionNote(zip,x){
      }
    }
    await plainTwoGateFloors(zip,x);
+   // R173: write power supply as explicitly classified language runs, after language filtering.
+   {
+     const sf=zip.file('xl/sharedStrings.xml'), shared=sf?all(parse(await sf.async('string')),'si'):[];
+     const read=c=>!c?'':all(c.getAttribute('t')==='s'?shared[+child(c,'v')?.textContent]:child(c,'is'),'t').map(t=>t.textContent).join('');
+     const make=tag=>x.createElementNS(n,tag);
+     for(const row of all(x,'row')){
+       const at=col=>Array.from(row.children).find(c=>c.localName==='c'&&c.getAttribute('r')===col+row.getAttribute('r'));
+       const c=at('C'),label=read(at('A'));
+       if(!c||!(/Nguồn (?:điện )?động lực|Power supply/i.test(label)))continue;
+       const lines=powerText(model,doc.powerFeeder,doc.includeTechDetails===true);
+       const inline=make('is');
+       for(const [i,line] of lines.entries()){
+         if(i&&doc.onlyVi)break;
+         const parts=(i?'\n':'')+line;
+         for(const part of parts.split(/(CB\d+(?:[.,]\d+)?A|\d+(?:[.,]\d+)?\s*kVA)/g).filter(Boolean)){
+           const r=make('r'),pr=make('rPr'),font=make('rFont');font.setAttribute('val','Arial');pr.append(font);
+           const red=/^(?:CB\d+(?:[.,]\d+)?A|\d+(?:[.,]\d+)?\s*kVA)$/.test(part);
+           if(red)pr.append(make('b'));const italic=make('i');italic.setAttribute('val',i?'1':'0');pr.append(italic);
+           const ink=make('color');ink.setAttribute('rgb',red?'FFFF0000':i?'FF245A86':'FF000000');pr.append(ink);
+           const t=make('t');t.setAttribute('xml:space','preserve');t.textContent=part;r.append(pr,t);inline.append(r);
+         }
+       }
+       for(const e of Array.from(c.children))if(['v','is','f'].includes(e.localName))e.remove();
+       c.setAttribute('t','inlineStr');c.append(inline);
+       row.setAttribute('ht',String(Math.max(Number(row.getAttribute('ht'))||0,doc.includeTechDetails?(doc.onlyVi?48:96):(doc.onlyVi?18:34))));row.setAttribute('customHeight','1');
+     }
+   }
+
    // R165: append a full-width bilingual site requirements note. The same frozen
    // workbook feeds the PDF and Summary; do not copy the note per lift.
    {
