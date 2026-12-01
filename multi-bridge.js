@@ -58,7 +58,10 @@ window.addEventListener('message',async event=>{
      const isPiv=piv&&/^K36_PIV/.test(fieldsByCell.get(piv.dataset.cell)?.name||'');
      const sourceCell=input.dataset.cell||input.closest('.field')?.querySelector('.mr-original-internal[data-cell]')?.dataset.cell||'';
      const fieldName=fieldsByCell.get(sourceCell)?.name||fieldsByCell.get(hall?.querySelector('select[data-cell]')?.dataset.cell)?.name||'';
-     const semantic=section==='V'?'':fieldName?(fieldName+(input.classList.contains('hall-qty')?':qty':'')):'';
+     let semantic=section==='V'?'':fieldName?(fieldName+(input.classList.contains('hall-qty')?':qty':'')):'';
+     if(/^D19_(?:FRONT|REAR)$/.test(key)){semantic='common:'+key;title='Tầng phục vụ – '+(key.endsWith('FRONT')?'Front':'Rear');}
+     if($('model').value==='MRL'&&key==='D30'&&String(currentValue('D41'))==='BN1'){semantic='common:BN1-HC';title='HC – Chiều cao trần thô / Canopy height (mm)';}
+
      // Read the authoritative Version2 catalogue, not the default checked state.
      const featureCode=feature?.querySelector('.fcode')?.textContent?.trim();
      const catalog=window.SPEC_V52_FEATURES;
@@ -74,6 +77,7 @@ window.addEventListener('message',async event=>{
     activeFeatureTable=previous;renderFeatures();
    }else readControls(section==='P'?$('project-fields'):document.querySelector('.spec-section[data-section="'+section+'"]'));
    if(section==='I'){
+    if($('model').value==='MRL'&&String(currentValue('D16'))==='1D-2G'){const a=window.SPEC_TWO_GATE_FLOORS.analyze(changes.D19_FRONT,changes.D19_REAR,changes.D19_ORDER,currentValue('D18'));for(const f of result)if(/^D19_(?:FRONT|REAR)$/.test(f.key))f.topFloor=a.top;}
     const mr=$('model').value==='MR';
     const entrance=result.find(f=>f.key===(mr?'D20':'D16'));
     if(entrance){entrance.semantic='common:entrance';entrance.title='Loại mở cửa (Entrance type)';}

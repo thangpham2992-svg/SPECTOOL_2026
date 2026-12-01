@@ -309,6 +309,11 @@ window.SPEC_SOURCE_CHECK=function(model,changes,db){
   return model==='MR'?'D21':'D13';
  };
  const issue=(id,cell,message,detail='')=>{issues.push({id,cell,message:base(message),detail:base(detail)});};
+ if(model==='MRL'&&String(value('SpecForm','D16').value)==='1D-2G'){
+  const floors=window.SPEC_TWO_GATE_FLOORS.analyze(changes.D19_FRONT,changes.D19_REAR,changes.D19_ORDER,value('SpecForm','D18').value);
+  for(const message of floors.errors)issue('MRL!TwoGateFloors','D19_FRONT',message);
+ }
+ if(model==='MRL'&&String(value('SpecForm','D41').value)==='BN1'&&![2200,2300].includes(Number(value('SpecForm','D30').value)))issue('MRL!BN1HC','D30','BN1: chọn HC 2400 hoặc 2500 mm.');
  if(['MR','MRL'].includes(model)){
   const rule=window.SPEC_EMER_DOOR, addr=rule.cell(model);
   const state=rule.decode(value('SpecForm',addr).value,changes[rule.floorKey]);
@@ -946,4 +951,12 @@ window.SPEC_SOURCE_CHECK=function(model,changes,db){
  const status=unique.length?'FAIL':unverified.length?'INCOMPLETE':'PASS';
  return {status,pass:status==='PASS',errors:unique,warnings,dotLedFloorNames:floorLedNames,dotOnlyFloorNames:floorDotOnlyNames,dotOrLCDFloorNames:floorDotOrLCDNames,aanGUnsupportedFloorNames:aanGUnsupportedNames,verified:[...new Set(verified)],unverified:[...new Set(unverified)],details,conditions:conditionCount,source:'Excel DataTable & SpecForm + legacy C# Step1 checks',excelConditionsPass:conditionCount.fail===0&&conditionCount.unknown===0,legacyVerified:!!legacy,legacyGaps:legacy?.unverified||[],calls:eng.callCount};
  function guessB209Cell(message){if(/SDE|door edge/i.test(message))return featureByCode['sde - one side']||'D46';if(/SUS304/.test(message))return 'D46';if(/OH\/PD|Pit /i.test(message))return 'D37';if(/SETS-L/.test(message))return featureByCode['sets-l']||'D17';if(/Observation/.test(message))return 'D14';if(/Additional inputs/.test(message))return 'D23';if(/COP/i.test(message))return 'D60';return '';}
+};
+
+
+// R160: two-gate floor names, ordered by physical floor convention; ambiguous names need an existing ordered reference.
+window.SPEC_TWO_GATE_FLOORS={
+ list(raw){return String(raw??'').split(/[,;\n]+/).flatMap(s=>{s=s.trim();const m=/^(\d+)\s*[-–—~]\s*(\d+)$/.exec(s);if(m&&Math.abs(+m[2]-+m[1])<=100){const a=+m[1],b=+m[2];return Array.from({length:Math.abs(b-a)+1},(_,i)=>String(a+i*Math.sign(b-a)));}return s?[s]:[];});},
+ rank(s){s=s.toUpperCase().trim();if(/^B\d+$/.test(s))return -Number(s.slice(1));if(/^(G|GF|L|LG|0)$/.test(s))return 0;if(/^(M|MF)$/.test(s))return .5;if(/^(R|RF|ROOF|PH|PENTHOUSE)$/.test(s))return 10000;const m=/^(?:F|L)?(\d+)(?:F|A|B)?$/.exec(s);if(m)return +m[1]+(/A$/.test(s)?.1:/B$/.test(s)?.2:0);return NaN;},
+ analyze(front,rear,reference,stops){const f=this.list(front),r=this.list(rear),names=[...f,...r],norm=s=>s.toUpperCase(),unique=[...new Map(names.map(s=>[norm(s),s])).values()];const errors=[];if(!f.length||!r.length)errors.push('1D-2G: phải nhập tên tầng phục vụ Front và Rear.');if(new Set(f.map(norm)).size!==f.length||new Set(r.map(norm)).size!==r.length)errors.push('Tên tầng bị lặp trong cùng một phía cửa.');if(unique.length!==Number(stops))errors.push('Tổng số tầng phục vụ khác nhau ('+unique.length+') phải bằng số điểm dừng ('+stops+').');let ordered=unique.slice(),top='';const ref=this.list(reference);const refMap=new Map(ref.map((s,i)=>[norm(s),i]));const ranks=unique.map(s=>this.rank(s));if(unique.length&&ranks.every(Number.isFinite)&&new Set(ranks).size===ranks.length){ordered.sort((a,b)=>this.rank(a)-this.rank(b));top=ordered.at(-1);}else if(unique.length&&ref.length===unique.length&&unique.every(s=>refMap.has(norm(s)))&&new Set(ref.map(norm)).size===unique.length){ordered.sort((a,b)=>refMap.get(norm(a))-refMap.get(norm(b)));top=ordered.at(-1);}else if(unique.length)errors.push('Không xác định được thứ tự tầng trên cùng. Dùng tên tầng theo quy ước B1, G, M, 1, 2, RF… hoặc nhập danh sách tầng theo thứ tự dưới lên trên ở 1D-1G trước khi chuyển 1D-2G.');if(top&&!f.some(s=>norm(s)===norm(top)))errors.push('Tầng trên cùng ('+top+') phải thuộc Front.');return {front:f,rear:r,ordered,top,errors};}
 };

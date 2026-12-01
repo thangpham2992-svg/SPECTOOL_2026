@@ -113,7 +113,7 @@ function featureIdentity(f,car){
  const kind=toggle?'toggle':'detail:'+title.slice(split+3).trim();
  return 'feature:'+f.featureTable+':'+code+':'+kind;
 }
-function rowIdentity(f,car,section){if(!mixed())return f.key;if(section==='V')return featureIdentity(f,car);return f.semantic?'field:'+f.semantic:car.model+':'+f.key;}
+function rowIdentity(f,car,section){if(f.semantic==='common:BN1-HC')return 'field:common:BN1-HC';if(!mixed())return f.key;if(section==='V')return featureIdentity(f,car);return f.semantic?'field:'+f.semantic:car.model+':'+f.key;}
 
 function setSummaryModel(value){
  model=value;isMRL=model==='MRL';controlKey=isMRL?'D22':'D21';speedKey=isMRL?'D17':'D15';
@@ -878,7 +878,7 @@ function validatePair(a,b,fieldsA,fieldsB,maxStopDifference){
  const stopValues=values(stopsKey);
  if(stopValues.some(v=>!v||!Number.isInteger(Number(v)))||Math.abs(Number(stopValues[0])-Number(stopValues[1]))>maxStopDifference)
   mismatch(stopsKey,'Số điểm dừng',stopValues,'Hai thang cùng nhóm được chênh tối đa '+maxStopDifference+' điểm dừng.');
- const tops=values(floorsKey).map(topServiceFloor);
+ const tops=[fieldsA,fieldsB].map((fields,i)=>{const front=fields.find(f=>f.key==='D19_FRONT');return front?front.topFloor||'':topServiceFloor(values(floorsKey)[i]);});
  if(tops.some(v=>!v)||tops[0].toUpperCase()!==tops[1].toUpperCase())mismatch(floorsKey,'Tầng trên cùng',tops,'Tên tầng trên cùng của hai thang phải giống nhau.');
  return issues;
 }

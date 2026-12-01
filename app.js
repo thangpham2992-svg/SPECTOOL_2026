@@ -618,6 +618,7 @@ function refreshLocks(){
  refreshCalculatedOutputs();
  refreshPanelImagePreviews();
  refreshLandingFireOptions();
+ refreshR160Inputs();
 }
 
 // Controlled constraints. Workbook is the source of allowed raw variants.
@@ -998,6 +999,7 @@ function landingDoorChoices(field,workbook){
 }
 function workbookChoices(field,engine=null){
  if($('model').value==='MRL'){
+  if(field.cell==='D30'&&String(currentValue('D41'))==='BN1')return ['2200','2300'];
   const rule=window.SPEC_MRL_FACTORY_PAINT?.[field.cell];
   if(rule)return paintedMaterial(currentValue(rule.parent))?rule.codes.slice():[];
  }
@@ -1114,6 +1116,29 @@ function syncMRLPaintInputs(){
   if(val&&workbookChoices(field).includes(val))changes[field.cell]=val;
  }
 }
+
+function refreshR160Inputs(){
+ if($('model').value!=='MRL')return;
+ const hl=activeInput('D30'),bn=String(currentValue('D41'))==='BN1';
+ if(hl){const title=hl.closest('.spec-row')?.querySelector('.spec-row-title');if(title)title.textContent=bn?'HC – Chiều cao trần thô / Canopy height':'HL – Cao / Height';
+  const label=hl.closest('.field')?.querySelector('.nm');if(label)label.textContent=bn?'HC – Chiều cao trần thô / Canopy height':'HL – Cao / Height';
+  hl.setAttribute('aria-label',bn?'HC – Chiều cao trần thô / Canopy height':'HL – Cao / Height');
+  if(bn&&hl.tagName==='SELECT'){let v=String(currentValue('D30'));if(!['2200','2300'].includes(v)){v=['2250','2260','2500'].includes(v)?'2300':'2200';changes.D30=v;}hl.replaceChildren(new Option('2400', '2200'),new Option('2500','2300'));hl.value=v;changes.D30=v;hl.disabled=false;delete hl.dataset.cfLocked;hl.closest('.field')?.classList.remove('cf-locked','locked');}
+ }
+ const original=activeInput('D19');if(!original)return;
+ const gate=String(currentValue('D16'))==='1D-2G',box=original.closest('.field');if(!box)return;
+ let wrap=box.querySelector('.r160-gate-floors');
+ if(!wrap){wrap=document.createElement('div');wrap.className='r160-gate-floors';wrap.style.cssText='display:grid;gap:5px;width:100%';
+  for(const side of ['FRONT','REAR']){const line=document.createElement('div');line.style.cssText='display:grid;grid-template-columns:60px minmax(0,1fr);align-items:center;gap:6px';const label=document.createElement('label');label.textContent=side==='FRONT'?'Front':'Rear';const inp=document.createElement('input');inp.type='text';inp.dataset.cell='D19_'+side;inp.id='spec-D19_'+side;inp.setAttribute('aria-label','Tầng phục vụ – '+label.textContent);inp.placeholder='Tên tầng, cách nhau bằng dấu phẩy';label.htmlFor=inp.id;line.append(label,inp);wrap.append(line);
+   const save=()=>{changes[inp.dataset.cell]=inp.value;const a=window.SPEC_TWO_GATE_FLOORS.analyze(changes.D19_FRONT,changes.D19_REAR,changes.D19_ORDER,currentValue('D18'));changes.D19=a.ordered.join(', ');original.value=changes.D19;refreshMRLFloorLimit();invalidateCheck();};inp.addEventListener('input',save);inp.addEventListener('change',save);
+  }box.append(wrap);
+ }
+ const front=wrap.querySelector('[data-cell="D19_FRONT"]'),rear=wrap.querySelector('[data-cell="D19_REAR"]');
+ original.hidden=gate;original.style.display=gate?'none':'';wrap.hidden=!gate;wrap.style.display=gate?'grid':'none';front.hidden=!gate;rear.hidden=!gate;front.disabled=!gate;rear.disabled=!gate;
+ if(gate){if(!Object.hasOwn(changes,'D19_ORDER'))changes.D19_ORDER=String(currentValue('D19'));if(!Object.hasOwn(changes,'D19_FRONT'))changes.D19_FRONT='';if(!Object.hasOwn(changes,'D19_REAR'))changes.D19_REAR='';front.value=String(changes.D19_FRONT);rear.value=String(changes.D19_REAR);const a=window.SPEC_TWO_GATE_FLOORS.analyze(front.value,rear.value,changes.D19_ORDER,currentValue('D18'));changes.D19=a.ordered.length?a.ordered.join(', '):String(changes.D19_ORDER);original.value=changes.D19;}
+ else{original.value=String(currentValue('D19'));}
+}
+
 function syncDropdownOptions(){
  const workbook=workbookEngineData();if(!workbook||!window.SpecExcelSourceEngine)return;
  const engine=new window.SpecExcelSourceEngine.SourceEngine(workbook,changes);
@@ -1159,6 +1184,7 @@ function syncDropdownOptions(){
   el.value=old&&[...el.options].some(x=>x.value===old)?old:(opts[0]||'');
  }
  syncMRLPaintInputs();
+ refreshR160Inputs();
 }
 
 // Mitsubishi design guide — visual reference beside the existing source-compatible dropdowns.
@@ -1454,6 +1480,7 @@ function row(field,displayName='',compact=false){
  if($('model').value==='MRL'&&['D18','D19','D20'].includes(field.cell))input.addEventListener('input',refreshMRLFloorLimit);
  input.addEventListener('change',()=>{
    changes[field.cell]=input.value;input.classList.add('dirty');
+   if($('model').value==='MRL'&&field.cell==='D19'&&String(currentValue('D16'))!=='1D-2G'){changes.D19_ORDER=input.value;delete changes.D19_FRONT;delete changes.D19_REAR;}
    if($('model').value==='MR'&&field.cell==='D45'){
     if(window.SPEC_CEILING_EXIT.sized('MR',input.value)){changes.FE_C30='1';changes.A93='0';featureTouched.add('FE_C30');}
     renderFeatures();
@@ -2453,7 +2480,7 @@ function mountHallQuantity(item,input,kind){
   run(0);
  }
 function renderAllSpecRows(){
- queueMicrotask(refreshChildVisibility);
+ queueMicrotask(()=>{refreshR160Inputs();refreshChildVisibility();});
  const rows=current.layout||layouts[$('model').value]||[];
  const byRow=new Map();for(const f of current.fields){const n=split(f.cell)[1];if(!byRow.has(n))byRow.set(n,[]);byRow.get(n).push(f)}
  const root=$('fields'),project=$('project-fields');root.replaceChildren();project.replaceChildren();
@@ -2733,6 +2760,7 @@ function invalidateCheck(){
  window.__lastCheck=null;
  const top=$('check-top');if(top){top.className='check-top partial';top.textContent='Đã thay đổi — cần kiểm tra lại';}
  const issues=$('check-issues');if(issues)issues.replaceChildren();
+ if($('model').value==='MRL')refreshMRLShaftMinimum();
 }
 function restoreHallLanternFromSource(){
  if($('model').value!=='MRL'||!window.SPEC_HALL_LANTERN)return;
@@ -3266,7 +3294,7 @@ function renderSourceCheck(result){
  const dimensionPriority=err=>/^G11L1!(?:OH|PD)$/.test(String(err.id))?10:
   /^(?:DataTable!D52[23]\/|DataTable!AP2[45]$)/.test(String(err.id))?3:err.id==='Tool.exe CheckSpecStep1'?2:1;
  for(const err of issues){
-  const cell=String(err.cell||'').trim();if(!cell)continue;
+  const cell=String(err.cell||'').trim()||String(err.id||'');
   const f=current.fields.find(x=>x.cell===cell),feature=features.find(x=>x.cell===cell);
   let name=vietnameseFieldName(xrules().labels?.[cell]||f?.label||feature?.vi||feature?.code||'Thông số kỹ thuật');
   if(isDimension(cell))name=($('model').value==='MR'&&cell==='D34'?'Chiều rộng hố thang (AH)':sizeLabel[cell])||name;
@@ -3277,13 +3305,16 @@ function renderSourceCheck(result){
   if($('model').value==='MRL'&&cell==='D65')name='Tay vịn – Số lượng / Vị trí';
   if(String(err.id)==='ITP!Required')name='Vui lòng chọn loại ITP';
   if(String(err.id).startsWith('ITP!')&&String(err.id)!=='ITP!Required')name=String(err.message||'Loại ITP không hợp lệ');
+  if(/^D19_(?:FRONT|REAR)$/.test(cell))name='Tầng phục vụ (Front / Rear)';
+  if(String(err.id)==='MRL!BN1HC')name='HC – Chiều cao trần thô (BN1)';
   if(!name||name===cell)name='Thông số kỹ thuật';
   // NSCR-C/C760: explain required EVRC choice, instead of merely showing an
   // unlabeled failed NSCR-C row. Clicking the error opens Operation at EVRC-C.
-  const message=(/\/ (?:Required|LightUp)$/.test(String(err.id))||(String(err.id)==='Tool.exe CheckSpecStep1'&&/PIV |HBV |PIH\/PID|hall fixture/i.test(String(err.message)))||cell==='D65' || isDimension(cell)||String(err.id)==='ALPHA!TwoStopsTravel'||String(err.id).startsWith('MRL_V02_DECOR!')||String(err.id).startsWith('NY40!')||String(err.id)==='FloorName!AAN-G'||String(err.id).startsWith('FloorName!Display!')||String(err.id)==='Feature!HE-B-Dependencies'||(String(err.id)==='MR!SideDropBHMax'||String(err.id)==='MRL!Standard1G_BHMax'||String(err.id)==='MRL!2G_BH_Exact')||String(err.id)==='Feature!MR_COP_OLHL_EXCLC'||String(err.id).startsWith('LandingDoor!WindowFireproof!')||String(err.id).startsWith('JD!')||($('model').value==='MR'&&String(err.id)==='DataTable!D494'))?String(err.message||'').trim():'';
+  const message=String(err.message||err.detail||err.id||'').trim();
   const priority=(String(err.id)==='MR!SideDropBHMax'||String(err.id)==='MRL!Standard1G_BHMax'||String(err.id)==='MRL!2G_BH_Exact')?10:(isDimension(cell)?dimensionPriority(err):0);
   const old=fields.get(cell);
   if(!old||priority>old.priority)fields.set(cell,{id:String(err.id),name,message,priority});
+  else if(String(err.id)==='MRL!TwoGateFloors'&&message&&!old.message.split('\n').includes(message))old.message+=(old.message?'\n':'')+message;
  }
  if(top&&failed)top.textContent=`Không đạt — ${fields.size||1} lỗi`;
  if(!fields.size){const row=document.createElement('div');row.className='check-error-row';row.textContent='Có lỗi kỹ thuật cần kiểm tra';wrap.append(row);wrap.append(...deferredSetsNotices);return}

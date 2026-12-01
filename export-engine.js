@@ -708,6 +708,13 @@
        cells[value]=numeric.join('×')+' mm';
      }
    }
+   // R159: BN1 is supplied without a finished ceiling. The existing BN1
+   // technical study uses HC = nominal HL + 200; export HC, not nominal HL.
+   if(model==='MRL'&&text(eng.safe('SpecForm','D41').value).trim().toUpperCase()==='BN1'){
+     const [aa,bb,hl]=['D28','D29','D30'].map(a=>Number(eng.safe('SpecForm',a).value));
+     if(!(aa>0&&bb>0&&[2200,2300].includes(hl)))throw Error('BN1: Kiểm tra AA, BB và cấu hình HC 2400/2500 mm.');
+     cells.C36=`${aa}×${bb}×${hl+200} (HC) - Chiều cao trần thô`;
+   }
    // Remove legacy MR header/version metadata in the FINAL XLSX export.
    if(model==='MR'){
      cells.A1='MITSUBISHI ELECTRIC VIETNAM CO., LTD.';
@@ -769,7 +776,8 @@
    if(Number.isSafeInteger(quantity)&&quantity>0)cells[model==='MR'?'C14':'C15']=quantity;
    const fatal=unresolved.filter(e=>!hiddenRows.has(cellRow(e.addr))&&/^[ABC]/.test(e.addr));
    if(fatal.length)throw Error('Công thức Export chưa tính được / Cannot evaluate '+fatal.slice(0,5).map(x=>x.addr+' '+x.error).join(' | '));
-   return {model,rails:model==='MRL'?mrlGuideRails(...['D13','D17','D35','D26','D24'].map(a=>eng.safe('SpecForm',a).value)):null,cells,hiddenRows,removedFeatures,includedFeatures,sections,hiddenHall,hallLanternExportRows,totalFormulaUnresolved:unresolved.length,fatal,traction:model==='MR'?mrDutyBySpec(eng):null,mrlMotor:model==='MRL'?mrlMotorBySpec(eng):null};
+   const twoGate=model==='MRL'&&String(eng.safe('SpecForm','D16').value)==='1D-2G'?window.SPEC_TWO_GATE_FLOORS.analyze(changes.D19_FRONT,changes.D19_REAR,changes.D19_ORDER,eng.safe('SpecForm','D18').value):null;
+   return {model,twoGate,rails:model==='MRL'?mrlGuideRails(...['D13','D17','D35','D26','D24'].map(a=>eng.safe('SpecForm',a).value)):null,cells,hiddenRows,removedFeatures,includedFeatures,sections,hiddenHall,hallLanternExportRows,totalFormulaUnresolved:unresolved.length,fatal,traction:model==='MR'?mrDutyBySpec(eng):null,mrlMotor:model==='MRL'?mrlMotorBySpec(eng):null};
  }
  // Material thickness for MR and MRL Version2; applied only when technical export is enabled.
  // Laminated steel sheet corresponds to the PPS column of the supplied material-thickness chart.
@@ -1327,6 +1335,28 @@ async function styleHoistwayPartitionNote(zip,x){
   if(cache.size){xfs.setAttribute('count',String(all(xfs,'xf').length));zip.file(path,serial(sd));}
 }
 
+ const twoGateFloorText=value=>/^\s*Front:[^\r\n]*\r?\n\s*Rear:[^\r\n]*\s*$/i.test(String(value||''));
+ async function plainTwoGateFloors(zip,x){
+   const path='xl/styles.xml',sd=parse(await zip.file(path).async('string'));
+   const fonts=all(sd,'fonts')[0],xfs=all(sd,'cellXfs')[0],cache=new Map();
+   const read=c=>all(c,'t').map(t=>t.textContent||'').join('');
+   function plainStyle(id){
+     id=Number(id)||0;if(cache.has(id))return cache.get(id);
+     const xf=(all(xfs,'xf')[id]||all(xfs,'xf')[0]).cloneNode(true);
+     const font=(all(fonts,'font')[Number(xf.getAttribute('fontId')||0)]||all(fonts,'font')[0]).cloneNode(true);
+     for(const el of Array.from(font.children))if(['i','color'].includes(el.localName))el.remove();
+     const color=sd.createElementNS(n,'color');color.setAttribute('rgb','FF000000');font.appendChild(color);
+     xf.setAttribute('fontId',String(all(fonts,'font').length));xf.setAttribute('applyFont','1');fonts.appendChild(font);
+     const index=all(xfs,'xf').length;xfs.appendChild(xf);cache.set(id,index);return index;
+   }
+   for(const c of all(x,'c')){
+     const value=read(c);if(!twoGateFloorText(value))continue;
+     updateCell(x,c,value);c.setAttribute('s',String(plainStyle(c.getAttribute('s'))));
+     const row=c.parentNode;row.setAttribute('ht',String(Math.max(Number(row.getAttribute('ht'))||0,35)));row.setAttribute('customHeight','1');
+   }
+   fonts.setAttribute('count',String(all(fonts,'font').length));xfs.setAttribute('count',String(all(xfs,'xf').length));
+   if(cache.size)zip.file(path,serial(sd));
+ }
 // Project the final, styled sheet so Form đơn, PDF and Spec Summary share the same language rules.
  async function vietnameseSheet(zip,x,lastDataColumn){
    const styles=parse(await zip.file('xl/styles.xml').async('string'));
@@ -1413,6 +1443,7 @@ async function styleHoistwayPartitionNote(zip,x){
        if(!node){if(child(c,'v'))remaining=true;continue}
        const original=richText(node);if(!original.trim())continue;
        hadText=true;
+       if(twoGateFloorText(original)){remaining=true;height=Math.max(height,35);continue;}
        if(col===1&&/^V\.\s/.test(original))inFeatures=true;
        const font=fonts[+(xfs[+c.getAttribute('s')||0]?.getAttribute('fontId')||0)];
        const italic=!!child(font,'i')&&child(font,'i').getAttribute('val')!=='0';
@@ -4909,6 +4940,24 @@ async function styleHoistwayPartitionNote(zip,x){
    await numericQuantityExport(zip,x);
    await styleHoistwayPartitionNote(zip,x);
    await alignProjectItemExport(zip,x);
+   if(doc.twoGate){
+     const ns=n,make=tag=>x.createElementNS(ns,tag),styles=parse(await zip.file('xl/styles.xml').async('string')),xfs=all(styles,'cellXfs')[0],fonts=all(styles,'fonts')[0];
+     const sf=zip.file('xl/sharedStrings.xml'),shared=sf?all(parse(await sf.async('string')),'si'):[];
+     const read=c=>!c?'':c.getAttribute('t')==='s'?all(shared[+child(c,'v')?.textContent],'t').map(t=>t.textContent).join(''):all(c,'t').map(t=>t.textContent).join('');
+     const rowCell=(row,col)=>Array.from(row.children).find(c=>c.localName==='c'&&c.getAttribute('r')===col+row.getAttribute('r'));
+     function appendRun(inline,content,en){const r=make('r'),pr=make('rPr'),font=make('rFont');font.setAttribute('val','Arial');pr.append(font);if(en)pr.append(make('i'));const ink=make('color');ink.setAttribute('rgb',en?'FF245A86':'FF000000');pr.append(ink);const t=make('t');t.setAttribute('xml:space','preserve');t.textContent=content;r.append(pr,t);inline.append(r);}
+     for(const row of all(x,'row')){
+       const label=read(rowCell(row,'A')).replace(/\s+/g,' ').trim(),c=rowCell(row,'C');if(!c)continue;
+       if(/^(?:Tầng phục vụ|Service floor)(?:\s|\(|$)/i.test(label)){updateCell(x,c,'Front: '+doc.twoGate.front.join(', ')+'\nRear: '+doc.twoGate.rear.join(', '));row.setAttribute('ht',String(Math.max(Number(row.getAttribute('ht'))||0,35)));row.setAttribute('customHeight','1');}
+       if(/^(?:Bảng điều khiển\s*(?:\(Car operation panel\)|Car operation panel)?|Car operation panel)$/i.test(label)){
+         const old=child(c,'is'),value=read(c);if(!value)continue;
+         let inline=old;if(!inline||!all(inline,'r').length){inline=make('is');if(old)c.removeChild(old);for(const e of Array.from(c.children))if(['v','f'].includes(e.localName))e.remove();c.setAttribute('t','inlineStr');appendRun(inline,value,false);c.append(inline);}
+         appendRun(inline,'\n2 bảng / 1 thang',false);if(!doc.onlyVi)appendRun(inline,'\n2 panels / 1 elevator',true);
+         row.setAttribute('ht',String((Number(row.getAttribute('ht'))||24)+(doc.onlyVi?18:34)));row.setAttribute('customHeight','1');
+       }
+     }
+   }
+   await plainTwoGateFloors(zip,x);
    if(doc.compactHidden)doc.compacted=await compactHiddenExport(zip,x,finalpath,all(workbook,'definedName'));
    zip.file(finalpath,serial(x));zip.file('xl/workbook.xml',serial(workbook));zip.file('xl/_rels/workbook.xml.rels',serial(rels));
    // remove unused worksheets and their sheet relationships; keep style and drawing parts.
@@ -5052,5 +5101,5 @@ async function styleHoistwayPartitionNote(zip,x){
    @page{size:A4 portrait;margin:12mm 10mm 13mm}*{box-sizing:border-box}body{font-family:Arial,sans-serif;font-size:9pt;color:#1b1b1b;margin:0;padding:0}header{margin:0 0 12px;border-bottom:2px solid #b5161c;padding:7px 0 10px}header strong{font-size:13pt;color:#10345c}header small{display:block;margin-top:3px}table{border-collapse:collapse;width:100%;table-layout:fixed}td{border:1px solid #777;padding:4px 5px;vertical-align:top;white-space:pre-line;overflow-wrap:anywhere;line-height:1.33}td:nth-child(1){width:31%;font-weight:600}td:nth-child(2){width:21%}td:nth-child(3){width:48%}tr.section td{font-weight:700;background:#e9edf2;color:#132e4c;break-after:avoid}tr.subsection td{font-weight:700;background:#f3f4f5;break-after:avoid}tr.feature td:first-child{font-weight:500}tr{break-inside:avoid}.spec-english,em{color:#245A86;font-style:italic}.toolbar{position:sticky;top:0;padding:12px;background:#f7f8fa;border-bottom:1px solid #aaa;margin-bottom:12px;font-family:Arial,sans-serif}.toolbar button{padding:9px 16px;background:#ad1119;color:white;border:0;border-radius:5px;cursor:pointer}.toolbar small{margin-left:12px;color:#555}footer{color:#666;font-size:8pt;padding-top:8px} @media print{.toolbar{display:none}header{margin:0 0 10px}footer{display:none}} 
    </style></head><body><div class="toolbar"><button onclick="window.print()">In / Save as A4 PDF</button><small>Chọn máy in “Save as PDF” trong hộp thoại / Select Save as PDF.</small></div><header><strong>MITSUBISHI ELECTRIC VIETNAM — SPECIFICATION</strong><small>${escape(title)} | ${escape(v('B8'))} — ${escape(v('B9'))}</small></header><table><tbody>${rows.join('')}</tbody></table><footer>Source: SpecFormExport | A4 portrait | Excel Database</footer></body></html>`;
  }
- window.SPEC_EXPORT={styleHoistwayPartitionNote,alignProjectItemExport,numericQuantityExport,plainRailExport,mrGuideRails,mrlGuideRails,normalizeReportTitle,automaticOperationFeatures,normalizeExportPunctuation,compactHiddenExport,emphasizeExportCodes,exportCodePattern,vietnameseSheet,exportModel,xlsxFromModel,printHtml,attachMRMaterialThickness};
+ window.SPEC_EXPORT={plainTwoGateFloors,styleHoistwayPartitionNote,alignProjectItemExport,numericQuantityExport,plainRailExport,mrGuideRails,mrlGuideRails,normalizeReportTitle,automaticOperationFeatures,normalizeExportPunctuation,compactHiddenExport,emphasizeExportCodes,exportCodePattern,vietnameseSheet,exportModel,xlsxFromModel,printHtml,attachMRMaterialThickness};
 })();

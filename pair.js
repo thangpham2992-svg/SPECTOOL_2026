@@ -149,6 +149,7 @@ function labelParts(text){
  return null;
 }
 function displayRuns(value,english,mixed,hints){
+ if(/^\s*Front:[^\r\n]*\r?\n\s*Rear:[^\r\n]*\s*$/i.test(String(value)))return [{text:String(value),en:false}];
  const runs=[];
  if(/^(?:Cabin\s*\(CAR\)|(?:Rail\s+)?[Đđ]ối trọng\s*(?:\(CWT\)|CWT)|T\d+(?:-\d+)?\/B|[35]K)$/i.test(String(value).trim()))return [{text:String(value),en:false}];
  function add(text,en){
@@ -487,6 +488,7 @@ async function buildPairBook(cars,compactHidden=true,splitForPrint=false){
   if(compactHidden)await window.SPEC_EXPORT.compactHiddenExport(zip,sheet,path);
   await window.SPEC_EXPORT.styleHoistwayPartitionNote(zip,sheet);
   styleItpGroups(sheet);
+  await window.SPEC_EXPORT.plainTwoGateFloors(zip,sheet);
   sheetXml=new XMLSerializer().serializeToString(sheet);
   zip.file(path,sheetXml);
   sheets+='<sheet xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" name="'+name+'" sheetId="'+n+'" r:id="'+id+'"/>';
