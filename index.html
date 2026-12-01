@@ -1677,6 +1677,14 @@ window.SPEC_CF_CHECK=function(model,changes,db,engine){
   if(!result.ok){unknown.push('SpecForm!'+cell+' ('+name+'): '+result.error);continue;}
   const val=result.value;
   const empty=val===null||val===undefined||val==='';
+  // R158: MRL uses the explicit No sentinel for an unsupplied handrail.
+  // Treat only that exact non-observation configuration as a valid locked field.
+  if(model==='MRL'&&cell==='D65'){
+   const rail=engine.safe('SpecForm','D64'),obs=engine.safe('SpecForm','D14');
+   if(rail.ok&&obs.ok&&String(rail.value).trim()==='Not supplied'&&String(obs.value).trim()==='No'&&String(val).trim()==='No'){
+    locked[cell]=true;verified.push('SpecForm!D65 / Handrail not supplied (No)');continue;
+   }
+  }
   if(hatched&&!empty)errors.push({id:'SpecForm!'+cell+' / LightUp',cell,message:'Ô đang bị khóa theo Excel nhưng vẫn có dữ liệu / Value must be cleared from hatched field',detail:name+' — Conditional Formatting (LightUp)'});
   else if(!hatched&&empty)errors.push({id:'SpecForm!'+cell+' / Required',cell,message:'Ô bắt buộc chưa nhập dữ liệu / Required input is blank',detail:name+' — Named Range / Non-hatched input'});
   verified.push('SpecForm!'+cell+' / '+name+' (LightUp='+hatched+')');

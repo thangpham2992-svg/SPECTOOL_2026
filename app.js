@@ -571,7 +571,8 @@ function refreshLocks(){
    if(!hatched)continue;
    const el=activeInput(addr);if(!el)continue;
    // If an invalid preloaded value exists, leave it editable so Sales can clear it.
-   if(String(currentValue(addr)).trim()){
+   const noHandrail=$('model').value==='MRL'&&addr==='D65'&&String(currentValue('D64')).trim()==='Not supplied'&&String(currentValue('D14')).trim()==='No'&&String(currentValue(addr)).trim()==='No';
+   if(String(currentValue(addr)).trim()&&!noHandrail){
     el.title='Dữ liệu không được phép trong ô xám — hãy xóa giá trị / Clear prohibited data before Check Spec';
     el.closest('.field')?.classList.add('cf-locked');continue;
    }
