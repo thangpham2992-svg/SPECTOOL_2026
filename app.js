@@ -997,9 +997,20 @@ function landingDoorChoices(field,workbook){
  }
  return result.length?result:null;
 }
+// MRL ceiling dimensions, Table 4.1: preserve standard/optional tier on ceiling changes.
+function mrlCeilingHeights(raw){
+ const code=String(raw||'').toUpperCase().match(/^(CL1|CL2|DL5|DL6|DL7|FL1|BN1)/)?.[1];
+ return ({CL1:['2200','2300'],CL2:['2200','2300'],DL5:['2150','2250'],DL6:['2160','2260'],DL7:['2200','2300'],FL1:['2200','2300'],BN1:['2200','2300']})[code]||null;
+}
+function mrlCeilingHeightTransition(previous,next,value){
+ const from=mrlCeilingHeights(previous),to=mrlCeilingHeights(next);if(!to)return String(value);
+ const v=String(value);if(from?.includes(v))return to[from.indexOf(v)];
+ if(v==='2400'||v==='2500')return to[v==='2500'?1:0];
+ return to.includes(v)?v:to[0];
+}
 function workbookChoices(field,engine=null){
  if($('model').value==='MRL'){
-  if(field.cell==='D30'&&String(currentValue('D41'))==='BN1')return ['2200','2300'];
+  if(field.cell==='D30'){const heights=mrlCeilingHeights(currentValue('D41'));if(heights)return heights.slice();}
   const rule=window.SPEC_MRL_FACTORY_PAINT?.[field.cell];
   if(rule)return paintedMaterial(currentValue(rule.parent))?rule.codes.slice():[];
  }
@@ -1150,6 +1161,7 @@ function syncDropdownOptions(){
   if(f.cell==='D23'&&$('model').value==='MRL')continue;
   if(f.cell===window.SPEC_EMER_DOOR.cell($('model').value))continue;
   let opts=workbookChoices(f,engine),old=String(currentValue(f.cell)??'');
+  if($('model').value==='MRL'&&f.cell==='D30'&&['2400','2500'].includes(old)&&mrlCeilingHeights(currentValue('D41'))){old=mrlCeilingHeightTransition('BN1',currentValue('D41'),old);changes.D30=old;el.value=old;}
   if((f.cell==='D14'||f.cell==='D16')&&$('model').value==='MRL'){
    // The dynamic formulas in SpecForm are authoritative; if unavailable,
    // keep the last known Workbook-compatible options rather than a free text box.
@@ -1479,7 +1491,12 @@ function row(field,displayName='',compact=false){
  input.value=value;
  if($('model').value==='MRL'&&['D18','D19','D20'].includes(field.cell))input.addEventListener('input',refreshMRLFloorLimit);
  input.addEventListener('change',()=>{
+   const previousValue=currentValue(field.cell);
    changes[field.cell]=input.value;input.classList.add('dirty');
+   if($('model').value==='MRL'&&field.cell==='D41'&&String(previousValue)!==String(input.value)){
+    const nextHeight=mrlCeilingHeightTransition(previousValue,input.value,currentValue('D30'));
+    applyValue('D30',nextHeight);
+   }
    if($('model').value==='MRL'&&field.cell==='D19'&&String(currentValue('D16'))!=='1D-2G'){changes.D19_ORDER=input.value;delete changes.D19_FRONT;delete changes.D19_REAR;}
    if($('model').value==='MR'&&field.cell==='D45'){
     if(window.SPEC_CEILING_EXIT.sized('MR',input.value)){changes.FE_C30='1';changes.A93='0';featureTouched.add('FE_C30');}
@@ -3306,6 +3323,7 @@ function renderSourceCheck(result){
   if(String(err.id)==='ITP!Required')name='Vui lòng chọn loại ITP';
   if(String(err.id).startsWith('ITP!')&&String(err.id)!=='ITP!Required')name=String(err.message||'Loại ITP không hợp lệ');
   if(/^D19_(?:FRONT|REAR)$/.test(cell))name='Tầng phục vụ (Front / Rear)';
+  if(String(err.id)==='MRL!CeilingHL')name='HL – Chiều cao phòng thang';
   if(String(err.id)==='MRL!BN1HC')name='HC – Chiều cao trần thô (BN1)';
   if(!name||name===cell)name='Thông số kỹ thuật';
   // NSCR-C/C760: explain required EVRC choice, instead of merely showing an

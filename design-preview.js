@@ -217,7 +217,7 @@ function designMarkup(items,v,onlyVi=false){
  return '<div class="r107-design'+(cabin.src?(halls.length?'':' only-cabin'):' only-hall')+'"><div class="design-meta"><b>'+bilingual('Công trình','Project')+':</b> '+e(v.C7)+' &nbsp; <b>'+bilingual('Hạng mục','Item')+':</b> '+e(v.C8)+(v._location?' &nbsp; <b>'+bilingual('Vị trí','Location')+':</b> '+e(v._location):'')+'<br><b>'+bilingual('Mã hiệu','Model')+':</b> '+(v._model==='MR'?'NEXIEZ-MR':'NEXIEZ-MRL Version2')+'</div>'+
   (cabin.src?'<div class="design-section cabin-section"><h2>'+bilingual('I. Phối cảnh cabin','Cabin design')+'</h2><div class="r107-cabin">'+content(cabin)+'</div></div>':'')+
   hallBlock+
-  '<p class="design-note">'+bilingual('Hình ảnh mang tính chất tham khảo.','Images are for reference only.')+'</p></div>';
+  '<p class="design-note">'+bilingual('Hình ảnh mô phỏng nội thất, không thể hiện tỷ lệ và kích thước thực tế.','Interior simulation images, not showing actual scale or dimensions.')+'</p></div>';
 }
 async function openCombined(v){
  const old=document.getElementById('r107-design-dialog');old?.close();old?.remove();

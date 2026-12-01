@@ -314,6 +314,7 @@ window.SPEC_SOURCE_CHECK=function(model,changes,db){
   for(const message of floors.errors)issue('MRL!TwoGateFloors','D19_FRONT',message);
  }
  if(model==='MRL'&&String(value('SpecForm','D41').value)==='BN1'&&![2200,2300].includes(Number(value('SpecForm','D30').value)))issue('MRL!BN1HC','D30','BN1: chọn HC 2400 hoặc 2500 mm.');
+ if(model==='MRL'){const ceiling=String(value('SpecForm','D41').value).toUpperCase().match(/^(CL1|CL2|DL5|DL6|DL7|FL1)/)?.[1];const heights=({CL1:[2200,2300],CL2:[2200,2300],DL5:[2150,2250],DL6:[2160,2260],DL7:[2200,2300],FL1:[2200,2300]})[ceiling];if(heights&&!heights.includes(Number(value('SpecForm','D30').value)))issue('MRL!CeilingHL','D30',ceiling+': HL phải là '+heights.join(' hoặc ')+' mm.');}
  if(['MR','MRL'].includes(model)){
   const rule=window.SPEC_EMER_DOOR, addr=rule.cell(model);
   const state=rule.decode(value('SpecForm',addr).value,changes[rule.floorKey]);
