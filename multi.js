@@ -514,7 +514,7 @@ function drawSection(section,cache,matrix,from,to,view){
   if(section==='I'&&index>0){const copy=make('button','⧉');copy.type='button';copy.className='copy-column';copy.title='Sao chép cấu hình '+cars[index-1].name+' sang '+car.name;copy.setAttribute('aria-label',copy.title);copy.onclick=()=>copyColumn(cars[index-1],car);th.append(copy)}
   header.append(th)}
  const modelRow=summaryTable.insertRow();modelRow.className='r123-model-row';modelRow.append(make('th','Model / Dòng thang'));
- for(const car of view){const th=make('th');const select=make('select');select.add(new Option('NEXIEZ-MR ALPHA','MR'));select.add(new Option('NEXIEZ-MRL Version2 ALPHA','MRL'));select.value=car.model;select.className='r123-model '+(mrL(car)?'mrl':'mr');select.setAttribute('aria-label','Model · '+car.name);select.disabled=section!=='I';select.onchange=()=>changeCarModel(car,select.value);th.append(select);modelRow.append(th);}
+ for(const car of view){const th=make('th');const select=make('select');select.add(new Option('NEXIEZ-MR','MR'));select.add(new Option('NEXIEZ-MRL Version2','MRL'));select.value=car.model;select.className='r123-model '+(mrL(car)?'mrl':'mr');select.setAttribute('aria-label','Model · '+car.name);select.disabled=section!=='I';select.onchange=()=>changeCarModel(car,select.value);th.append(select);modelRow.append(th);}
  summaryTable.className='name-header';matrix.append(summaryTable);
  if(section==='I'){
  if(commercialExpanded){
