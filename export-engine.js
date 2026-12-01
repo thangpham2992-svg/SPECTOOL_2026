@@ -4830,22 +4830,19 @@
      zip.file('xl/styles.xml',serial(sd));
      if(typeof window!=='undefined')window.__SPEC_EXPORT_243_AUDIT__={model,controlCells:fitted};
    }
-   // v5.8.244: The standard export has an unused source spacer at physical
-   // row 37, immediately before section II. Collapse only this empty row;
-   // detailed Export uses row 37 for actual technical data and is untouched.
+   // Collapse only a genuinely empty existing spacer immediately before section II.
+   // The physical row number varies by model and optional technical rows.
    if(!doc.includeTechDetails){
-     const sheetData=all(x,'sheetData')[0];
-     let spacer=all(x,'row').find(row=>row.getAttribute('r')==='37');
-     if(!spacer){
-       spacer=x.createElementNS(n,'row');spacer.setAttribute('r','37');
-       const later=Array.from(sheetData.children).find(row=>row.localName==='row'&&Number(row.getAttribute('r'))>37);
-       sheetData.insertBefore(spacer,later||null);
+     const rows=all(x,'row');
+     const heading=rows.find(row=>Array.from(row.children).some(c=>c.localName==='c'&&/^A\d+$/.test(c.getAttribute('r')||'')&&
+       /^II\.\s*(?:Các kích thước liên quan|Dimensional provision)/i.test(all(c,'t').map(t=>t.textContent||'').join(''))));
+     if(heading){
+       const rn=Number(heading.getAttribute('r'))-1;
+       const spacer=rows.find(row=>Number(row.getAttribute('r'))===rn);
+       const occupied=spacer&&Array.from(spacer.children).some(c=>c.localName==='c'&&(all(c,'f').length||all(c,'t').some(t=>t.textContent.trim())||all(c,'v').some(v=>v.textContent.trim())));
+       const merged=all(x,'mergeCell').some(m=>{const ends=(m.getAttribute('ref')||'').match(/\d+/g);return ends&&Number(ends[0])<=rn&&Number(ends[ends.length-1])>=rn;});
+       if(spacer&&!occupied&&!merged){spacer.setAttribute('ht','0');spacer.setAttribute('customHeight','1');spacer.setAttribute('hidden','1');}
      }
-     // Non-empty content here would indicate a new shift bug; fail visibly
-     // rather than hiding customer-facing text beneath a section heading.
-     if(Array.from(spacer.children).some(c=>c.localName==='c'&&(all(c,'t').some(t=>t.textContent.trim())||all(c,'v').some(v=>v.textContent.trim()))))
-       throw Error('Unexpected content in pre-section II spacer row 37');
-     spacer.setAttribute('ht','0');spacer.setAttribute('customHeight','1');spacer.setAttribute('hidden','1');
    }
    // Section II is merged A:C: its right-hand cells must remain empty.
    // Stale control-system text in C38 previously expanded the entire heading.

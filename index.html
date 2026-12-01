@@ -1643,8 +1643,7 @@ window.SPEC_PROOFREAD = function(input){
 
 
 <script src="spec-conditional.js?v=5.8.79"></script>
-<script src="source-engine.js?v=R87"></script>
-<script src="legacy-step1.js?v=R80"></script>
+<script src="source-workbook.bundle.js?v=R150"></script>
 <script>
 
 'use strict';
@@ -1937,18 +1936,8 @@ window.SPEC_EVRC_C_RULE = Object.freeze({
  patchDatabase(window.SPEC_ENGINE_DATABASE?.MR);
 })();
 </script>
-<script src="alpha-technical-rules.js?v=R80"></script>
-<script src="source-check.js?v=R146"></script>
-<script src="g11l1-ts-alpha-tables.js?v=5.8.79"></script>
-<script src="g11l1-ts-il-data.js?v=5.8.79"></script>
-<script src="g11l1-ts-il-runtime.js?v=5.8.79"></script>
-<script src="g11l1-source-machine-il.js?v=5.8.79"></script>
-<script src="g11l1-source-machine.js?v=5.8.79"></script>
-<script src="g11l1-source-cage.js?v=5.8.99"></script>
-<script src="g11l1-source-traction.js?v=5.8.182"></script>
-<script src="g11l1-source-duty.js?v=5.8.79"></script>
-<script src="g11l1-source-engine.js?v=5.8.79"></script>
-<script src="mrl-decoration-v02.js?v=5.8.99"></script>
+<script src="spec-validation.bundle.js?v=R150"></script>
+<script src="g11l1-study.bundle.js?v=R150"></script>
 <script src="feature-v02.js?v=5.8.79"></script>
 <script>/* SpecWebTool v5.3: MR mirror allowance adjustments, AES13-006 Rev AM Table 11-C, physical PDF page 26.
   These are kg ADJUSTMENTS to permissible decoration weight, never the rated capacity. */
@@ -2103,10 +2092,9 @@ window.SPEC_MIRROR_RULES={weights,source,models,allOptions,adjustment,fixDatabas
   window.SPEC_JAMB_DEPTH=Object.freeze({floors:mrlFloors,floorsForModel,jambType,limits,validate,description});
 })();
 </script>
-<script src="export-engine.js?v=R146"></script>
+<script src="export-engine.js?v=R150"></script>
 <script src="print-layout.js?v=R122"></script>
-<script src="design-guide.js?v=R53"></script>
-<script src="panel-images.js?v=5.8.79"></script>
+<script src="design-reference.bundle.js?v=R150"></script>
 <script>/* v5.8.25 — material finish rules. User-approved per-model codes only. */
 (function(){'use strict';
 const PAINT_MRL=['Y033D','Y002B','Y116B','Y014B','Y055B'];
@@ -2194,8 +2182,7 @@ patchFields('MRL',window.SPEC_EMBEDDED?.MRL?.fields);
 patchDatabase(window.SPEC_ENGINE_DATABASE?.MRL);
 })();
 </script>
-<script src="mrl-v02-vertical-study.js?v=R80"></script>
-<script src="mrl-v02-min-travel.js?v=5.8.191"></script>
+<script src="mrl-dimensions.bundle.js?v=R150"></script>
 <script>if(new URLSearchParams(location.search).get('model')==='MRL')document.getElementById('model').value='MRL';</script><script src="app.js?v=R146"></script>
 
 <script>

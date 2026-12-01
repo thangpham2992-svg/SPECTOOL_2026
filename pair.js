@@ -358,6 +358,38 @@ function groupSheet(template,cars,featureNotes,wideExcel=false){
  return template.replace(/orientation="landscape"/, 'orientation="'+(portrait?'portrait':'landscape')+'"').replace(/<dimension[^>]*\/>/,'<dimension ref="A1:'+last+lines.length+'"/>').replace(/<cols>.*?<\/cols>/s,'<cols><col min="1" max="1" width="'+labelA+'" customWidth="1"/><col min="2" max="2" width="'+labelB+'" customWidth="1"/><col min="3" max="'+(2+cars.length)+'" width="'+width+'" customWidth="1"/></cols>').replace(/<sheetData>.*?<\/sheetData>/s,'<sheetData>'+lines.join('')+'</sheetData><mergeCells count="'+merges.length+'">'+merges.join('')+'</mergeCells>').replace(/<pageMargins[^>]*\/>/,'<pageMargins left=".394" right=".394" top=".45" bottom=".45" header=".15" footer=".15"/>');
 }
 // R113: preserve internal commercial text verbatim; keep it out of customer PDF.
+// R149: apply ITP group formatting after all language and code formatting passes.
+function styleItpGroups(sheet){
+ const ns='http://schemas.openxmlformats.org/spreadsheetml/2006/main';
+ const make=tag=>sheet.createElementNS(ns,tag);
+ for(const cell of sheet.getElementsByTagNameNS(ns,'c')){
+  if(!/^A\d+$/.test(cell.getAttribute('r')||''))continue;
+  const inline=cell.getElementsByTagNameNS(ns,'is')[0];if(!inline)continue;
+  const full=Array.from(inline.getElementsByTagNameNS(ns,'t')).map(t=>t.textContent).join('');
+  if(!/Hệ thống liên lạc nội bộ|Inter[- ]communication System|\(ITP\)/i.test(full))continue;
+  const ranges=[];let offset=0;
+  for(const line of full.split('\n')){
+   if(/^\s*(?:Chỉ áp dụng cho thang|Only apply for)\s/i.test(line)||/^\s*[^:\n]+:\s*\d+\s*V\b/i.test(line)||/^\s*\d+\s*V\b/i.test(line)&&/Chỉ áp dụng cho thang|Only apply for/i.test(full))ranges.push([offset,offset+line.length]);
+   offset+=line.length+1;
+  }
+  if(!ranges.length)continue;
+  const old=Array.from(inline.children).filter(el=>el.localName==='r');
+  const parts=old.length?old.map(r=>({text:Array.from(r.getElementsByTagNameNS(ns,'t')).map(t=>t.textContent).join(''),props:r.getElementsByTagNameNS(ns,'rPr')[0]})):[{text:full}];
+  const out=make('is');offset=0;
+  for(const part of parts){
+   const start=offset,end=start+part.text.length;offset=end;
+   const cuts=[...new Set([start,end,...ranges.flat().filter(v=>v>start&&v<end)])].sort((a,b)=>a-b);
+   for(let i=0;i<cuts.length-1;i++){
+    const a=cuts[i],b=cuts[i+1];if(a===b)continue;
+    const red=ranges.some(([lo,hi])=>a>=lo&&b<=hi);
+    const run=make('r'),pr=red?make('rPr'):part.props?part.props.cloneNode(true):make('rPr');
+    if(red){const font=make('rFont');font.setAttribute('val','Arial');pr.appendChild(font);pr.appendChild(make('b'));const color=make('color');color.setAttribute('rgb','FFCC0000');pr.appendChild(color);}
+    const t=make('t');t.setAttribute('xml:space','preserve');t.textContent=full.slice(a,b);run.appendChild(pr);run.appendChild(t);out.appendChild(run);
+   }
+  }
+  cell.replaceChild(out,inline);
+ }
+}
 async function styleSummaryIdentity(zip,sheet,cars,wideExcel){
  const ns=sheet.documentElement.namespaceURI;
  const styles=new DOMParser().parseFromString(await zip.file('xl/styles.xml').async('string'),'application/xml');
@@ -435,6 +467,7 @@ async function buildPairBook(cars,compactHidden=true,splitForPrint=false){
   await window.SPEC_EXPORT.numericQuantityExport(zip,sheet);
   await window.SPEC_EXPORT.alignProjectItemExport(zip,sheet);
   if(compactHidden)await window.SPEC_EXPORT.compactHiddenExport(zip,sheet,path);
+  styleItpGroups(sheet);
   sheetXml=new XMLSerializer().serializeToString(sheet);
   zip.file(path,sheetXml);
   sheets+='<sheet xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" name="'+name+'" sheetId="'+n+'" r:id="'+id+'"/>';
