@@ -73,7 +73,7 @@ function refreshColumnSelector(selected=el('car').selectedIndex){
  select.selectedIndex=cars.length?Math.max(0,Math.min(selected,cars.length-1)):-1;
 }
 function show(){
- cars.forEach(c=>c.frame.hidden=!detail||c!==current());el('overview').hidden=detail;el('detailQuick').textContent=detail?'← Spec Summary':'Form đơn';
+ cars.forEach(c=>c.frame.hidden=!detail||c!==current());el('overview').hidden=detail;
  if(!detail)refresh();
 }
 async function refresh(viewState){
@@ -735,9 +735,7 @@ el('applyColumnCopy').onclick=async()=>{const source=cars[el('copySource').selec
 el('columnCopyDialog').addEventListener('close',()=>{el('copyError').textContent=''});
 for(const [id,merge] of [['applyLocationMerge',true],['applyLocationUnmerge',false]])el(id).onclick=()=>{try{const a=el('locationFirst').selectedIndex,b=el('locationLast').selectedIndex;if(merge)mergeLocationRange(a,b,el('locationName').value);else unmergeLocationRange(a,b);el('locationMergeDialog').close();draw();status(merge?'Đã gộp vị trí.':'Đã tách ô vị trí.')}catch(e){el('locationError').textContent=e.message}};
 el('car').onchange=()=>{if(current())setSummaryModel(current().model);show()};
-el('detailQuick').onclick=()=>{detail=!detail;show()};
 el('addCar').onclick=async()=>{add();await syncProject([current()]);show()};
-el('renameCar').onclick=()=>{const c=current(),name=prompt('Mã thang',c.name)?.trim();if(!name)return;clearErrorMarks();c.name=name;c.frame.title=name;show()};
 el('deleteCar').onclick=async()=>{const i=el('car').selectedIndex;if(cars.length===1||!confirm('Xóa '+columnLabel(i)+' ('+current().name+')?'))return;if(cars[i].group&&!await changeGroup(cars[i],null))return;clearErrorMarks();cars[i].frame.remove();cars.splice(i,1);refreshColumnSelector(i);show()};
 let lastFailures=[];
 function locate(car,issue){
@@ -1038,7 +1036,7 @@ async function openSummaryDraft(file){
  project.clear();for(const [k,v] of d.project)project.set(k,v);
  const selected=Number.isInteger(d.selected)&&cars[d.selected]?d.selected:0;
  refreshColumnSelector(selected);section='I';detail=false;
- el('detailQuick').textContent='Form đơn';el('overview').hidden=false;el('featureGroup').value='all';el('featureGroup').hidden=true;
+ el('overview').hidden=false;el('featureGroup').value='all';el('featureGroup').hidden=true;
  el('diff').checked=false;el('search').value='';el('only-vi').checked=d.onlyVi;el('export-tech-details').checked=d.details;
  document.querySelectorAll('nav.sections button').forEach(btn=>btn.classList.toggle('active',btn.textContent===sections.I));
  lastFailures=[];clearErrorMarks();draw();status('Chưa kiểm tra');
