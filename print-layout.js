@@ -199,7 +199,7 @@
    // they fall AFTER the 300th worksheet row. MR puts this note at A300;
    // MRL Version02 uses A305. The previous 300-row cutoff silently lost it
    // in PDF even though the same value was preserved in XLSX.
-   const isOriginDisclaimer=t => /Toàn bộ thiết bị thang máy được nhập khẩu|All main components are imported|Some auxiliary parts of the lifts/i.test(String(t||''));
+   const isOriginDisclaimer=t => /Toàn bộ thiết bị thang máy được nhập khẩu|All main components are imported|Some auxiliary parts of the lifts|Yêu cầu điều kiện công trường thang máy|Elevator Site Requirements/i.test(String(t||''));
    const isExtraRow=(rn,row)=>{
      if(rn<=300)return true;
      if(rn<=302&&model==='MRL'){const a=Array.from(row.children).find(el=>el.localName==='c'&&attr(el,'r')==='A'+rn);if(readText(a,strings).trim())return true;}

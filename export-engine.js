@@ -84,6 +84,27 @@
    return {capacity,speed,found:Number.isFinite(motor)?motor:null};
  }
 
+ // R165: GR-4613 normal acceleration (MR) and G11L1 Technical Study v2.6.0.0
+ // PowerFeeder (EN|MELCO, not PowerFeederR). Tuples: motor kW, 400V breaker A, kVA, heat W.
+ const MR_POWER_FEEDER={"450|60":[2.8,15,4,700],"550|60":[3.7,15,5,850],"550|90":[5.6,20,6,1300],"550|96":[5.9,20,6,1400],"550|105":[6.5,20,7,1500],"600|60":[3.7,15,5,950],"600|90":[5.6,20,7,1400],"600|96":[5.9,20,7,1500],"600|105":[6.5,30,7,1650],"700|60":[4.6,15,5,1100],"700|90":[6.9,30,7,1650],"700|96":[7.4,30,8,1750],"700|105":[8.1,30,8,1900],"750|60":[4.6,15,6,1200],"750|90":[6.9,30,8,1750],"750|96":[7.4,30,8,1900],"750|105":[8.1,30,9,2050],"750|120":[9.2,30,10,2350],"750|150":[12,40,12,2950],"900|60":[5.6,20,7,1400],"900|90":[8.3,30,9,2100],"900|96":[8.9,30,10,2250],"900|105":[9.7,30,10,2450],"900|120":[12,40,12,2800],"900|150":[14,50,14,3500],"1000|60":[6.2,20,7,1550],"1000|90":[9.2,30,10,2350],"1000|96":[9.9,30,10,2500],"1000|105":[11,40,11,2750],"1000|120":[13,40,13,3100],"1000|150":[16,50,16,3900],"1150|60":[7.1,30,8,1800],"1150|90":[11,40,11,2700],"1150|96":[12,40,12,2850],"1150|105":[13,40,13,3150],"1150|120":[15,50,14,3600],"1150|150":[19,60,18,4500],"1350|60":[8.3,30,9,2100],"1350|90":[13,40,13,3150],"1350|96":[14,40,14,3350],"1350|105":[15,50,15,3700],"1350|120":[17,50,17,4200],"1350|150":[21,75,20,5250]};
+ const MRL_POWER_FEEDER={"450|60":[2.8,15,3,750],"450|90":[4.2,15,4,1050],"450|96":[4.5,15,4,1100],"450|105":[4.9,15,5,1150],"550|60":[3.7,15,4,900],"550|90":[5.6,15,5,1200],"550|96":[6.2,15,5,1300],"550|105":[6.5,20,6,1400],"630|60":[3.7,15,4,1000],"630|90":[5.6,20,5,1350],"630|96":[6.2,20,6,1450],"630|105":[6.5,20,6,1550],"825|60":[5.1,15,5,1200],"825|90":[7.6,30,7,1700],"825|96":[8.1,30,7,1800],"825|105":[8.9,30,8,1950],"825|120":[11.0,30,11,2200],"825|150":[13.0,40,13,2700],"1000|60":[6.2,20,6,1400],"1000|90":[9.2,30,8,2000],"1000|96":[11.0,30,9,2150],"1000|105":[11.0,30,9,2300],"1000|120":[13.0,40,13,2600],"1000|150":[16.0,50,15,3200],"1050|60":[6.2,20,6,1500],"1050|90":[9.2,30,9,2100],"1050|96":[11.0,30,9,2250],"1050|105":[11.0,30,10,2450],"1050|120":[13.0,40,13,2750],"1050|150":[17.0,50,16,3350],"1125|60":[6.9,30,8,1550],"1125|96":[12.0,40,12,2400],"1125|105":[13.0,40,13,2600],"1275|60":[7.9,30,9,1750],"1275|90":[12.0,40,12,2500],"1275|96":[13.0,40,13,2650],"1275|105":[14.0,40,14,2900],"1275|120":[16.0,50,16,3300],"1275|150":[20.0,60,19,4050],"1350|60":[8.9,30,9,1850],"1350|90":[13.0,40,13,2650],"1350|96":[15.0,40,14,2800],"1350|105":[15.0,50,15,3050],"1350|120":[17.0,50,17,3450],"1350|150":[21.0,60,20,4250],"1600|60":[9.9,30,10,2150],"1600|90":[15.0,50,15,3100],"1600|96":[16.0,50,16,3300],"1600|105":[18.0,50,17,3600],"1600|120":[20.0,60,19,4050],"1600|150":[25.0,75,24,5000],"1800|60":[12.0,40,12,2800],"1800|90":[17.0,50,17,4200],"1800|96":[18.0,50,18,4500],"1800|105":[20.0,60,19,4900]};
+ function powerFeederBySpec(model,eng){
+   const d=model==='MR'?mrDutyBySpec(eng):mrlMotorBySpec(eng);
+   if(model==='MRL'&&!/^(?:Mitsubishi Standard|EN\s*81\s*[-–]\s*20(?:\s*\/\s*50)?|EN\s*81\s*[-–]\s*20\s*&\s*50)$/i.test(text(eng.safe('SpecForm','D26').value).trim()))return null;
+   const v=(model==='MR'?MR_POWER_FEEDER:MRL_POWER_FEEDER)[`${d.capacity}|${d.speed}`];
+   return v?{motor:v[0],breaker:v[1],kva:v[2],heat:v[3]}:null;
+ }
+ function powerText(model,f){
+   const vi='Xoay chiều 3 pha, 380V (+5% / −10%), 50Hz';
+   const en='Three-phase AC, 380V (+5% / −10%), 50Hz';
+   if(!f)return [vi+'. Công suất nguồn điện và CB: cần xác nhận.',en+'. Power supply capacity and breaker rating: to be confirmed.'];
+   if(model==='MRL')return [vi+`, khách hàng cung cấp nguồn động lực ${f.kva} kVA. CB trong tủ điều khiển: CB${f.breaker}A (CB cấp nguồn ngoài cần xác nhận).`,en+`. Power supply capacity of ${f.kva} kVA to be provided by the customer. Control panel breaker: CB${f.breaker}A (external supply breaker to be confirmed).`];
+   return [vi+`, khách hàng cung cấp nguồn động lực ${f.kva} kVA, CB${f.breaker}A.`,en+`. Power supply capacity of ${f.kva} kVA and circuit breaker CB${f.breaker}A to be provided by the customer.`];
+ }
+ function motorText(f){return f?[`Hệ thống máy kéo thang máy không hộp số, vận hành bằng động cơ đồng bộ nam châm vĩnh cửu ${f.motor} kW, nhiệt lượng tỏa ra ${f.heat} W.`,`Gearless traction machine driven by a ${f.motor} kW permanent magnet synchronous motor, with a heat emission of ${f.heat} W.`]:null;}
+ const SITE_REQUIREMENTS_VI='Yêu cầu điều kiện công trường thang máy\n• Nhiệt độ phòng máy (nếu có) và giếng thang phải dưới 40°C.\n• Các điều kiện sau đây cần được đảm bảo để duy trì hiệu suất thang máy:\n  a. Độ ẩm tương đối trung bình tháng dưới 90% và trung bình ngày dưới 95%.\n  b. Phòng máy (nếu có) và giếng thang phải có biện pháp ngăn ngừa đóng băng và ngưng tụ do nhiệt độ giảm đột ngột.\n  c. Phòng máy (nếu có) và giếng thang phải được hoàn thiện bằng vữa hoặc vật liệu khác để ngăn bụi bê tông.\n• Dao động điện áp phải nằm trong phạm vi +5% đến −10%.';
+ const SITE_REQUIREMENTS_EN='Elevator Site Requirements\n• The temperature of the machine room (if applicable) and elevator hoistway shall be below 40°C.\n• The following conditions are required for maintaining elevator performance.\n  a. The relative humidity shall be below 90% on a monthly average and below 95% on a daily average.\n  b. Prevention against icing and condensation occurring due to a rapid drop in temperature shall be provided in the machine room (if applicable) and elevator hoistway.\n  c. The machine room (if applicable) and elevator hoistway shall be finished with mortar or other materials so as to prevent concrete dust.\n• Voltage fluctuation shall be within a range of +5% to −10%.';
+
  const isNotSupplied=v=>/^\s*Not suppl(?:ied|y)\s*$/i.test(text(v));
  function currentResult(model,changes,db,validateVersion2){
    if(!window.SPEC_SOURCE_CHECK)throw Error('Thiếu Source Check Engine / Validation engine not loaded');
@@ -748,6 +769,8 @@
      const rails=mrGuideRails(eng.safe('SpecForm','D13').value,eng.safe('SpecForm','D15').value);
      cells.C29=rails?.car||'Mitsubishi Standard';cells.C30=rails?.cwt||'Mitsubishi Standard';
    }
+   const powerFeeder=powerFeederBySpec(model,eng);
+   cells[model==='MR'?'C31':'C30']=powerText(model,powerFeeder)[0];
    const controlSourceAddress = model==='MR'?'C33':'C32';
    cells[controlSourceAddress]='Động cơ máy kéo và động cơ cửa cabin được điều khiển bằng công nghệ biến đổi điện áp và tần số (VVVF), kết hợp với hệ thống điều khiển vi xử lý.\n'+
      'The traction machine and cabin door motor are controlled by Variable Voltage Variable Frequency (VVVF) technology, in combination with a microprocessor-based control system';
@@ -777,7 +800,7 @@
    const fatal=unresolved.filter(e=>!hiddenRows.has(cellRow(e.addr))&&/^[ABC]/.test(e.addr));
    if(fatal.length)throw Error('Công thức Export chưa tính được / Cannot evaluate '+fatal.slice(0,5).map(x=>x.addr+' '+x.error).join(' | '));
    const twoGate=model==='MRL'&&String(eng.safe('SpecForm','D16').value)==='1D-2G'?window.SPEC_TWO_GATE_FLOORS.analyze(changes.D19_FRONT,changes.D19_REAR,changes.D19_ORDER,eng.safe('SpecForm','D18').value):null;
-   return {model,twoGate,rails:model==='MRL'?mrlGuideRails(...['D13','D17','D35','D26','D24'].map(a=>eng.safe('SpecForm',a).value)):null,cells,hiddenRows,removedFeatures,includedFeatures,sections,hiddenHall,hallLanternExportRows,totalFormulaUnresolved:unresolved.length,fatal,traction:model==='MR'?mrDutyBySpec(eng):null,mrlMotor:model==='MRL'?mrlMotorBySpec(eng):null};
+   return {model,powerFeeder,twoGate,rails:model==='MRL'?mrlGuideRails(...['D13','D17','D35','D26','D24'].map(a=>eng.safe('SpecForm',a).value)):null,cells,hiddenRows,removedFeatures,includedFeatures,sections,hiddenHall,hallLanternExportRows,totalFormulaUnresolved:unresolved.length,fatal,traction:model==='MR'?mrDutyBySpec(eng):null,mrlMotor:model==='MRL'?mrlMotorBySpec(eng):null};
  }
  // Material thickness for MR and MRL Version2; applied only when technical export is enabled.
  // Laminated steel sheet corresponds to the PPS column of the supplied material-thickness chart.
@@ -1165,6 +1188,10 @@
      const parts=existing.length?existing.map(run=>({value:all(run,'t').map(t=>t.textContent).join(''),props:child(run,'rPr')})):[{value:child(source,'t')?.textContent||'',props:null}];
      const full=parts.map(p=>p.value).join('');
      const ranges=Array.from(full.matchAll(exportCodePattern()),m=>[m.index,m.index+m[0].length]);
+     // R166: power feeder values only, preserving surrounding language styling.
+     const powerRow=/Hệ thống máy kéo thang máy không hộp số|Gearless traction machine driven|khách hàng cung cấp nguồn động lực|Power supply capacity of|CB trong tủ điều khiển|Control panel breaker/i.test(full);
+     const redRanges=powerRow?Array.from(full.matchAll(/(?<![A-Za-z0-9])(?:CB\d+(?:[.,]\d+)?A|\d+(?:[.,]\d+)?\s*(?:kVA|kW|W|A))(?![A-Za-z0-9])/g),m=>[m.index,m.index+m[0].length]):[];
+     ranges.push(...redRanges);
      for(const m of full.matchAll(/(?:\b(?:[Kk]iểu|[Tt]ype|COP)\s*[:.-]?\s*)(710|720|730|760|770|780)(?![A-Za-z0-9])/g))ranges.push([m.index+m[0].length-m[1].length,m.index+m[0].length]);
      if(!ranges.length)continue;
      const inline=create('is');let offset=0;
@@ -1176,6 +1203,10 @@
          const run=create('r'),props=part.props?x.importNode(part.props,true):baseProps(c);
          if(ranges.some(([lo,hi])=>a>=lo&&b<=hi)){
            let bold=child(props,'b');if(!bold){bold=create('b');props.appendChild(bold);}bold.removeAttribute('val');
+           if(redRanges.some(([lo,hi])=>a>=lo&&b<=hi)){
+             for(const ink of Array.from(props.children).filter(e=>e.localName==='color'))ink.remove();
+             const ink=create('color');ink.setAttribute('rgb','FFFF0000');props.appendChild(ink);
+           }
          }
          const t=create('t');t.setAttribute('xml:space','preserve');t.textContent=full.slice(a,b);
          run.appendChild(props);run.appendChild(t);inline.appendChild(run);
@@ -2049,7 +2080,7 @@ async function styleHoistwayPartitionNote(zip,x){
      const ropeMatch=v?/^(?:[ØΦφ]\s*)?(\d+(?:[.,]\d+)?)\s*[×xX]\s*(\d+)$/i.exec(String(v.rope||'').trim()):null;
      const rope=ropeMatch?`${ropeMatch[2]}×Φ${ropeMatch[1]}`:null;
      const entries=[
-       [34,'Công suất máy kéo (Motor) – kW',v?`Hệ thống máy kéo thang máy không hộp số, vận hành bằng động cơ đồng bộ nam châm vĩnh cửu ${v.motor} kW.`:unavailable,38],
+       [34,'Công suất máy kéo (Motor) – kW',motorText(doc.powerFeeder)?.[0]||(v?`Hệ thống máy kéo thang máy không hộp số, vận hành bằng động cơ đồng bộ nam châm vĩnh cửu ${v.motor} kW.`:unavailable),38],
        [35,'Đường kính Puli (Pulley) động cơ (mm)',v?`Φ${v.sheave} mm`:unavailable,22],
        [36,'Cáp tải (Hoisting rope)',v&&rope?`Cáp tải chuyên dụng thang máy, cấu trúc cáp thép bện tròn lõi tẩm dầu ${rope} mm.`:unavailable,38]
      ];
@@ -2100,9 +2131,9 @@ async function styleHoistwayPartitionNote(zip,x){
      const filter=all(x,'autoFilter')[0];if(filter?.getAttribute('ref'))filter.setAttribute('ref',shiftedRef(filter.getAttribute('ref')));
      for(const br of all(x,'brk'))if(Number(br.getAttribute('id'))>pivot)br.setAttribute('id',String(Number(br.getAttribute('id'))+offset));
      const motor=doc.mrlMotor?.found;
-     const val=motor!==null&&Number.isFinite(motor)
+     const val=motorText(doc.powerFeeder)?.[0]||(motor!==null&&Number.isFinite(motor)
        ?`Hệ thống máy kéo thang máy không hộp số, vận hành bằng động cơ đồng bộ nam châm vĩnh cửu ${motor} kW.`
-       :'Chưa có dữ liệu công suất máy kéo EN/MELCO cho tải trọng và tốc độ này / Motor rating unavailable';
+       :'Chưa có dữ liệu công suất máy kéo EN/MELCO cho tải trọng và tốc độ này / Motor rating unavailable');
      const newRow=x.createElementNS(n,'row');newRow.setAttribute('r','35');newRow.setAttribute('ht','38');newRow.setAttribute('customHeight','1');
      for(const [col,value,style] of [['A','Công suất máy kéo (Motor) – kW',sa],['B','',sb],['C',val,sc]]){
        const c=x.createElementNS(n,'c');c.setAttribute('r',col+'35');c.setAttribute('s',style);updateCell(x,c,value);newRow.appendChild(c);
@@ -4855,22 +4886,28 @@ async function styleHoistwayPartitionNote(zip,x){
        return lines;
      };
      const fitted=[];
-     for(const address of (model==='MRL'?['C26','C35']:['C35'])){
-       // Look up the ORIGINAL cell; final physical C35 is shifted +2.
-       const rawAddress=address==='C26'?'C25':address==='C35'?(model==='MR'?'C33':'C32'):address;
-       const source=String(doc.cells[rawAddress]||'');
+     // Resolve semantic labels in the final sheet; optional motor/rail rows
+     // and header changes can move their physical addresses independently.
+     const ss=zip.file('xl/sharedStrings.xml');
+     const strings=ss?all(parse(await ss.async('string')),'si').map(si=>all(si,'t').map(t=>t.textContent||'').join('')):[];
+     const readLabel=c=>!c?'':c.getAttribute('t')==='s'?(strings[Number(child(c,'v')?.textContent)]||''):all(c,'t').map(t=>t.textContent||'').join('');
+     const targets=[{raw:model==='MR'?'C33':'C32',label:/^(?:Hệ điều khiển|Control system)(?:\s*\(?Control system\)?)?\s*:?$/iu,group:false}];
+     if(model==='MRL')targets.push({raw:'C25',label:/^(?:Điều khiển vận hành nhóm|Điều khiển nhóm|Group control operation|Group control)(?:\s*\(?Group control(?: operation)?\)?)?\s*:?$/iu,group:true});
+     targets.push({source:powerText(model,doc.powerFeeder).join('\n'),label:/^(?:Nguồn điện động lực|Nguồn động lực|Power supply)(?:\s*\(?Power supply\)?)?\s*:?$/iu,group:false});
+     if(doc.includeTechDetails&&doc.powerFeeder)targets.push({source:motorText(doc.powerFeeder).join('\n'),label:/^Công suất máy kéo(?:\s*\(?Motor\)?)?\s*[–—-]?\s*kW\s*$/iu,group:false});
+     for(const target of targets){
+       const source=String(target.source??doc.cells[target.raw]??'');
        if(!source.includes('\n'))continue;
        const chunks=source.split('\n');
-       const groupTriplet=address==='C26'&&chunks.length>=3;
+       const groupTriplet=target.group&&chunks.length>=3;
        const en=groupTriplet?chunks.slice(2).join('\n'):chunks.slice(1).join('\n');
        if(!chunks[0]||!en)continue;
-       const contentRuns=groupTriplet?
-         [[chunks[0]+'\n',false],[chunks[1]+'\n',false],[en,true]]:
-         [[chunks[0]+'\n',false],[en,true]];
-       const cell=all(x,'c').find(c=>c.getAttribute('r')===address);
-       if(!cell)throw Error('Control bilingual export cell missing: '+address);
-       const row=tableRows.find(r=>+r.getAttribute('r')===Number(address.slice(1)));
-       if(!row)throw Error('Control bilingual export row missing: '+address);
+       const contentRuns=groupTriplet?[[chunks[0]+'\n',false],[chunks[1]+'\n',false],[en,true]]:[[chunks[0]+'\n',false],[en,true]];
+       const row=tableRows.find(r=>target.label.test(readLabel(Array.from(r.children).find(c=>c.localName==='c'&&/^A\d+$/.test(c.getAttribute('r')||''))).replace(/\s+/g,' ').trim()));
+       if(!row)continue;
+       const address='C'+row.getAttribute('r');
+       const cell=Array.from(row.children).find(c=>c.localName==='c'&&c.getAttribute('r')===address);
+       if(!cell)continue;
        const oldStyle=xfs[Number(cell.getAttribute('s')||0)]||xfs[0];
        const font=fonts[Number(oldStyle?.getAttribute('fontId')||0)]||fonts[0];
        const size=Number(all(font,'sz')[0]?.getAttribute('val')||11);
@@ -4958,6 +4995,31 @@ async function styleHoistwayPartitionNote(zip,x){
      }
    }
    await plainTwoGateFloors(zip,x);
+   // R165: append a full-width bilingual site requirements note. The same frozen
+   // workbook feeds the PDF and Summary; do not copy the note per lift.
+   {
+     const rows=all(x,'row'),sd=all(x,'sheetData')[0],rn=Math.max(...rows.map(r=>Number(r.getAttribute('r'))))+1;
+     const aCell=row=>Array.from(row.children).find(c=>c.localName==='c'&&c.getAttribute('r')==='A'+row.getAttribute('r'));
+     const origin=rows.find(row=>/Toàn bộ thiết bị thang máy được nhập khẩu/i.test(all(aCell(row),'t').map(t=>t.textContent).join('')));
+     const row=x.createElementNS(n,'row');row.setAttribute('r',String(rn));row.setAttribute('ht',doc.onlyVi?'105':'225');row.setAttribute('customHeight','1');
+     const c=x.createElementNS(n,'c');c.setAttribute('r','A'+rn);c.setAttribute('s',aCell(origin||rows[rows.length-1])?.getAttribute('s')||'0');c.setAttribute('t','inlineStr');
+     const styleDoc=parse(await zip.file('xl/styles.xml').async('string')),xfs=all(styleDoc,'cellXfs')[0];
+     const xf=(all(xfs,'xf')[Number(c.getAttribute('s'))]||all(xfs,'xf')[0]).cloneNode(true);
+     let align=child(xf,'alignment');if(!align){align=styleDoc.createElementNS(n,'alignment');xf.appendChild(align);}
+     align.setAttribute('wrapText','1');align.setAttribute('horizontal','left');align.setAttribute('vertical','top');xf.setAttribute('applyAlignment','1');
+     const styleId=all(xfs,'xf').length;xfs.appendChild(xf);xfs.setAttribute('count',String(styleId+1));c.setAttribute('s',String(styleId));zip.file('xl/styles.xml',serial(styleDoc));
+     const inline=x.createElementNS(n,'is');
+     for(const [body,en] of [[SITE_REQUIREMENTS_VI,false],...(!doc.onlyVi?[['\n'+SITE_REQUIREMENTS_EN,true]]:[])]){
+       const r=x.createElementNS(n,'r'),pr=x.createElementNS(n,'rPr'),font=x.createElementNS(n,'rFont');font.setAttribute('val','Arial');pr.append(font);
+       const sz=x.createElementNS(n,'sz');sz.setAttribute('val','9');pr.append(sz);if(en)pr.append(x.createElementNS(n,'i'));
+       const color=x.createElementNS(n,'color');color.setAttribute('rgb',en?'FF245A86':'FF000000');pr.append(color);const t=x.createElementNS(n,'t');t.setAttribute('xml:space','preserve');t.textContent=body;r.append(pr,t);inline.append(r);
+     }
+     c.append(inline);row.append(c);sd.append(row);
+     let merges=all(x,'mergeCells')[0];if(!merges){merges=x.createElementNS(n,'mergeCells');const before=Array.from(x.documentElement.children).find(e=>['conditionalFormatting','dataValidations','hyperlinks','printOptions','pageMargins','pageSetup'].includes(e.localName));x.documentElement.insertBefore(merges,before||null);}
+     const m=x.createElementNS(n,'mergeCell');m.setAttribute('ref',`A${rn}:C${rn}`);merges.append(m);merges.setAttribute('count',String(all(merges,'mergeCell').length));
+     const dim=all(x,'dimension')[0];if(dim)dim.setAttribute('ref',dim.getAttribute('ref').replace(/(\$?[A-Z]+\$?)\d+$/, (_,col)=>col+rn));
+     const print=all(workbook,'definedName').find(d=>d.getAttribute('name')==='_xlnm.Print_Area');if(print)print.textContent=print.textContent.replace(/\$C\$\d+$/, '$C$'+rn);
+   }
    if(doc.compactHidden)doc.compacted=await compactHiddenExport(zip,x,finalpath,all(workbook,'definedName'));
    zip.file(finalpath,serial(x));zip.file('xl/workbook.xml',serial(workbook));zip.file('xl/_rels/workbook.xml.rels',serial(rels));
    // remove unused worksheets and their sheet relationships; keep style and drawing parts.
@@ -5101,5 +5163,5 @@ async function styleHoistwayPartitionNote(zip,x){
    @page{size:A4 portrait;margin:12mm 10mm 13mm}*{box-sizing:border-box}body{font-family:Arial,sans-serif;font-size:9pt;color:#1b1b1b;margin:0;padding:0}header{margin:0 0 12px;border-bottom:2px solid #b5161c;padding:7px 0 10px}header strong{font-size:13pt;color:#10345c}header small{display:block;margin-top:3px}table{border-collapse:collapse;width:100%;table-layout:fixed}td{border:1px solid #777;padding:4px 5px;vertical-align:top;white-space:pre-line;overflow-wrap:anywhere;line-height:1.33}td:nth-child(1){width:31%;font-weight:600}td:nth-child(2){width:21%}td:nth-child(3){width:48%}tr.section td{font-weight:700;background:#e9edf2;color:#132e4c;break-after:avoid}tr.subsection td{font-weight:700;background:#f3f4f5;break-after:avoid}tr.feature td:first-child{font-weight:500}tr{break-inside:avoid}.spec-english,em{color:#245A86;font-style:italic}.toolbar{position:sticky;top:0;padding:12px;background:#f7f8fa;border-bottom:1px solid #aaa;margin-bottom:12px;font-family:Arial,sans-serif}.toolbar button{padding:9px 16px;background:#ad1119;color:white;border:0;border-radius:5px;cursor:pointer}.toolbar small{margin-left:12px;color:#555}footer{color:#666;font-size:8pt;padding-top:8px} @media print{.toolbar{display:none}header{margin:0 0 10px}footer{display:none}} 
    </style></head><body><div class="toolbar"><button onclick="window.print()">In / Save as A4 PDF</button><small>Chọn máy in “Save as PDF” trong hộp thoại / Select Save as PDF.</small></div><header><strong>MITSUBISHI ELECTRIC VIETNAM — SPECIFICATION</strong><small>${escape(title)} | ${escape(v('B8'))} — ${escape(v('B9'))}</small></header><table><tbody>${rows.join('')}</tbody></table><footer>Source: SpecFormExport | A4 portrait | Excel Database</footer></body></html>`;
  }
- window.SPEC_EXPORT={plainTwoGateFloors,styleHoistwayPartitionNote,alignProjectItemExport,numericQuantityExport,plainRailExport,mrGuideRails,mrlGuideRails,normalizeReportTitle,automaticOperationFeatures,normalizeExportPunctuation,compactHiddenExport,emphasizeExportCodes,exportCodePattern,vietnameseSheet,exportModel,xlsxFromModel,printHtml,attachMRMaterialThickness};
+ window.SPEC_EXPORT={powerFeederBySpec,powerText,motorText,SITE_REQUIREMENTS_VI,SITE_REQUIREMENTS_EN,plainTwoGateFloors,styleHoistwayPartitionNote,alignProjectItemExport,numericQuantityExport,plainRailExport,mrGuideRails,mrlGuideRails,normalizeReportTitle,automaticOperationFeatures,normalizeExportPunctuation,compactHiddenExport,emphasizeExportCodes,exportCodePattern,vietnameseSheet,exportModel,xlsxFromModel,printHtml,attachMRMaterialThickness};
 })();

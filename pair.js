@@ -246,7 +246,7 @@ function groupSheet(template,cars,featureNotes,wideExcel=false){
   if(!match||!vietnamese(match[1])||vietnamese(match[2])||!/[A-Za-z]/.test(match[2]))return null;
   return [match[1].trim(),match[2]];
  }
- const ordered=rows.filter(r=>!r.preamble);
+ const ordered=rows.filter(r=>!r.preamble&&!/^Yêu cầu điều kiện công trường thang máy/i.test(r.a));
  const fireIndex=ordered.findIndex(r=>/^GHCL\b|^Giới hạn chịu lửa cửa tầng|^Cửa chống cháy/i.test(r.a));
  const doorEnd=ordered.reduce((last,r,i)=>/^(?:Cửa tầng|Landing door)(?:\s|$)/i.test(r.a)&&Boolean(r.b)?i:last,-1);
  if(fireIndex>=0&&doorEnd>=0&&fireIndex>doorEnd+1){
@@ -374,6 +374,9 @@ function groupSheet(template,cars,featureNotes,wideExcel=false){
   line(values);
 
  }
+ const siteVi=window.SPEC_EXPORT.SITE_REQUIREMENTS_VI,siteEn=window.SPEC_EXPORT.SITE_REQUIREMENTS_EN;
+ line([[0,siteVi,total,'label']]);
+ if(!cars[0].onlyVi)line([[0,siteEn,total,'en']]);
  return template.replace(/orientation="landscape"/, 'orientation="'+(portrait?'portrait':'landscape')+'"').replace(/<dimension[^>]*\/>/,'<dimension ref="A1:'+last+lines.length+'"/>').replace(/<cols>.*?<\/cols>/s,'<cols><col min="1" max="1" width="'+labelA+'" customWidth="1"/><col min="2" max="2" width="'+labelB+'" customWidth="1"/><col min="3" max="'+(2+cars.length)+'" width="'+width+'" customWidth="1"/></cols>').replace(/<sheetData>.*?<\/sheetData>/s,'<sheetData>'+lines.join('')+'</sheetData><mergeCells count="'+merges.length+'">'+merges.join('')+'</mergeCells>').replace(/<pageMargins[^>]*\/>/,'<pageMargins left=".394" right=".394" top=".45" bottom=".45" header=".15" footer=".15"/>');
 }
 // R113: preserve internal commercial text verbatim; keep it out of customer PDF.
