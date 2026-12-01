@@ -92,14 +92,13 @@
    const d=model==='MR'?mrDutyBySpec(eng):mrlMotorBySpec(eng);
    if(model==='MRL'&&!/^(?:Mitsubishi Standard|EN\s*81\s*[-–]\s*20(?:\s*\/\s*50)?|EN\s*81\s*[-–]\s*20\s*&\s*50)$/i.test(text(eng.safe('SpecForm','D26').value).trim()))return null;
    const v=(model==='MR'?MR_POWER_FEEDER:MRL_POWER_FEEDER)[`${d.capacity}|${d.speed}`];
-   return v?{motor:v[0],breaker:v[1],kva:v[2],heat:v[3]}:null;
+   return v?{motor:v[0],breaker:v[1],kva:model==='MR'&&v[2]<v[0]?Math.ceil(v[0]):v[2],heat:v[3]}:null;
  }
  function powerText(model,f){
    const vi='Xoay chiều 3 pha, 380V (+5% / −10%), 50Hz';
    const en='Three-phase AC, 380V (+5% / −10%), 50Hz';
    if(!f)return [vi+'. Công suất nguồn điện và CB: cần xác nhận.',en+'. Power supply capacity and breaker rating: to be confirmed.'];
-   if(model==='MRL')return [vi+`, khách hàng cung cấp nguồn động lực ${f.kva} kVA. CB trong tủ điều khiển: CB${f.breaker}A (CB cấp nguồn ngoài cần xác nhận).`,en+`. Power supply capacity of ${f.kva} kVA to be provided by the customer. Control panel breaker: CB${f.breaker}A (external supply breaker to be confirmed).`];
-   return [vi+`, khách hàng cung cấp nguồn động lực ${f.kva} kVA, CB${f.breaker}A.`,en+`. Power supply capacity of ${f.kva} kVA and circuit breaker CB${f.breaker}A to be provided by the customer.`];
+   return [vi+`. Khách hàng cung cấp nguồn động lực ${f.kva} kVA và tủ cấp nguồn có CB hoặc MCCB: CB${f.breaker}A.`,en+`. The customer shall provide a power supply capacity of ${f.kva} kVA and a power supply panel equipped with a CB or MCCB: CB${f.breaker}A.`];
  }
  function motorText(f){return f?[`Hệ thống máy kéo thang máy không hộp số, vận hành bằng động cơ đồng bộ nam châm vĩnh cửu ${f.motor} kW, nhiệt lượng tỏa ra ${f.heat} W.`,`Gearless traction machine driven by a ${f.motor} kW permanent magnet synchronous motor, with a heat emission of ${f.heat} W.`]:null;}
  const SITE_REQUIREMENTS_VI='Yêu cầu điều kiện công trường thang máy\n• Nhiệt độ phòng máy (nếu có) và giếng thang phải dưới 40°C.\n• Các điều kiện sau đây cần được đảm bảo để duy trì hiệu suất thang máy:\n  a. Độ ẩm tương đối trung bình tháng dưới 90% và trung bình ngày dưới 95%.\n  b. Phòng máy (nếu có) và giếng thang phải có biện pháp ngăn ngừa đóng băng và ngưng tụ do nhiệt độ giảm đột ngột.\n  c. Phòng máy (nếu có) và giếng thang phải được hoàn thiện bằng vữa hoặc vật liệu khác để ngăn bụi bê tông.\n• Dao động điện áp phải nằm trong phạm vi +5% đến −10%.';
@@ -2851,10 +2850,10 @@ async function styleHoistwayPartitionNote(zip,x){
      // v5.8.138: concise grouping requested for both MR/MRL.
      // Peak-start/stop and constant-speed vertical/horizontal vibration share one row.
      const rideRows=[
-       ['Độ giật khi khởi động / dừng (m/s²)','0–Pmax 0,30 (30 gal) hoặc thấp hơn'],
+       ['Độ giật khi khởi động / dừng (m/s²)','0–Pmax ≤ 0,30 (30 gal)'],
        ['Gia tốc (m/s²)','0,60 ± 0,10'],
        ['Gia tốc giảm tốc (m/s²)','0,60 ± 0,10'],
-       ['Rung đứng / rung ngang – tốc độ không đổi (m/s²)',`Đứng: ${highSpeed?'0,25':'0,20'}; ngang: 0,30 (P–Pmax, hoặc thấp hơn)`],
+       ['Rung đứng / rung ngang – tốc độ không đổi (m/s²)',`Đứng: ≤ ${highSpeed?'0,25':'0,20'}; ngang: ≤ 0,30 (P–Pmax)`],
        ['Độ chính xác dừng tầng (mm)','Trong phạm vi ±10 mm']
      ];
      const noiseRows=model==='MR'?[

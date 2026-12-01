@@ -3425,6 +3425,7 @@ async function buildFinalExport(includeTechDetails=Boolean($('export-tech-detail
   const bytes=sourceFiles[model]?.bytes||bytesFromB64(window.SPEC_WORKBOOKS[model]);
   const zip=await JSZip.loadAsync(bytes);
   const packageResult=await window.SPEC_EXPORT.xlsxFromModel(zip,model,db,evaluation);
+  if(model==='MRL'&&compactHidden)await appendSERailSheet(zip);
   const data=await zip.generateAsync({type:'uint8array',compression:'DEFLATE',compressionOptions:{level:6}});
   const project=projectExportName(currentValue('C7')||evaluation.cells.B8);
   return {model,evaluation,data,filename:project};
@@ -3728,4 +3729,54 @@ if($('save-single-draft')){
   }catch(err){feedback('Chưa mở được bản nhập. '+err.message)}
   finally{main.inert=false}
  };
+}
+
+// R168 – SE internal preliminary rail dimensions. No change to customer PDF.
+function seRailResults(){return window.SPEC_RAIL_SE.calculate(getMRLVerticalResult(),Number(currentValue('D36')));}
+const seRailWarning='Dữ liệu tính sơ bộ cho SE; chưa đối chiếu với Technical Study Windows. Xác nhận lại trước khi triển khai bản vẽ.';
+// R170 – schematic only; dimensions remain calculated by SPEC_RAIL_SE.
+function seRailDiagram(results){
+ if(results.error)return null;
+ const ns='http://www.w3.org/2000/svg', svg=document.createElementNS(ns,'svg');
+ svg.setAttribute('viewBox','0 0 640 380');svg.setAttribute('width','100%');svg.setAttribute('role','img');svg.setAttribute('aria-label','Rail stacking schematic, Top Floor and Pit Bottom');
+ const add=(tag,attrs,txt)=>{const el=document.createElementNS(ns,tag);for(const [k,v] of Object.entries(attrs))el.setAttribute(k,String(v));if(txt!==undefined)el.textContent=txt;svg.append(el);return el;};
+ const line=(x1,y1,x2,y2,attrs={})=>add('line',{x1,y1,x2,y2,stroke:'#334155','stroke-width':1,...attrs});
+ const text=(x,y,t,attrs={})=>add('text',{x,y,fill:'#233d58','font-size':13,'font-family':'Arial, sans-serif',...attrs},t);
+ const k=results['K × 5000 (pcs)'],n=results['N × 2500 (pcs)'],u=results['U Bottom (mm)'];
+ const js=Object.entries(results).filter(([key])=>/^J(?:1|2)? –/.test(key));
+ const b=js.length===2, top=24, floor=77, bottom=340;
+ const segments=[{h:94,c:'#547caa',label:'Top Rail – T',value:results['Top rail T (mm)']+' mm'},...(n?[{h:42,c:'#d4a34b',label:'N × 2500',value:n+' × 2500 mm'}]:[]),...(k?[{h:90,c:'#91b4d1',label:'K × 5000',value:k+' × 5000 mm'}]:[]),{h:70,c:'#609d8a',label:'U – Bottom Rail',value:u+' mm'}];
+ const scale=(bottom-top)/segments.reduce((a,v)=>a+v.h,0);let y=top;
+ for(const seg of segments){const h=seg.h*scale;add('rect',{x:188,y,width:26,height:h,fill:seg.c,stroke:'#456278'});line(214,y+h/2,246,y+h/2);text(254,y+h/2-3,seg.label,{'font-weight':600});text(254,y+h/2+13,seg.value);y+=h;}
+ line(24,floor,616,floor,{'stroke-dasharray':'7 4'});text(612,floor-8,'Top Floor (Tầng trên cùng)',{'text-anchor':'end','font-weight':700});
+ line(24,bottom,616,bottom);text(612,bottom+17,'Pit Bottom',{'text-anchor':'end'});
+ js.forEach(([key,val],i)=>{const x=b?55+i*65:92;line(x,top,188,top);line(x,top,x,floor,{stroke:'#a32f35'});for(const yy of [top,floor]){line(x-4,yy+4,x+4,yy-4,{stroke:'#a32f35','stroke-width':1.5});}text(x-7,(top+floor)/2-3,key.split(' –')[0],{'text-anchor':'end',fill:'#a32f35','font-weight':700});text(x-7,(top+floor)/2+12,String(val),{'text-anchor':'end',fill:'#a32f35','font-size':11});});
+ text(24,372,'Sơ đồ nguyên lý, không theo tỷ lệ / Schematic, not to scale',{'font-size':11});
+ return svg;
+}
+function showSERail(){
+ const d=document.createElement('dialog');d.style.cssText='width:min(720px,95vw);max-height:85vh;overflow:auto;padding:20px;border:1px solid #aab9c9;border-radius:8px';
+ const title=document.createElement('h2');title.textContent='Thông số rail cho SE';d.append(title);
+ const warning=document.createElement('p');warning.textContent=seRailWarning;warning.style.color='#a35b00';d.append(warning);
+
+ const table=document.createElement('table');table.style.cssText='width:100%;border-collapse:collapse';
+ function render(){table.replaceChildren();for(const [key,val] of Object.entries(seRailResults())){const tr=document.createElement('tr');for(const text of [key,val]){const td=document.createElement('td');td.textContent=text;td.style.cssText='border:1px solid #cbd5e1;padding:5px';tr.append(td)}table.append(tr)}}
+ const diagram=seRailDiagram(seRailResults());if(diagram)d.append(diagram);
+ d.append(table);render();const close=document.createElement('button');close.textContent='Đóng';close.onclick=()=>d.close();d.append(close);d.onclose=()=>d.remove();document.body.append(d);d.showModal();
+}
+(()=>{const anchor=$('check');if(!anchor)return;const btn=document.createElement('button');btn.type='button';btn.textContent='Thông số rail cho SE';btn.style.cssText='margin:4px;color:#17538a';anchor.parentElement.insertBefore(btn,anchor);btn.onclick=showSERail;const sync=()=>btn.hidden=$('model').value!=='MRL';$('model').addEventListener('change',sync);sync();})();
+async function appendSERailSheet(zip){
+ const read=async p=>zip.file(p).async('string');
+ const wb='xl/workbook.xml',rels='xl/_rels/workbook.xml.rels',types='[Content_Types].xml';
+ const w=X(await read(wb)),r=X(await read(rels)),t=X(await read(types));
+ const sheets=first(w,'sheets');if(!sheets||Array.from(sheets.children).some(x=>x.getAttribute('name')==='Rail Stacking'))return;
+ const id=Math.max(0,...Array.from(sheets.children).map(x=>+x.getAttribute('sheetId')||0))+1;
+ let rid='rIdSErail';while(Array.from(r.documentElement.children).some(x=>x.getAttribute('Id')===rid))rid+='X';
+ const file='xl/worksheets/se-rail.xml', sh=w.createElementNS(NS,'sheet');sh.setAttribute('name','Rail Stacking');sh.setAttribute('sheetId',String(id));sh.setAttributeNS(NSREL,'r:id',rid);sheets.append(sh);
+ const rel=r.createElementNS(r.documentElement.namespaceURI,'Relationship');rel.setAttribute('Id',rid);rel.setAttribute('Type',NSREL+'/worksheet');rel.setAttribute('Target','worksheets/se-rail.xml');r.documentElement.append(rel);
+ const ct=t.createElementNS(t.documentElement.namespaceURI,'Override');ct.setAttribute('PartName','/'+file);ct.setAttribute('ContentType','application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml');t.documentElement.append(ct);
+ const esc=x=>String(x).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+ const rows=[['Rail Stacking – SE',seRailWarning],['Parameter','Value'],...Object.entries(seRailResults())];
+ const xml=rows.map((row,i)=>`<row r="${i+1}">${row.map((v,j)=>typeof v==='number'?`<c r="${j?'B':'A'}${i+1}"><v>${v}</v></c>`:`<c r="${j?'B':'A'}${i+1}" t="inlineStr"><is><t>${esc(v)}</t></is></c>`).join('')}</row>`).join('');
+ const ser=new XMLSerializer();zip.file(wb,ser.serializeToString(w));zip.file(rels,ser.serializeToString(r));zip.file(types,ser.serializeToString(t));zip.file(file,`<worksheet xmlns="${NS}"><cols><col min="1" max="1" width="30" customWidth="1"/><col min="2" max="2" width="95" customWidth="1"/></cols><sheetData>${xml}</sheetData></worksheet>`);
 }
