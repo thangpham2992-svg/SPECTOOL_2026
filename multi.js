@@ -58,7 +58,7 @@ window.addEventListener('message',async e=>{
 function createFrame(name,frameModel){
  const frame=make('iframe');frame.title=name;frame.hidden=true;
  const ready=new Promise(resolve=>frame.addEventListener('load',resolve,{once:true}));
- frame.src='spec.html?v=R135&model='+frameModel;document.querySelector('main').append(frame);
+ frame.src='spec.html?v=R174M1&model='+frameModel;document.querySelector('main').append(frame);
  return {name,model:frameModel,frame,ready,location:{text:""},commercial:{},hoistwayPartition:false,ownerFlooring:false};
 }
 function add(){
@@ -910,7 +910,7 @@ async function run(format){
  el('checkExportTitle').textContent='Đang kiểm tra Spec';
  el('checkExportBody').replaceChildren();
  for(const id of ['confirmExport','confirmPdf','exportOrientation'])el(id).hidden=true;
- el('confirmPdf').onclick=e=>{preview=window.open('','_blank');if(!preview){e.preventDefault();el('checkExportBody').append(make('p','Hãy cho phép mở tab để xem bản in PDF.'));}else{preview.document.title='Spec Summary';preview.document.body.textContent='Đang tạo bản in…'}};
+ el('confirmPdf').onclick=()=>{preview=window.SPEC_PDF_PREVIEW.reserve()};
  dialog.returnValue='';dialog.showModal();
  try{
   for(const car of cars){
@@ -978,7 +978,7 @@ async function run(format){
   }
   if(!dialog.open)return;
   draw();
-  if(failures.length){if(preview&&!preview.closed)preview.close();await reportErrors(failures);main.inert=false;await checkPopup('Check Spec · Cần sửa lỗi',failures);return}
+  if(failures.length){window.SPEC_PDF_PREVIEW.close(preview);await reportErrors(failures);main.inert=false;await checkPopup('Check Spec · Cần sửa lỗi',failures);return}
   status('Check Spec đạt · '+cars.map(c=>c.name).join(', '));
   const choice=await checkPopup('Check Spec đạt · '+cars.length+' cột thang',[],true);
   if(!['xlsx','pdf'].includes(choice))return;
@@ -989,16 +989,15 @@ async function run(format){
    try{book.push({bankLabel:!car.group&&internalBanks([car],groupFields.get(car)?.find(f=>f.key===controlKey)?.value)?internalLabel(car,parseInt(groupFields.get(car).find(f=>f.key===controlKey).value,10),columnCount(car)):'',onlyVi:el('only-vi').checked,orientation,model,operation:groupFields.get(car)?.find(f=>f.key===controlKey)?.value,name:car.name,hoistwayPartition:car.hoistwayPartition===true,ownerFlooring:car.ownerFlooring===true,groupLabel:car.group?groupLabel(car,c=>Number(groupFields.get(c)?.find(f=>f.key==='D11')?.value)):'',commercialExpanded,commercial:commercialValues(car),location:car.location.text,locationId:locationId(car),hasLocations:cars.some(c=>c.location.text),groupId:car.group?cars.indexOf(car.group[0]):null,rows:await request(car,'pairRows',{includeTechDetails:el('export-tech-details').checked})})}
    catch(e){failures.push({car,errors:[e.message]})}
   }
-  if(failures.length){if(preview&&!preview.closed)preview.close();await reportErrors(failures);main.inert=false;await checkPopup('Check Spec · Cần sửa lỗi',failures);return}
+  if(failures.length){window.SPEC_PDF_PREVIEW.close(preview);await reportErrors(failures);main.inert=false;await checkPopup('Check Spec · Cần sửa lỗi',failures);return}
   if(format==='pdf'){
    if(el('r122-design-export')?.checked){for(let i=0;i<cars.length;i++){book[i].designValues=await request(cars[i],'designSnapshot');book[i].designFloor=el('r122-design-floor').value;}}
    const markup=await request(cars[0],'summaryPrint',book);
-   if(!preview||preview.closed)throw Error('Tab bản in đã đóng.');
-   preview.document.open();preview.document.write(markup);preview.document.close();preview.document.title=projectExportName(project.get('C7'));preview.focus();
+   window.SPEC_PDF_PREVIEW.show(markup,projectExportName(project.get('C7')),preview);
    status('Đã mở bản in '+paper+'. Chọn In / Save as PDF để lưu.');
   }else{const blob=await request(cars[0],'pairBook',book),url=URL.createObjectURL(blob),a=make('a');a.download=projectExportName(project.get('C7'))+'.xlsx';a.href=url;a.click();setTimeout(()=>URL.revokeObjectURL(url),60000);status('Đã xuất Excel '+paper+'.')}
 
- }catch(e){if(preview&&!preview.closed)preview.close();status(e.message);main.inert=false;await checkPopup('Không thể hoàn tất kiểm tra hoặc xuất file',[{car:{name:''},errors:[e.message]}])}finally{main.inert=false;if(el('checkExportTitle').textContent==='Đang kiểm tra Spec')status('Đã đóng kiểm tra Spec.')}
+ }catch(e){window.SPEC_PDF_PREVIEW.close(preview);status(e.message);main.inert=false;await checkPopup('Không thể hoàn tất kiểm tra hoặc xuất file',[{car:{name:''},errors:[e.message]}])}finally{main.inert=false;if(el('checkExportTitle').textContent==='Đang kiểm tra Spec')status('Đã đóng kiểm tra Spec.')}
 }
 for(const id of ['check','desktop-check-floating','m-check'])el(id).onclick=()=>run('check');
 for(const id of ['exportBook','desktop-export-xlsx','m-xlsx'])el(id).onclick=()=>run('xlsx');

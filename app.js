@@ -3483,34 +3483,37 @@ function loadDesignPreview(){
 }
 function designSnapshot(){const values={_model:$('model').value};for(const cell of ['C7','C8','HL_MAIN','HL_OTHER','HL_TOP',...Array.from({length:75},(_,i)=>'D'+(i+10)),...Array.from({length:15},(_,i)=>'E'+(i+70)),...Array.from({length:15},(_,i)=>'F'+(i+70))])values[cell]=activeInput(cell)?.value??currentValue(cell);return values;}
 async function exportFinalPdf(){
+ const button=$('final-pdf');if(!button||button.disabled)return;
  if(!canExportBriefly())return;
- const button=$('final-pdf');button.disabled=true;
- const designValues=window.parent===window?designSnapshot():null;
- // Create window in direct click handler to avoid browser popup blockers during async processing.
- const popup=window.open('','_blank');
- if(popup){popup.document.write('<!doctype html><html><meta charset="utf-8"><title>Creating A4 Preview</title><body>Đang tạo A4 PDF / Preparing A4 layout...</body></html>');popup.document.close();}
+ button.disabled=true;
+ let popup=null,stage='Đọc thông số Spec';
  try{
-  const result=await buildFinalExport();
+  const includeTechDetails=Boolean($('export-tech-details')?.checked),onlyVi=Boolean($('only-vi')?.checked);
+  const designValues=window.parent===window?designSnapshot():null;
+  const previewHost=window.SPEC_PDF_PREVIEW;
+  if(!previewHost)throw Error('Thiếu module PDF Preview. Vui lòng tải lại trang.');
+  // Reserve an independent desktop tab on the tap. Mobile uses an inline
+  // preview and never writes to a possibly reused source window.
+  popup=previewHost.reserve();
+  stage='Tạo dữ liệu SpecFormExport';
+  status('Đang tạo bản in A4 / Preparing A4 layout…');
+  const result=await buildFinalExport(includeTechDetails,onlyVi);
   let design=null;
   if(designValues&&['MR','MRL'].includes(result.model)){
-   try{const preview=await loadDesignPreview();const items=await preview.collectDesign(designValues);const hasImage=items.some(x=>x.src);design={markup:hasImage?preview.designMarkup(items,designValues,$('only-vi').checked):'',css:preview.designCSS,onlyVi:$('only-vi').checked,warning:hasImage?'':'Thư viện chưa đủ dữ liệu để tái tạo đồ họa. Không thêm trang phối cảnh: '+items.flatMap(x=>x.missing.map(m=>m.name+': '+m.value)).join(' | ')};}
+   try{const preview=await loadDesignPreview();const items=await preview.collectDesign(designValues);const hasImage=items.some(x=>x.src);design={markup:hasImage?preview.designMarkup(items,designValues,onlyVi):'',css:preview.designCSS,onlyVi,warning:hasImage?'':'Thư viện chưa đủ dữ liệu để tái tạo đồ họa. Không thêm trang phối cảnh: '+items.flatMap(x=>x.missing.map(m=>m.name+': '+m.value)).join(' | ')};}
    catch(e){design={warning:'Không thể tải đồ họa: '+e.message};}
   }
+  stage='Dựng bố cục A4';
   const html=await window.SPEC_PRINT_LAYOUT.fromXlsx(result.data,result.model,false,design);
-  if(!popup)throw Error('Trình duyệt đã chặn tab mới. Hãy cho phép mở cửa sổ / Enable popups.');
-  popup.document.open();popup.document.write(html);popup.document.close();popup.document.title=result.filename;
-  popup.focus();
-  status('Đã mở bản in A4 dọc theo bố cục SpecFormExport. Chọn In / Save as PDF để lưu tài liệu.','ok');
+  stage='Mở bản in A4';
+  const mode=previewHost.show(html,result.filename,popup);
+  status((mode==='inline'?'Đã mở bản in A4 trong trang hiện tại. ':'Đã mở bản in A4 dọc theo bố cục SpecFormExport. ')+'Chọn In / Save as PDF để lưu tài liệu.','ok');
  }catch(error){
-   console.error('PDF Export:',error);
+   console.error('PDF Export – '+stage,error);
+   window.SPEC_PDF_PREVIEW?.close(popup);
    const detail=String(error?.message||error||'Unknown error');
-   if(popup&&!popup.closed){
-     try{
-       popup.document.open();popup.document.write('<!doctype html><html lang="vi"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><body style="font:16px Arial;padding:22px;line-height:1.5"><h3>Không tạo được bản PDF / PDF export failed</h3><pre style="white-space:pre-wrap;overflow-wrap:anywhere"></pre><button onclick="window.close()">Đóng / Close</button></body></html>');popup.document.close();
-       popup.document.querySelector('pre').textContent=detail;
-     }catch(_e){}
-   }
-   alert('Không thể xuất PDF. Chi tiết: '+detail);
+   status('Không thể xuất PDF – '+stage+': '+detail,'error');
+   alert('Không thể xuất PDF.\nBước: '+stage+'\nChi tiết: '+detail);
  }
  finally{button.disabled=false;}
 }
@@ -3634,7 +3637,8 @@ $('final-pdf').onclick=exportFinalPdf;
 // v5.8.231: floating quick exports must invoke the SAME validated export
 // handlers as the main toolbar (no duplicated export logic or bypass).
 for(const [quickId,sourceId] of [
- ['desktop-export-xlsx','final-xlsx'],['desktop-export-pdf','final-pdf']
+ ['desktop-export-xlsx','final-xlsx'],['desktop-export-pdf','final-pdf'],
+ ['m-xlsx','final-xlsx'],['m-pdf','final-pdf']
 ]){
  const quick=document.getElementById(quickId),source=document.getElementById(sourceId);
  if(!quick||!source)continue;

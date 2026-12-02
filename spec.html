@@ -2165,10 +2165,10 @@ patchDatabase(window.SPEC_ENGINE_DATABASE?.MRL);
 })();
 </script>
 <script src="mrl-dimensions.bundle.js?v=R168"></script>
-<script src="app.js?v=R174"></script>
+<script src="pdf-preview.js?v=R174M1"></script><script src="app.js?v=R174M1"></script>
 
 <script>
-for(const [quick,main] of [["m-check","check"],["m-xlsx","final-xlsx"],["m-pdf","final-pdf"]]){const b=document.getElementById(quick),target=document.getElementById(main);b.addEventListener("click",()=>target.click());}
+const mobileCheck=document.getElementById("m-check"),mainCheck=document.getElementById("check");if(mobileCheck&&mainCheck)mobileCheck.addEventListener("click",()=>mainCheck.click());
 </script>
 <script src="pair.js?v=R165"></script><script src="multi-bridge.js?v=R160"></script></body></html>
 
