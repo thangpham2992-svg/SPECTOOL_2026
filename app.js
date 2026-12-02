@@ -2931,7 +2931,8 @@ function focusIssue(cell){
  // scrolling those elements has no physical box. Scroll a visible row instead.
  const feature=sourceFeatureRows().find(x=>x.cell===cell||(x.code==='ITP'&&cell===('H'+x.cell.slice(1))));
  if(feature&&activeFeatureTable!==feature.table){activeFeatureTable=feature.table;renderFeatures()}
- const input=Array.from(document.querySelectorAll('[data-cell]')).find(x=>x.dataset.cell===cell);
+ const candidates=Array.from(document.querySelectorAll('[data-cell]')).filter(x=>x.dataset.cell===cell);
+ const input=candidates.find(x=>x.getClientRects().length&&getComputedStyle(x).visibility!=='hidden')||candidates[0];
  if(!input)return false;
  const section=input.closest('.spec-section,.features-panel');
  // Reveal the destination if a section has been collapsed elsewhere.
@@ -2941,9 +2942,8 @@ function focusIssue(cell){
  const target=visible(row)?row:input;
  if(!visible(target))return false;
  // Use a viewport coordinate for a stable offset below the top header.
- const topOffset=Math.max(14,Math.min(96,(document.querySelector('.site-header')?.getBoundingClientRect().bottom||0)+12));
- const y=window.scrollY+target.getBoundingClientRect().top-topOffset-18;
- window.scrollTo({top:Math.max(0,y),behavior:'smooth'});
+ // Center the destination so sticky toolbars do not cover the field.
+ target.scrollIntoView({block:'center',inline:'nearest',behavior:'smooth'});
  row.classList.add('issue-focus');input.classList.add('issue-input-focus');
  setTimeout(()=>{row.classList.remove('issue-focus');input.classList.remove('issue-input-focus')},3000);
  // Do not let focus trigger a second scrolling action on mobile browsers.
@@ -3012,18 +3012,14 @@ function runCheckSpec(){
  try{
   const errors=check();
   const result=window.__lastCheck;
-  // R174.6: prioritize required project fields, then existing technical error order.
-  const issues=result?.errors||[];
-  const cells=[...new Set([...['C7','C8'].filter(cell=>issues.some(e=>e.cell===cell)),...orderedCheckErrors(issues).map(e=>e.cell).filter(Boolean)])];
-  const jumped=cells.some(cell=>focusIssue(cell));
-  if(top&&!jumped){
-   if(!result){top.textContent='CHECK NOT AVAILABLE';top.className='check-top fail';}
-   top.scrollIntoView({behavior:'smooth',block:'start'});
-  }
+  // Check only displays the result at the top. Error notices navigate on click.
+  if(top&&!result){top.textContent='CHECK NOT AVAILABLE';top.className='check-top fail';}
+  window.scrollTo({top:0,behavior:'smooth'});
   return errors;
  }catch(err){
   const message='CHECK SPEC ERROR — Không thể hoàn tất kiểm tra / Validation crashed: '+(err?.message||String(err));
-  if(top){top.textContent=message;top.className='check-top fail';top.scrollIntoView({behavior:'smooth',block:'start'});}
+  if(top){top.textContent=message;top.className='check-top fail';}
+  window.scrollTo({top:0,behavior:'smooth'});
   const box=$('check-issues');if(box){box.replaceChildren();const h=document.createElement('div');h.className='check-summary check-fail';h.textContent=message;box.append(h);}
   status(message,'error');console.error('Check Spec failed',err);
   return [message];
