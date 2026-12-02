@@ -2932,13 +2932,14 @@ function focusIssue(cell){
  const feature=sourceFeatureRows().find(x=>x.cell===cell||(x.code==='ITP'&&cell===('H'+x.cell.slice(1))));
  if(feature&&activeFeatureTable!==feature.table){activeFeatureTable=feature.table;renderFeatures()}
  const input=Array.from(document.querySelectorAll('[data-cell]')).find(x=>x.dataset.cell===cell);
- if(!input)return;
+ if(!input)return false;
  const section=input.closest('.spec-section,.features-panel');
  // Reveal the destination if a section has been collapsed elsewhere.
  if(section?.hidden)section.hidden=false;
  const row=input.closest('.dimension-entry,.hall-choice-item,.spec-row,.feature-line,.field')||input;
  const visible=node=>node&&node.getClientRects().length&&getComputedStyle(node).display!=='contents';
  const target=visible(row)?row:input;
+ if(!visible(target))return false;
  // Use a viewport coordinate for a stable offset below the top header.
  const topOffset=Math.max(14,Math.min(96,(document.querySelector('.site-header')?.getBoundingClientRect().bottom||0)+12));
  const y=window.scrollY+target.getBoundingClientRect().top-topOffset-18;
@@ -2947,6 +2948,7 @@ function focusIssue(cell){
  setTimeout(()=>{row.classList.remove('issue-focus');input.classList.remove('issue-input-focus')},3000);
  // Do not let focus trigger a second scrolling action on mobile browsers.
  if(!input.disabled)try{input.focus({preventScroll:true})}catch(e){input.focus()}
+ return true;
 }
 
 // v5.8.105: Floor Name errors must start from COP No. 1, then hall panels.
@@ -3009,8 +3011,13 @@ function runCheckSpec(){
  if(top){top.textContent='Đang kiểm tra…';top.className='check-top running';}
  try{
   const errors=check();
-  if(top){
-   if(!window.__lastCheck){top.textContent='CHECK NOT AVAILABLE';top.className='check-top fail';}
+  const result=window.__lastCheck;
+  // R174.6: prioritize required project fields, then existing technical error order.
+  const issues=result?.errors||[];
+  const cells=[...new Set([...['C7','C8'].filter(cell=>issues.some(e=>e.cell===cell)),...orderedCheckErrors(issues).map(e=>e.cell).filter(Boolean)])];
+  const jumped=cells.some(cell=>focusIssue(cell));
+  if(top&&!jumped){
+   if(!result){top.textContent='CHECK NOT AVAILABLE';top.className='check-top fail';}
    top.scrollIntoView({behavior:'smooth',block:'start'});
   }
   return errors;
@@ -3828,3 +3835,24 @@ async function appendSERailSheet(zip){
  const xml=rows.map((row,i)=>`<row r="${i+1}">${row.map((v,j)=>typeof v==='number'?`<c r="${j?'B':'A'}${i+1}"><v>${v}</v></c>`:`<c r="${j?'B':'A'}${i+1}" t="inlineStr"><is><t>${esc(v)}</t></is></c>`).join('')}</row>`).join('');
  const ser=new XMLSerializer();zip.file(wb,ser.serializeToString(w));zip.file(rels,ser.serializeToString(r));zip.file(types,ser.serializeToString(t));zip.file(file,`<worksheet xmlns="${NS}"><cols><col min="1" max="1" width="30" customWidth="1"/><col min="2" max="2" width="95" customWidth="1"/></cols><sheetData>${xml}</sheetData></worksheet>`);
 }
+
+// R174.5: always-visible tools in reserved sidebar; source controls remain authoritative.
+(function initCompactTools(){
+ const root=document.getElementById('quick-tools');if(!root)return;
+ const search=document.getElementById('quick-tools-search'),results=document.getElementById('quick-tools-results');
+ for(const [proxyId,sourceId] of [['qt-vi','only-vi'],['qt-detail','export-tech-details']]){
+  const proxy=document.getElementById(proxyId),source=document.getElementById(sourceId);if(!proxy||!source)continue;
+  const sync=()=>{proxy.checked=source.checked;proxy.disabled=source.disabled;};source.addEventListener('change',sync);proxy.addEventListener('change',()=>{if(proxy.checked!==source.checked)source.click();sync();});sync();
+ }
+ const normalize=v=>String(v??'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/đ/g,'d').toLowerCase().trim();
+ let highlighted=null;
+ function jump(el){if(!el)return;if(highlighted)highlighted.classList.remove('qt-hit');highlighted=el;el.classList.add('qt-hit');results.replaceChildren();el.scrollIntoView({block:'center',behavior:'smooth'});setTimeout(()=>el.classList.remove('qt-hit'),2500);}
+ function showResults(){results.replaceChildren();const q=normalize(search.value);if(!q)return;
+  const matches=[];const used=new Set();
+  function add(label,action,key){if(used.has(key))return;used.add(key);matches.push({label,action,rank:normalize(label)===q?0:normalize(label).startsWith(q)?1:2});}
+  for(const row of document.querySelectorAll('#fields .spec-row,#project-fields .field')){if(!row.getClientRects().length)continue;const label=row.querySelector('.spec-row-title,label')?.textContent?.trim();if(!label)continue;const values=Array.from(row.querySelectorAll('select,input')).map(el=>el.value).join(' ');if(normalize(label+' '+values).includes(q))add(label,()=>jump(row),row);}
+  for(const f of sourceFeatureRows()){const label=[f.code,f.vi||f.en].filter(Boolean).join(' – ');if(!normalize([f.code,f.vi,f.en].join(' ')).includes(q))continue;add(label,()=>{activeFeatureTable=f.table;renderFeatures();const row=Array.from(document.querySelectorAll('#features .feature-line')).find(el=>el.querySelector('input')?.dataset.cell===f.cell||el.querySelector('.fcode')?.textContent?.split(' / ').includes(f.code));jump(row||document.getElementById('features'));},f.cell);}
+  matches.sort((a,b)=>a.rank-b.rank);for(const item of matches.slice(0,20)){const b=document.createElement('button');b.type='button';b.textContent=item.label;b.addEventListener('click',item.action);results.append(b);}if(!matches.length)results.textContent='Không tìm thấy';
+ }
+ search.addEventListener('input',showResults);search.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();results.querySelector('button')?.click();}});
+})();
