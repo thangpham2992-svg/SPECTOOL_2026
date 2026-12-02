@@ -1718,6 +1718,16 @@ async function styleHoistwayPartitionNote(zip,x){
        selection.removeAttribute('pane');
      }
    }
+   // Owner flooring uses the same description and computed limits as Summary.
+   // Set the source value before bilingual row splitting and language filtering.
+   if(doc.ownerFlooring){
+     const {weight,thickness}=doc.ownerFlooring;
+     const addr=Object.keys(doc.cells).find(a=>/^A\d+$/.test(a)&&/^(?:Sàn thang|Flooring)(?:\s|\(|$)/i.test(text(doc.cells[a]).trim()));
+     if(!addr||!Object.hasOwn(doc.cells,'C'+cellRow(addr)))throw Error('Không tìm thấy hạng mục sàn thang khi xuất Spec.');
+     const vi=`Chủ đầu tư cung cấp, khối lượng sàn thang không vượt quá ${weight} kg, chiều dày sau hoàn thiện ${thickness} mm.`;
+     const en=`Supplied by the Owner, flooring weight not exceeding ${weight} kg, finished thickness ${thickness} mm.`;
+     doc.cells['C'+cellRow(addr)]=vi+'\n('+en+')';
+   }
    const cellNodes=all(x,'c');let freezeCount=0;
    for(const c of cellNodes){const addr=c.getAttribute('r');if(!addr)continue;
      if(Object.hasOwn(doc.cells,addr)){updateCell(x,c,doc.cells[addr]);freezeCount++}

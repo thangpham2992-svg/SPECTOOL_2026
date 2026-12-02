@@ -322,6 +322,7 @@ function selectedCapacity(){return current.capacity.find(c=>String(c.EleCapacity
 // FlooringWeight: evaluate the original SpecForm Excel expression in the browser.
 // AA, BB, JJ in mm; granite thickness selected in mm; density 2700 kg/m3.
 let flooringManual=false;
+let ownerFlooring=false;
 function flooringAddresses(model=$('model').value){
  return model==='MR'
   ?{type:'D59',weight:'D60',aa:'D29',bb:'D30',jj:'D32'}
@@ -2552,6 +2553,14 @@ function renderAllSpecRows(){
   }else{
    const value=document.createElement('div');value.className='readonly-value';value.textContent=String(info.D||'');area.append(value);
   }
+  if(window.parent===window&&fields.some(f=>f.name==='K28_FlooringType')){
+   sectionRow.classList.add('single-owner-flooring-row');
+   const label=document.createElement('label');label.className='single-owner-flooring-label';
+   const tick=document.createElement('input');tick.type='checkbox';tick.id='single-owner-flooring';tick.checked=ownerFlooring;
+   tick.setAttribute('aria-label','Chủ đầu tư thực hiện sàn thang');
+   tick.addEventListener('change',()=>{ownerFlooring=tick.checked;invalidateCheck();status('Đã cập nhật phạm vi cung cấp sàn thang.');});
+   label.append('Chủ đầu tư thực hiện',tick);area.append(label);
+  }
   sectionRow.append(text,area);sectionRows.append(sectionRow);
  }
   // Preserve original field node and bindings; move the CWT row just below Door Type.
@@ -2900,7 +2909,7 @@ function refreshLeadTime(){
 document.addEventListener('change',()=>queueMicrotask(refreshLeadTime));
 
 document.addEventListener('change',e=>{if(e.target.closest?.('#fields,#features'))queueMicrotask(refreshChildVisibility)},true);
-function load(){mrlTravelEN8172='No';mrlVerticalBufferCap='No';clearGroupControlPreview();hallManualSelections=new Set();hallAutoSelections=new Set();hallManualQuantities=new Set();featureTouched=new Set();window.__lastCheck=null;if($('check-top')){$('check-top').textContent='Chưa kiểm tra';$('check-top').className='check-top';}if($('check-issues'))$('check-issues').replaceChildren();changes={};let model=$('model').value;current=models[model];restoreHallLanternFromSource();renderAllSpecRows();if(model==='MR')applyValue('D33','2100');setMRDefaultGroupAndFER();const edm=sourceFeatureRows().find(f=>f.code==='EDM');if(edm)changes[edm.cell]='1';setMRLHandrailDefault();if(isMRBedCapacity())applyMRBedDefaults(currentValue('D13'));captureMRRoomAllowance();refreshTwoStopTravelWarning();refreshMRBedShaftNotes();setupSpecialOptions();refreshMRLTravelMinimum();flooringManual=false;updateFlooringWeight(true);syncDropdownOptions();syncLandingFinishFromCar();refreshNY40CopChoices();refreshSideDrop();refreshLocks();refreshDesignHints();updateFinishPreviews();refreshMirrorWeightHint();refreshMRLOverheadMinimum(false);refreshMRLShaftMinimum();renderFeatures();refreshMRLTravelMinimum();refreshGroupControlPreview();refreshHallQuantities();refreshMRLDecorationMaximum();$('numvalid').textContent=current.validations.length;$('numtables').textContent=current.table_count;$('filename').textContent=sourceFiles[model]?.name||modelFiles[model]+' (embedded copy)';status('Đã hiển thị '+(current.layout||layouts[model]).length+' dòng có nội dung trong SpecForm của '+$('model').selectedOptions[0].text+'.\nCheck Spec: tính lại công thức DataTable. Export Excel/A4 theo dữ liệu SpecFormExport, chỉ khi Check Spec PASS.','');refreshLeadTime();}
+function load(){ownerFlooring=false;mrlTravelEN8172='No';mrlVerticalBufferCap='No';clearGroupControlPreview();hallManualSelections=new Set();hallAutoSelections=new Set();hallManualQuantities=new Set();featureTouched=new Set();window.__lastCheck=null;if($('check-top')){$('check-top').textContent='Chưa kiểm tra';$('check-top').className='check-top';}if($('check-issues'))$('check-issues').replaceChildren();changes={};let model=$('model').value;current=models[model];restoreHallLanternFromSource();renderAllSpecRows();if(model==='MR')applyValue('D33','2100');setMRDefaultGroupAndFER();const edm=sourceFeatureRows().find(f=>f.code==='EDM');if(edm)changes[edm.cell]='1';setMRLHandrailDefault();if(isMRBedCapacity())applyMRBedDefaults(currentValue('D13'));captureMRRoomAllowance();refreshTwoStopTravelWarning();refreshMRBedShaftNotes();setupSpecialOptions();refreshMRLTravelMinimum();flooringManual=false;updateFlooringWeight(true);syncDropdownOptions();syncLandingFinishFromCar();refreshNY40CopChoices();refreshSideDrop();refreshLocks();refreshDesignHints();updateFinishPreviews();refreshMirrorWeightHint();refreshMRLOverheadMinimum(false);refreshMRLShaftMinimum();renderFeatures();refreshMRLTravelMinimum();refreshGroupControlPreview();refreshHallQuantities();refreshMRLDecorationMaximum();$('numvalid').textContent=current.validations.length;$('numtables').textContent=current.table_count;$('filename').textContent=sourceFiles[model]?.name||modelFiles[model]+' (embedded copy)';status('Đã hiển thị '+(current.layout||layouts[model]).length+' dòng có nội dung trong SpecForm của '+$('model').selectedOptions[0].text+'.\nCheck Spec: tính lại công thức DataTable. Export Excel/A4 theo dữ liệu SpecFormExport, chỉ khi Check Spec PASS.','');refreshLeadTime();}
 
 function issueDetails(raw){
  const m=/^([A-Z]{1,3}\d+):\s*(.*)$/.exec(raw);
@@ -3441,6 +3450,11 @@ async function buildFinalExport(includeTechDetails=Boolean($('export-tech-detail
   // Optional presentation-only detail rows; defaults OFF for both models.
   evaluation.automaticOperation=window.SPEC_EXPORT.automaticOperationFeatures(model,currentValue('D26'),mrlVerticalBufferCap);
   evaluation.includeTechDetails=includeTechDetails; evaluation.onlyVi=onlyVi; evaluation.compactHidden=compactHidden;
+  if(window.parent===window&&ownerFlooring){
+   const floor=flooringAddresses(),weight=computedFlooringWeight(),thickness=Number(String(currentValue(floor.type)).match(/\((\d+(?:\.\d+)?)\s*mm\)/i)?.[1]);
+   if(!Number.isFinite(weight)||weight<=0||!Number.isFinite(thickness)||thickness<=0)throw Error('Chọn loại sàn đá và kiểm tra kích thước cabin để xác định khối lượng, chiều dày sàn do Chủ đầu tư cung cấp.');
+   evaluation.ownerFlooring={weight,thickness};
+  }
   window.SPEC_EXPORT.attachMRMaterialThickness?.(model,changes,db,evaluation);
   const bytes=sourceFiles[model]?.bytes||bytesFromB64(window.SPEC_WORKBOOKS[model]);
   const zip=await JSZip.loadAsync(bytes);
@@ -3695,7 +3709,7 @@ function singleDraftName(project,date=new Date()){
 function singleDraft(){
  return {format:'SpecWebTool.single',version:1,model:$('model').value,values:{...changes},
   featureTouched:[...featureTouched],hallManual:[...hallManualSelections],hallAuto:[...hallAutoSelections],hallQty:[...hallManualQuantities],
-  featureTable:activeFeatureTable,flooringManual,travelEN8172:mrlTravelEN8172,bufferCap:mrlVerticalBufferCap,
+  featureTable:activeFeatureTable,flooringManual,ownerFlooring,travelEN8172:mrlTravelEN8172,bufferCap:mrlVerticalBufferCap,
   roomAllowance:{...mrRoomAllowance},onlyVi:$('only-vi').checked,details:$('export-tech-details').checked};
 }
 function checkSingleDraft(s){
@@ -3705,6 +3719,7 @@ function checkSingleDraft(s){
     !Object.entries(s.values).every(([k,v])=>validKey(k)&&['string','number','boolean'].includes(typeof v))||
     !['featureTouched','hallManual','hallAuto','hallQty'].every(k=>Array.isArray(s[k])&&s[k].every(validKey))||
     !['onlyVi','details','flooringManual'].every(k=>typeof s[k]==='boolean')||
+    (s.ownerFlooring!==undefined&&typeof s.ownerFlooring!=='boolean')||
     !['travelEN8172','bufferCap'].every(k=>['Yes','No'].includes(s[k]))||
     typeof s.featureTable!=='string'||!Number.isFinite(s.roomAllowance?.am)||!Number.isFinite(s.roomAllowance?.bm)||
     (s.database!=null&&!(typeof s.database.name==='string'&&typeof s.database.base64==='string')))
@@ -3714,7 +3729,7 @@ function restoreSingleDraft(s){
  $('model').value=s.model;$('model').dispatchEvent(new Event('change',{bubbles:true}));
  changes={...s.values};featureTouched=new Set(s.featureTouched);
  hallManualSelections=new Set(s.hallManual);hallAutoSelections=new Set(s.hallAuto);hallManualQuantities=new Set(s.hallQty);
- activeFeatureTable=s.featureTable;flooringManual=s.flooringManual;mrRoomAllowance={...s.roomAllowance};
+ activeFeatureTable=s.featureTable;flooringManual=s.flooringManual;ownerFlooring=s.ownerFlooring===true;mrRoomAllowance={...s.roomAllowance};
  mrlTravelEN8172=s.travelEN8172;mrlVerticalBufferCap=s.bufferCap;
  restoringSingleDraft=true;
  try{renderAllSpecRows()}finally{restoringSingleDraft=false}
