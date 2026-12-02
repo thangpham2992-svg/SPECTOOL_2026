@@ -1806,6 +1806,10 @@ function refreshMRLOverheadMinimum(adjustIfBelow=false){
   }else{
    // Pit depth is independent of the hoisting beam status.
    addLine('Min. PD',r.pd);
+   if(r.pdConservative){
+    const warning=document.createElement('small');warning.className='mrl-ts-minimum-unavailable';
+    warning.textContent='Chưa xác định Balance Weight (BW); áp dụng PD tối thiểu bảo thủ.';hint.append(warning);
+   }
   }
   if(adjustIfBelow){const actual=Number(currentValue(cell));if(!Number.isFinite(actual)||actual<r[kind]){el.value=String(r[kind]);changes[cell]=String(r[kind]);el.classList.add('dirty');}}
 

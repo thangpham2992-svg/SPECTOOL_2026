@@ -57,7 +57,8 @@ function calculate(p){
  const pdWithBW=Math.max(v['PD1 (w/ BW) [mm]']+refugeMm,v['PD2 (w/o cwt.sf) [mm]']-q);
  // SpecForm does not distinguish LB/RB. Use the table branch only if both agree.
  let balanceWeightNum=null;
- if(reg==='EN81-20' && number(p.aa)>0 && number(p.bb)>0 && ['1D-1G','2D-2G','1D-2G'].includes(p.entrance)){
+ // BalanceWeight1 is shared by MELCO std. and EN81-20 (no regulation key).
+ if(number(p.aa)>0 && number(p.bb)>0 && ['1D-1G','2D-2G','1D-2G'].includes(p.entrance)){
   try{
    const counts=['LB','RB'].map(side=>{
     const d={CapacityRange:range,Entrance:p.entrance,Speed:speed,CodeNumber:code,AAxx:number(p.aa),BBxx:number(p.bb),TRxm:travel,CwtLocation:side};
