@@ -744,7 +744,7 @@ function setupSpecialOptions(){
   const sel=document.createElement('select');sel.dataset.cell='D23';
   side.replaceWith(sel);if(f)f.options=eligibleSideDrops();
   refreshSideDrop();
-  sel.addEventListener('change',()=>{changes.D23=sel.value;sel.classList.add('dirty');refreshMRLShaftMinimum();refreshMRLOverheadMinimum(false);invalidateCheck();status('Đã cập nhật loại đối trọng; AH/BH tối thiểu được tra lại theo CWT.')});
+  sel.addEventListener('change',()=>{changes.D23=sel.value;sel.classList.add('dirty');refreshMRLShaftMinimum(true);refreshMRLOverheadMinimum(false);invalidateCheck();status('Đã cập nhật loại đối trọng và kích thước AH/BH theo CWT.')});
  }
  const obsField=current.fields.find(f=>/Observation/i.test(f.name));const obs=obsField?activeInput(obsField.cell):null;if(obs && obs.tagName!=='SELECT' && $('model').value==='MR'){
   const f=obsField;const values=['No','NY-40A','NY-40B','NY-40C','NY-40D','NY-40E'];let s=document.createElement('select');s.dataset.cell=obsField.cell;for(let v of values){let o=document.createElement('option');o.value=v;o.textContent=v;s.append(o)}s.value=String(obs.value||'No');s.addEventListener('change',()=>{changes[obsField.cell]=s.value;invalidateCheck()});obs.replaceWith(s);if(f)f.options=values;
@@ -1592,7 +1592,7 @@ function row(field,displayName='',compact=false){
    refreshMirrorWeightHint();
    if($('model').value==='MRL'){
     refreshMRLOverheadMinimum(['K5_Capacity','K8_Speed','K21_CarTR','K16_Regulation'].includes(field.name));
-    if(['D13','D17','D31','D16','D84','D23'].includes(field.cell))refreshMRLShaftMinimum();
+    if(['D13','D17','D28','D29','D31','D16','D84','D23'].includes(field.cell)&&String(previousValue)!==String(input.value))refreshMRLShaftMinimum(true);
    }
    if(['K13_Operation','K5_Capacity','K8_Speed'].includes(field.name)||($('model').value==='MRL'&&field.cell==='D26'))renderFeatures();
    if(field.name==='K13_Operation'){refreshGroupControlPreview();refreshHallQuantities();}
@@ -1674,12 +1674,17 @@ function refreshMRBedShaftNotes(){
  }
 }
 // Additional MRL shaft minima from the user's 156-row, four-CWT V02 source.
-// These are displayed without overwriting a manually entered shaft size.
-function refreshMRLShaftMinimum(){
+// Reset shaft suggestions only on explicit configuration changes; ordinary validation
+// and restoration of saved projects must preserve the actual entered shaft size.
+function refreshMRLShaftMinimum(updateDimensions=false){
  if($('model').value!=='MRL'||!window.SPEC_CWT_ENGINE||!window.SpecExcelSourceEngine)return;
  const db=workbookEngineData();if(!db)return;
  const calc=new window.SpecExcelSourceEngine.SourceEngine(db,changes);
  const res=window.SPEC_CWT_ENGINE.lookupEngine(calc);
+ if(updateDimensions&&res.ok&&[res.AH,res.BH].every(v=>Number.isFinite(Number(v))&&Number(v)>0)){
+  applyValue('D33',String(res.AH));
+  applyValue('D34',String(res.BH));
+ }
  for(const [key,cell] of [['AH','D33'],['BH','D34']]){
   const input=activeInput(cell);if(!input)continue;
   const field=input.closest('.field');if(!field)continue;
