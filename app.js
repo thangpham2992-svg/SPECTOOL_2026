@@ -2660,6 +2660,13 @@ function renderAllSpecRows(){
      original.classList.add('dimension-entry');
      const label=original.querySelector('.spec-row-title');
      if(label)label.textContent=group.labels[i];
+     // MR only: informational wall thickness guidance below HL (source row 31).
+     if(model==='MR'&&sourceRow===31){
+      const note=document.createElement('small');
+      note.className='mr-hl-wall-thickness-note';
+      note.textContent='Nếu yêu cầu vách cabin dày tối thiểu 1.2 mm → Tăng HL = 2400 mm';
+      original.append(note);
+     }
      // MR only: fixed maintenance headroom note beside MH (source row 38).
      // Informational display; do not bind it to SpecForm, Check Spec, or Export.
      if(model==='MR'&&sourceRow===38){

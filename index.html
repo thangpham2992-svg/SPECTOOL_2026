@@ -232,6 +232,12 @@ input.travel-over-limit{border-color:#ca303a!important;box-shadow:0 0 0 1px rgba
  .workspace .dimension-groups[data-model="MRL"] .dimension-hoistway .dimension-entry:has(.mrl-ts-two-minima){grid-template-columns:minmax(95px,.8fr) minmax(0,1fr)}
  .workspace .dimension-groups[data-model="MRL"] .oh-minimum-hint.mrl-ts-two-minima{grid-column:2!important;grid-row:auto!important;align-items:flex-start;margin-top:2px!important}
 }
+/* MR HL wall thickness guidance — display only. */
+.dimension-car .dimension-entry .mr-hl-wall-thickness-note{
+ grid-column:2;display:block;min-width:0;margin:0;
+ color:#65788a;font-size:10.5px;font-style:italic;font-weight:400;
+ line-height:1.35;overflow-wrap:anywhere;
+}
 </style>
 <style>
 /* SpecWebTool responsive presentation layer. Technical engines remain unchanged. */
@@ -2214,7 +2220,7 @@ patchDatabase(window.SPEC_ENGINE_DATABASE?.MRL);
 })();
 </script>
 <script src="mrl-dimensions.bundle.js?v=R174M11"></script>
-<script>if(new URLSearchParams(location.search).get('model')==='MRL')document.getElementById('model').value='MRL';</script><script src="pdf-preview.js?v=R174M2"></script><script src="app.js?v=R174M26FixedHH"></script>
+<script>if(new URLSearchParams(location.search).get('model')==='MRL')document.getElementById('model').value='MRL';</script><script src="pdf-preview.js?v=R174M2"></script><script src="app.js?v=R174M28HLNote"></script>
 
 <script>
 const mobileCheck=document.getElementById("m-check"),mainCheck=document.getElementById("check");if(mobileCheck&&mainCheck)mobileCheck.addEventListener("click",()=>mainCheck.click());
@@ -2222,7 +2228,7 @@ const mobileCheck=document.getElementById("m-check"),mainCheck=document.getEleme
 <script>
 function openSpecMode(mode,model){
  const name='spec-R135-'+mode+'-'+model;
- const url=(mode==='summary'?'multi.html':'index.html')+'?v=R174M27HeaderMerge&model='+model;
+ const url=(mode==='summary'?'multi.html':'index.html')+'?v=R174M28HLNote&model='+model;
  const w=window.open('',name);
  if(!w){location.href=url;return;}
  try{if(w.location.href==='about:blank')w.location.href=url;}catch(e){/* Existing local-file tab: keep its current draft. */}
@@ -2231,7 +2237,7 @@ function openSpecMode(mode,model){
 function updateModeLinks(model){
  for(const a of document.querySelectorAll('[data-spec-mode]')){
   const mode=a.dataset.specMode;
-  a.href=(mode==='summary'?'multi.html':'index.html')+'?v=R174M27HeaderMerge&model='+model;
+  a.href=(mode==='summary'?'multi.html':'index.html')+'?v=R174M28HLNote&model='+model;
   a.target='spec-R135-'+mode+'-'+model;
   a.onclick=e=>{if(e.ctrlKey||e.metaKey||e.shiftKey||e.altKey)return;e.preventDefault();openSpecMode(mode,model)};
  }
