@@ -28,6 +28,8 @@ function normalizeDesign(v){
 }
 const copMap={C710:'C1010',C720:'C1030',C730:'C1050',C760:'C1010',C770:'C1030',C780:'C1050',N710:'N1010',N720:'N1030',N730:'N1050',C1015:'C1010',C1035:'C1030',C1045:'C1040',N1015:'N1010',N1035:'N1030',N1045:'N1040'};
 const shortCop=new Set(['C760','C770','C780']);
+const baseLayerName=name=>String(name??'').split('::')[0];
+const layerTag=name=>String(name??'').split('::')[1]||'';
 
 function resolveSpec(v,lib){
  v=normalizeDesign(v);
@@ -38,7 +40,7 @@ function resolveSpec(v,lib){
  if(!key)fail('Loại cửa / Door type',door);
  if(val('D14')&&!none(val('D14')))fail('Cabin quan sát / Observation',val('D14'));
  if(val('D16')!=='1D-1G')fail('Hướng mở cửa / Entrance',val('D16'));
- function add(file,name,value){if(file&&Object.hasOwn(images,file))layers.push(file);else fail(name,value);}
+ function add(file,name,value){const base=baseLayerName(file);if(base&&Object.hasOwn(images,base))layers.push(file);else fail(name,value);}
  function entry(group,text){return db[group]?.find(r=>r.text===text)}
  function layer(group,text,name,value=text){const row=entry(group,text);if(!row||!key||!row[key])fail(name,value);else add(row[key],name,value);}
  function finish(cell,paint,pattern){const f=val(cell);if(f==='SUS-HL')return 'Hairline stainless-steel';if(f==='SUS-M')return 'Mirror stainless-steel';if(f==='SUS-Shiny vibration')return 'Shiny vibration';if(f==='Painted')return val(paint);if(/^(?:Laminated steel sheet|Pattern-printed steel sheet PPS)$/.test(f))return val(pattern);return f;}
@@ -66,9 +68,18 @@ function resolveSpec(v,lib){
  if(cp?.[2]&&copRow&&key){const touch=copRow['png_t_less_'+(key==='png_co'?'co':'2s')];add(touch?touch+'_main':'','COP Touchless',cop);if(aux&&!none(aux))add(touch?touch+'_aux':'','COP phụ Touchless',aux);}
  const rail=val('D64'),position=val('D65');
  if(!none(rail)){
-  const railCode=/^(YH-\d+[A-Z]+)(?:\s|$)/.exec(rail)?.[1]||rail;const model=({'YH-59S':'YH-100SL','YH-59M':'YH-100SM'})[railCode]||railCode;
+  const railCode=/^(YH-\d+[A-Z]+)(?:\s|$)/.exec(rail)?.[1]||rail;
+  const doubleRail=railCode==='YH-56S';
+  const model=({'YH-59S':'YH-100SL','YH-59M':'YH-100SM','YH-56S':'YH-57S'})[railCode]||railCode;
   const places={ '1 pc on rear wall':['frontwall'],'1 pc on right side wall':['rightwall'],'1 pc on left side wall':['leftwall'],'2 pcs on both side walls':['rightwall','leftwall'],'2 pcs on rear & right side wall':['frontwall','rightwall'],'2 pcs on rear & left side wall':['frontwall','leftwall'],'3 pcs on 3 walls':['frontwall','rightwall','leftwall']};
-  if(!places[position])fail('Vị trí tay vịn / Handrail location',position);else for(const p of places[position])layer('CarHandrails'+p,model+(loc==='Side'&&p==='rightwall'?'(Short)':''),'Tay vịn / Handrail',rail+' · '+position);
+  if(!places[position])fail('Vị trí tay vịn / Handrail location',position);else for(const p of places[position]){
+   const row=entry('CarHandrails'+p,model+(loc==='Side'&&p==='rightwall'?'(Short)':''));
+   if(!row||!key||!row[key])fail('Tay vịn / Handrail',rail+' · '+position);
+   else if(doubleRail){
+    add(row[key]+'::rail56-top','Tay vịn / Handrail',rail+' · '+position);
+    add(row[key]+'::rail56-bottom','Tay vịn / Handrail',rail+' · '+position);
+   }else add(row[key],'Tay vịn / Handrail',rail+' · '+position);
+  }
  }
  const ceiling=val('D41'),color=val('D42'),cm=/^(CL[12]|DL[567])-([CW])$/.exec(ceiling);
  if(['S200','S300','BN1'].includes(ceiling))add('mr_ceil_CN01','Trần cabin / Ceiling',ceiling);else if(['FEVN10','FL1'].includes(ceiling))add('mr_ceil_FEVN10','Trần cabin / Ceiling',ceiling);else if(v._model==='MR'&&Object.hasOwn(images,'mr_ceil_'+ceiling))add('mr_ceil_'+ceiling,'Trần cabin / Ceiling',ceiling);else if(cm)layer('CarCeiling',`${cm[1]}:${color} [${cm[2]==='C'?'cool':'warm'} white]`,'Trần cabin / Ceiling',ceiling+' · '+color);else fail('Trần cabin / Ceiling',ceiling+' · '+color);
@@ -76,7 +87,7 @@ function resolveSpec(v,lib){
  return {layers,missing};
 }
 const cache=new Map();
-function decode(name){if(!cache.has(name)){const p=new Promise((resolve,reject)=>{const img=new Image();img.onload=()=>resolve(img);img.onerror=()=>reject(Error('Không đọc được ảnh: '+name));img.src='data:image/webp;base64,'+library().images[name]});cache.set(name,p);p.catch(()=>cache.delete(name));if(cache.size>48)cache.delete(cache.keys().next().value);}return cache.get(name);}
+function decode(name){const base=baseLayerName(name);if(!cache.has(base)){const p=new Promise((resolve,reject)=>{const img=new Image();img.onload=()=>resolve(img);img.onerror=()=>reject(Error('Không đọc được ảnh: '+base));img.src='data:image/webp;base64,'+library().images[base]});cache.set(base,p);p.catch(()=>cache.delete(base));if(cache.size>48)cache.delete(cache.keys().next().value);}return cache.get(base);}
 function node(tag,text,css){const el=document.createElement(tag);if(text)el.textContent=text;if(css)el.style.cssText=css;return el;}
 async function open(values){
  const old=document.getElementById('r105-cabin-dialog');old?.close();old?.remove();
@@ -240,24 +251,30 @@ function drawFixture(ctx,img,view,mesh,scale,entrance=null){const [x0,y0]=view.o
  ctx.save();ctx.beginPath();for(const i of [1,3,4]){const f=mesh.faces[i].b;ctx.moveTo(...f[0]);for(const p of f.slice(1))ctx.lineTo(...p);ctx.closePath();}ctx.clip();ctx.drawImage(img,bx,by,bw,bh,q[0]-bw*z/2,q[1]-bh*z/2,bw*z,bh*z);ctx.restore();}
 // Handrail artwork is not a wall texture. Keep its caps and cross-section, and
 // resize only the straight rear segment to the available wall span.
-function drawRearRail(ctx,img,view,mesh,g){
+// Measure the solid rail body, excluding its translucent cast shadow.
+// YH-56S has two adjacent YH-57S bodies; spacing follows each projected view.
+function railBodyHeight(columns){
+ const heights=[...columns.values()].filter(n=>n>=2).sort((a,b)=>a-b);
+ return heights.length?heights[Math.floor(heights.length/2)]:1;
+}
+function drawRearRail(ctx,img,view,mesh,g,pair=0){
  const x0=view.o[0][0],y0=view.o[0][1],w=view.o[2][0]-x0,h=view.o[2][1]-y0;
  const c=cabinCanvas(),cc=c.getContext('2d');cc.drawImage(img,0,0);const a=cc.getImageData(x0,y0,w,h).data;
- let l=w,r=-1,t=h,b=-1;for(let y=0;y<h;y++)for(let x=0;x<w;x++)if(a[(y*w+x)*4+3]>20){l=Math.min(l,x);r=Math.max(r,x);t=Math.min(t,y);b=Math.max(b,y);}
+ const columns=new Map();let l=w,r=-1,t=h,b=-1;for(let y=0;y<h;y++)for(let x=0;x<w;x++){const alpha=a[(y*w+x)*4+3];if(alpha>20){l=Math.min(l,x);r=Math.max(r,x);t=Math.min(t,y);b=Math.max(b,y);}if(alpha>=180)columns.set(x,(columns.get(x)||0)+1);}
  if(r<l)return;const bx=x0+l,by=y0+t,bw=r-l+1,bh=b-t+1;
  const p=fixedWallPoint([bx+bw/2,by+bh/2],mesh.faces[4],mesh),wall=mesh.dst[5][0]-mesh.dst[4][0];
  // Visual inset 100 mm per end, not a factory fabrication length.
- const width=wall*Math.max(.55,1-200/g.aa),z=g.scale*mesh.fit,hh=bh*z,cap=Math.min(12,bw*.16),end=Math.min(cap*z,width*.24),x=p[0]-width/2,y=p[1]-hh/2;
+ const width=wall*Math.max(.55,1-200/g.aa),z=g.scale*mesh.fit,hh=bh*z,cap=Math.min(12,bw*.16),end=Math.min(cap*z,width*.24),x=p[0]-width/2,y=p[1]-hh/2+pair*railBodyHeight(columns)*z*.49;
  ctx.drawImage(img,bx,by,cap,bh,x,y,end,hh);
  ctx.drawImage(img,bx+cap,by,bw-2*cap,bh,x+end,y,width-2*end,hh);
  ctx.drawImage(img,bx+bw-cap,by,cap,bh,x+width-end,y,end,hh);
 }
 // Side rail is projected onto its wall (one plane per view). This retains the
 // original texture and direction; unlike COP it follows the length of the wall.
-function drawSideRail(ctx,img,mesh){
+function drawSideRail(ctx,img,mesh,pair=0){
  const tmp=cabinCanvas(),tc=tmp.getContext('2d');tc.drawImage(img,0,0);const a=tc.getImageData(0,0,705,570).data;
  for(const i of [1,3]){
-  const f=mesh.faces[i],pts=[];for(let y=Math.floor(Math.min(...f.a.map(p=>p[1])));y<Math.ceil(Math.max(...f.a.map(p=>p[1])));y++)for(let x=Math.floor(Math.min(...f.a.map(p=>p[0])));x<Math.ceil(Math.max(...f.a.map(p=>p[0])));x++)if(a[(y*705+x)*4+3]>48&&inside([x+.5,y+.5],f.a))pts.push([x,y]);
+  const f=mesh.faces[i],pts=[],columns=new Map();for(let y=Math.floor(Math.min(...f.a.map(p=>p[1])));y<Math.ceil(Math.max(...f.a.map(p=>p[1])));y++)for(let x=Math.floor(Math.min(...f.a.map(p=>p[0])));x<Math.ceil(Math.max(...f.a.map(p=>p[0])));x++)if(a[(y*705+x)*4+3]>48&&inside([x+.5,y+.5],f.a)){pts.push([x,y]);if(a[(y*705+x)*4+3]>=180)columns.set(x,(columns.get(x)||0)+1);}
   if(pts.length<10)continue;
   const cx=pts.reduce((n,p)=>n+p[0],0)/pts.length,cy=pts.reduce((n,p)=>n+p[1],0)/pts.length;
   let xx=0,yy=0,xy=0;for(const [x,y] of pts){xx+=(x-cx)**2;yy+=(y-cy)**2;xy+=(x-cx)*(y-cy);}
@@ -268,7 +285,7 @@ function drawSideRail(ctx,img,mesh){
   const strip=document.createElement('canvas');strip.width=Math.ceil(len);strip.height=Math.ceil(h);const sc=strip.getContext('2d');sc.translate(-lo,-bot);sc.rotate(-angle);sc.translate(-cx,-cy);sc.drawImage(img,0,0);
   const start=fixedWallPoint([cx+lo*u[0],cy+lo*u[1]],f,mesh),end=fixedWallPoint([cx+hi*u[0],cy+hi*u[1]],f,mesh),dx=end[0]-start[0],dy=end[1]-start[1],L=Math.hypot(dx,dy),theta=Math.atan2(dy,dx);
   const middle=project([cx,cy],f.reference),off=project([cx+v[0],cy+v[1]],f.reference),z=Math.max(.55,Math.min(1.25,Math.hypot(off[0]-middle[0],off[1]-middle[1])))*mesh.fit,cap=Math.min(9,strip.width*.22),capNew=Math.min(cap*z,L*.24);
-  ctx.save();ctx.beginPath();ctx.moveTo(...f.b[0]);for(const p of f.b.slice(1))ctx.lineTo(...p);ctx.closePath();ctx.clip();ctx.translate(...start);ctx.rotate(theta);
+  ctx.save();ctx.beginPath();ctx.moveTo(...f.b[0]);for(const p of f.b.slice(1))ctx.lineTo(...p);ctx.closePath();ctx.clip();const pitch=railBodyHeight(columns)*Math.abs(Math.cos(angle))*z/Math.max(.2,Math.abs(Math.cos(theta)));ctx.translate(start[0],start[1]+pair*pitch*.49);ctx.rotate(theta);
   ctx.drawImage(strip,0,0,cap,strip.height,0,bot*z,capNew,h*z);
   ctx.drawImage(strip,cap,0,strip.width-2*cap,strip.height,capNew,bot*z,L-2*capNew,h*z);
   ctx.drawImage(strip,strip.width-cap,0,cap,strip.height,L-capNew,bot*z,capNew,h*z);ctx.restore();
@@ -282,6 +299,7 @@ const stainlessRail=/^car_110_hand_[flr]_yh(?:100(?:sl|ml)s?|57ss?)$/;
 const smoothTone=(a,b,x)=>{const t=Math.max(0,Math.min(1,(x-a)/(b-a)));return t*t*(3-2*t);};
 const susToneCache=new WeakMap();
 function stainlessArtwork(name,img){
+ name=baseLayerName(name);
  const cop=stainlessCOP.test(name),rail=stainlessRail.test(name);
  if(!plainSUS.test(name)&&!cop&&!rail)return img;
  if(susToneCache.has(img))return susToneCache.get(img);
@@ -299,12 +317,12 @@ function stainlessArtwork(name,img){
  }
  ctx.putImageData(data,0,0);susToneCache.set(img,c);return c;
 }
-function adaptiveCabin(layers,images,v){const g=cabinGeometry(v);if(!g||!(v._model==='MRL'||layers.includes('mr_ceil_S00')||g.heightChanged))return null;const c=cabinCanvas(),ctx=c.getContext('2d');ctx.fillStyle='#fff';ctx.fillRect(0,0,705,570);const meshes=cabinViews.map(view=>cabinMesh(view,g));const fixtures=[];let lamp=null,mask=null;for(let j=0;j<layers.length;j++){const n=layers[j],img=stainlessArtwork(n,images[j]);if(n==='mask_car'){mask=img;continue;}if(/cop|hand|mirr|touch/i.test(n)){fixtures.push({n,img});continue;}if(n==='mr_ceil_S00'){lamp=isolateS00(img);ctx.drawImage(lamp.c,0,0);continue;}ctx.drawImage(img,0,0,705,570);}const entrance=entranceMap(g,norm(v.D15));warpCabin(c,meshes,entrance);for(const {n,img} of fixtures){if(/hand_f_/i.test(n)){drawRearRail(ctx,img,cabinViews[1],meshes[1],g);}else if(/hand_[lr]_/i.test(n)){meshes.forEach(m=>drawSideRail(ctx,img,m));}else cabinViews.forEach((view,i)=>{if((g.heightRatio!==1||g.scale!==1)&&/^car_100_.*_cop_/i.test(n)&&norm(v.D60)==='Side'&&drawFullHeightSideCOP(ctx,img,meshes[i]))return;drawFixture(ctx,img,view,meshes[i],g.scale,i===0&&/cop|touch/i.test(n)?entrance:null);});}if(lamp)cabinViews.forEach((view,i)=>{const m=meshes[i],p=lamp.patches[i],cx=(m.dst[0][0]+m.dst[1][0])/2;const top=m.dst[0][1],bottom=m.dst[4][1];const positions=g.two?[.31,.76]:[.57];for(const t of positions){const z=g.two?mix(1.0,g.scale*.80,t):mix(1,g.scale,.57);const ww=p.width*z*m.fit,hh=p.height*z*m.fit;ctx.drawImage(p,cx-ww/2,mix(top,bottom,t)-hh/2,ww,hh);}});if(mask)ctx.drawImage(mask,0,0);return c;}
+function adaptiveCabin(layers,images,v){const g=cabinGeometry(v);if(!g||!(v._model==='MRL'||layers.includes('mr_ceil_S00')||layers.some(n=>layerTag(n).startsWith('rail56-'))||g.heightChanged))return null;const c=cabinCanvas(),ctx=c.getContext('2d');ctx.fillStyle='#fff';ctx.fillRect(0,0,705,570);const meshes=cabinViews.map(view=>cabinMesh(view,g));const fixtures=[];let lamp=null,mask=null;for(let j=0;j<layers.length;j++){const n=layers[j],base=baseLayerName(n),img=stainlessArtwork(base,images[j]);if(base==='mask_car'){mask=img;continue;}if(/cop|hand|mirr|touch/i.test(base)){fixtures.push({n,base,img});continue;}if(base==='mr_ceil_S00'){lamp=isolateS00(img);ctx.drawImage(lamp.c,0,0);continue;}ctx.drawImage(img,0,0,705,570);}const entrance=entranceMap(g,norm(v.D15));warpCabin(c,meshes,entrance);for(const {n,base,img} of fixtures){const tag=layerTag(n),pair=(tag==='rail56-top'?-1:tag==='rail56-bottom'?1:0);if(/hand_f_/i.test(base)){drawRearRail(ctx,img,cabinViews[1],meshes[1],g,pair);}else if(/hand_[lr]_/i.test(base)){meshes.forEach(m=>drawSideRail(ctx,img,m,pair));}else cabinViews.forEach((view,i)=>{if((g.heightRatio!==1||g.scale!==1)&&/^car_100_.*_cop_/i.test(base)&&norm(v.D60)==='Side'&&drawFullHeightSideCOP(ctx,img,meshes[i]))return;drawFixture(ctx,img,view,meshes[i],g.scale,i===0&&/cop|touch/i.test(base)?entrance:null);});}if(lamp)cabinViews.forEach((view,i)=>{const m=meshes[i],p=lamp.patches[i],cx=(m.dst[0][0]+m.dst[1][0])/2;const top=m.dst[0][1],bottom=m.dst[4][1];const positions=g.two?[.31,.76]:[.57];for(const t of positions){const z=g.two?mix(1.0,g.scale*.80,t):mix(1,g.scale,.57);const ww=p.width*z*m.fit,hh=p.height*z*m.fit;ctx.drawImage(p,cx-ww/2,mix(top,bottom,t)-hh/2,ww,hh);}});if(mask)ctx.drawImage(mask,0,0);return c;}
 
 async function composite(layers,lib,w,h,v){
  if(layers.includes('hall_dsj1_co')){w*=2;h*=2;}
  const canvas=document.createElement('canvas');canvas.width=w;canvas.height=h;const ctx=canvas.getContext('2d');ctx.fillStyle='#fff';ctx.fillRect(0,0,w,h);
- const images=await Promise.all(layers.map(name=>new Promise((resolve,reject)=>{const img=new Image();img.onload=()=>resolve(img);img.onerror=()=>reject(Error('Không đọc được ảnh: '+name));img.src='data:image/webp;base64,'+lib.images[name];})));
+ const images=await Promise.all(layers.map(name=>new Promise((resolve,reject)=>{const base=baseLayerName(name),img=new Image();img.onload=()=>resolve(img);img.onerror=()=>reject(Error('Không đọc được ảnh: '+base));img.src='data:image/webp;base64,'+lib.images[base];})));
  if(w===705&&h===570&&v){const adaptive=adaptiveCabin(layers,images,v);if(adaptive)return adaptive.toDataURL('image/png');}
  ctx.imageSmoothingEnabled=true;ctx.imageSmoothingQuality='high';for(let i=0;i<images.length;i++)ctx.drawImage(w===705&&h===570&&v?stainlessArtwork(layers[i],images[i]):images[i],0,0,w,h);return canvas.toDataURL('image/png');
 }
