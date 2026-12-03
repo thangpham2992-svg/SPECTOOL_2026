@@ -353,8 +353,9 @@
      cells['C'+(ceilingOutputRow+1)]=`(${ceilingName} ceiling specially designed for firefighters${color?', color code '+color:''}).`;
    }else if(ceilingName && /^(SUS-HL|SUS-M)$/.test(ceilingFinish)){
      const mirror=ceilingFinish==='SUS-M';
-     cells['C'+ceilingOutputRow]=`Trần phòng thang kiểu ${ceilingName}, ${mirror?'inox gương':'inox sọc nhuyễn'} (${ceilingFinish}).`;
-     cells['C'+(ceilingOutputRow+1)]=`(Car ceiling model ${ceilingName}, ${mirror?'mirror-finish':'hairline-finish'} stainless steel ceiling (${ceilingFinish})).`;
+     const grade=model==='MRL'&&!mirror?(text(eng.safe('SpecForm','D40').value).trim()==='SUS304'?' SUS304':' SUS430'):'';
+     cells['C'+ceilingOutputRow]=`Trần phòng thang kiểu ${ceilingName}, ${mirror?'inox gương':'inox sọc nhuyễn'}${grade} (${ceilingFinish}).`;
+     cells['C'+(ceilingOutputRow+1)]=`(Car ceiling model ${ceilingName}, ${mirror?'mirror-finish':'hairline-finish'} stainless steel ceiling${grade} (${ceilingFinish})).`;
    }
    // Factory exception for both models: DSJ1, DS1 and Window door assemblies
    // use SUS304, independent of the other car/landing-door finishes.
@@ -366,7 +367,7 @@
        [['D46',[49,50]],['E73',[72,73]],['E74',[74,75]]]:
        [['D50',[50,51]],['E76',[72,73]],['E77',[74,75]]];
      for(const [input,rows] of doorInputs){
-       if(!/\b(?:DSJ1|DS1|WINDOW)\b/i.test(read(input)))continue;
+       if(!/\b(?:DSJ1|DS1|WINDOW)\b/i.test(read(input))||(model==='MRL'&&!/^SUS-HL(?:$|\s)/i.test(read(input))))continue;
        for(const row of rows){
          const key='C'+row;
          cells[key]=text(cells[key]).replace(/SUS430J1L|SUS430/gi,'SUS304');
@@ -667,7 +668,7 @@
        return addr?text(eng.safe('SpecForm',addr).value).trim():'';
      };
      const allSUS304=readName('K22_SUSType').toUpperCase()==='SUS304'&&
-       materialNames.every(name=>/^SUS-HL$/i.test(readName(name)));
+       materialNames.every(name=>model==='MRL'&&name==='K24_CarDoorFinish'?/^SUS-HL(?:$|\s+with\s)/i.test(readName(name)):/^SUS-HL$/i.test(readName(name)));
      const grade=allSUS304?'SUS304':'SUS430';
      for(const row of model==='MR'?[60]:[59,60]){
        const label=text(cells['A'+row]).trim();

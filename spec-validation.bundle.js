@@ -288,6 +288,16 @@ window.SPEC_COP_FRONT_RULE=Object.freeze({
   return aa-jj-this.offset(model);
  }
 });
+// R174.25: Sales Manual Note 3 / workbook R46, R73, R74.
+window.SPEC_MRL_GLASS_CONTROL=Object.freeze({
+ fields:Object.freeze([['D46','Cửa cabin'],['E73','Cửa tầng chính'],['E74','Cửa tầng khác']]),
+ blocked(model,operation){return model==='MRL'&&/(?:S?AI[\s-]*2200C)/i.test(String(operation??''));},
+ glass(finish){return /DSJ1|\bDS1\b|Large[\s-]*Window/i.test(String(finish??''));},
+ validate(model,get){
+  if(!this.blocked(model,get('D22')))return [];
+  return this.fields.filter(([cell])=>this.glass(get(cell))).map(([cell,label])=>({id:'MRL!GlassDoorSAI2200C!'+cell,cell,message:label+': '+get(cell)+' không áp dụng cho hệ điều khiển SAI-2200C. Chọn cửa không kính hoặc hệ điều khiển phù hợp. / Large Window, DSJ1 and DS1 are not applicable to SAI-2200C.'}));
+ }
+});
 window.SPEC_SOURCE_CHECK=function(model,changes,db){
  window.SPEC_COP_FRONT_RULE.patchDatabase(model,db);
  const Engine=window.SpecExcelSourceEngine?.SourceEngine;
@@ -993,6 +1003,12 @@ window.SPEC_SOURCE_CHECK=function(model,changes,db){
       'Sửa SDE trước / Correct SDE first. '+explanation);
    }
   }
+ }
+ // Report the actual operation conflict even when SDE priority suppresses a door warning.
+ for(const e of window.SPEC_MRL_GLASS_CONTROL.validate(model,cell=>value('SpecForm',cell).value)){
+  const sourceRef={D46:'R46',E73:'R73',E74:'R74'}[e.cell];
+  for(let i=issues.length-1;i>=0;i--)if(issues[i].cell===e.cell&&issues[i].id==='DataTable!D524/'+sourceRef)issues.splice(i,1);
+  issue(e.id,e.cell,e.message);
  }
  // No silent full PASS: errors in unknown cells make verification INCOMPLETE / BLOCKED.
  const unique=[];const seen=new Set();for(const issueItem of issues){const key=issueItem.id+'|'+issueItem.message;if(!seen.has(key)){unique.push(issueItem);seen.add(key)}}

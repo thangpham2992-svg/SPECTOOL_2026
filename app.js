@@ -534,12 +534,20 @@ function landingFireState(){
 }
 function refreshLandingFireOptions(){
  const {fire,doors,rated,windowed}=landingFireState();
- for(const [field,blocked,test] of [[fire,windowed,isLandingFire],...doors.map(f=>[f,rated,isLandingWindow])]){
+ const model=$('model').value,rule=window.SPEC_MRL_GLASS_CONTROL;
+ const blocked=rule?.blocked(model,currentValue('D22'));
+ const car=model==='MRL'?current.fields.find(f=>f.cell==='D46'):null;
+ const entries=[[fire,windowed,isLandingFire,false],...doors.map(f=>[f,rated,isLandingWindow,blocked]),[car,false,()=>false,blocked]];
+ for(const [field,fireBlocked,test,controlBlocked] of entries){
   if(!field)continue;
   const el=activeInput(field.cell);if(!el||el.tagName!=='SELECT')continue;
   for(const op of el.options){
    if(op.dataset.landingFireLock){op.disabled=false;delete op.dataset.landingFireLock;op.title='';}
-   if(blocked&&test(op.value)&&!op.disabled){op.disabled=true;op.dataset.landingFireLock='1';op.title='DSJ1 / Large Window không tương thích với E30 / EN81-58(II)';}
+   const fireConflict=fireBlocked&&test(op.value),controlConflict=controlBlocked&&rule.glass(op.value);
+   if((fireConflict||controlConflict)&&!op.disabled){
+    op.disabled=true;op.dataset.landingFireLock='1';
+    op.title=[fireConflict?'DSJ1 / Large Window không tương thích với E30 / EN81-58(II)':'',controlConflict?'Large Window / DSJ1 / DS1 không áp dụng cho SAI-2200C':''].filter(Boolean).join(' · ');
+   }
   }
  }
 }
@@ -1596,7 +1604,8 @@ function row(field,displayName='',compact=false){
    if(field.cell==='D14'){refreshCarDesignStates();renderFeatures();}
    if(field.name==='K24_CarDoorFinish')renderFeatures();
    if(field.name==='K24_CarDoorFinish')refreshCarDesignStates();
-   if(/^K(?:22|23|24|25|26)_/.test(field.name))refreshCarDesignStates();
+   if(/^K(?:22|23|24|25|26|27)_/.test(field.name))refreshCarDesignStates();
+   if(field.name==='K22_SUSType')mountLandingMaterialStandardNotes();
    if(/^K36_(?:Jamb(?:Main|Other)FloorMaterial|DoorFinish(?:Main|Other)FloorMaterial)$/.test(field.name))mountLandingMaterialStandardNotes();
    refreshJambDepthFields();
    refreshDesignHints();
@@ -1645,7 +1654,7 @@ function row(field,displayName='',compact=false){
  }
  if($('model').value==='MRL'&&['K22_SUSType','K24_CarDoorFinish','K36_DoorFinishMainFloorMaterial','K36_DoorFinishOtherFloorMaterial'].includes(field.name)){
    const hint=document.createElement('small');hint.className='technical-material-hint';
-   hint.textContent='SUS Standard vẫn hợp lệ với NY-40. Chỉ cấu kiện cửa có kính DSJ1/DS1/Large Window dùng SUS304; khung cửa, transom và front return giữ vật liệu tiêu chuẩn.';
+   hint.textContent='SUS Standard: cửa SUS-HL kèm DSJ1/DS1/Large Window dùng SUS304 riêng, kể cả cabin không quan sát. Các bề mặt inox khác theo lựa chọn vật liệu toàn thang; cửa phủ sơn giữ nguyên.';
    hint.style.cssText='display:block;margin-top:5px;color:#52677b;font-size:11px;';box.append(hint);
  }
  if($('model').value==='MRL'&&field.name==='K29_DecorWeight'){
@@ -2076,17 +2085,21 @@ function buildCarDesignLines(){
 function isSUSHLMaterial(value){return /(?:^|[^A-Z0-9])SUS[-\s]?HL(?:$|[^A-Z0-9])/i.test(String(value||''));}
 function standardMaterialForCarField(name,value,model){
  const v=String(value||'');
+ const full304=model==='MRL'&&String(currentValue('D40')).trim().toUpperCase()==='SUS304';
+ if(name==='K22_SUSType'&&full304)return 'SUS304';
  if(name==='K22_SUSType')return /SUS\s*Standard/i.test(v)||isSUSHLMaterial(v)?'SUS430 / SUS430J1L':'';
  if(name==='K22_CeilingModel'){
   const colorField=current.fields.find(f=>f.name==='K22_CeilingColor');
   const color=colorField?String(currentValue(colorField.cell)||''):'';
-  if(model==='MRL')return isSUSHLMaterial(color)?'SUS430':'';
+  if(model==='MRL')return isSUSHLMaterial(color)?(full304?'SUS304':'SUS430'):'';
   // MR ceiling finishes L210S/L200S/N300S are standard SUS430 unless
   // a different material/painted finish was explicitly selected.
   if(/^(?:L210S|L200S|N300S)(?:$|[-\s])/i.test(v)&&!/(?:PAINTED|COLOR\s*PAINT)/i.test(color))return 'SUS430';
   return '';
  }
  if(!isSUSHLMaterial(v))return '';
+ if(full304&&['K24_CarDoorFinish','K23_WallFinish','K25_CarTransomFinish','K26_CarFrontFinish','K27_Kickplate'].includes(name))return 'SUS304';
+ if(model==='MRL'&&name==='K27_Kickplate')return 'SUS430J1L';
  if(name==='K24_CarDoorFinish')return /\b(?:DSJ1|DS1|WINDOW)\b/i.test(v)?'SUS304':'SUS430J1L';
  if(name==='K23_WallFinish')return 'SUS430J1L';
  if(name==='K25_CarTransomFinish'||name==='K26_CarFrontFinish')return 'SUS430';
@@ -2097,7 +2110,7 @@ function updateStandardNote(host,cls,grade){
  let note=host.querySelector('.'+cls);
  if(!grade){note?.remove();return;}
  if(!note){note=document.createElement('small');note.className=cls;host.append(note);}
- note.textContent='Standard: '+grade;
+ note.textContent=($('model').value==='MRL'?'Material: ':'Standard: ')+grade;
  note.title='Vật liệu tiêu chuẩn của bề mặt inox sọc nhuyễn (SUS-HL)';
 }
 function refreshCarMaterialStandardNotes(){
@@ -2118,7 +2131,7 @@ function mountLandingMaterialStandardNotes(){
   const selection=String(currentValue(f.cell)||'');
   const isDoor=name.startsWith('K36_DoorFinish');
   const grade=!isSUSHLMaterial(selection)?'':
-    (isDoor&&/\b(?:DSJ1|DS1|WINDOW)\b/i.test(selection)?'SUS304':'SUS430J1L');
+    (($('model').value==='MRL'&&String(currentValue('D40')).trim().toUpperCase()==='SUS304')||isDoor&&/\b(?:DSJ1|DS1|WINDOW)\b/i.test(selection)?'SUS304':'SUS430J1L');
   updateStandardNote(field,'landing-standard-note',grade);
  }
 }
