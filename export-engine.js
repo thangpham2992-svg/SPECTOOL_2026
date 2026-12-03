@@ -1274,18 +1274,39 @@
  async function alignProjectItemExport(zip,x){
    const path='xl/styles.xml',sd=parse(await zip.file(path).async('string'));
    const xfs=all(sd,'cellXfs')[0],cache=new Map();
+   let merges=child(x.documentElement,'mergeCells');
+   const widths=[0,20.55,25.55,70.55];
+   for(const col of all(x,'col'))for(let i=+col.getAttribute('min');i<=Math.min(3,+col.getAttribute('max'));i++)widths[i]=+col.getAttribute('width')||widths[i];
    const sf=zip.file('xl/sharedStrings.xml'),shared=sf?all(parse(await sf.async('string')),'si'):[];
    const read=c=>!c?'':c.getAttribute('t')==='s'?all(shared[+child(c,'v')?.textContent],'t').map(t=>t.textContent).join(''):all(c,'t').map(t=>t.textContent).join('');
    for(const row of all(x,'row')){
      const cells=Array.from(row.children).filter(c=>c.localName==='c');
      const label=read(cells.find(c=>/^A\d+$/.test(c.getAttribute('r')||''))).trim().replace(/\s+/g,' ');
-     if(!/^(?:Công trình|Hạng mục|Project|Item)(?:\s*(?:\((?:Project|Item)\)|\/\s*(?:Project|Item)))?\s*:?$/iu.test(label))continue;
+     if(!/^(?:Công trình|Hạng mục|Project|Item)(?:\s*(?:\((?:Project|Item)\)|(?:\/\s*)?(?:Project|Item)))?\s*:?$/iu.test(label))continue;
+     // Project and Item use the complete value area B:C, not the narrow B column.
+     const rn=Number(row.getAttribute('r')),b=cells.find(c=>c.getAttribute('r')==='B'+rn),c=cells.find(c=>c.getAttribute('r')==='C'+rn);
+     if(b&&!read(c).trim()&&!child(c,'f')&&!child(c,'v')){
+       const ref=`B${rn}:C${rn}`;
+       const conflicts=all(merges,'mergeCell').filter(m=>{
+         const a=/^([A-Z]+)(\d+):([A-Z]+)(\d+)$/.exec(m.getAttribute('ref')||'');
+         return a&&+a[2]<=rn&&+a[4]>=rn&&a[1]<='C'&&a[3]>='B';
+       });
+       if(!conflicts.length){
+         if(!merges){merges=x.createElementNS(n,'mergeCells');const before=Array.from(x.documentElement.children).find(e=>['conditionalFormatting','dataValidations','hyperlinks','printOptions','pageMargins','pageSetup','headerFooter','drawing','extLst'].includes(e.localName));x.documentElement.insertBefore(merges,before||null);}
+         const m=x.createElementNS(n,'mergeCell');m.setAttribute('ref',ref);merges.appendChild(m);merges.setAttribute('count',String(all(merges,'mergeCell').length));
+       }
+       if(!conflicts.length||conflicts.some(m=>m.getAttribute('ref')===ref)){
+         const value=read(b),capacity=Math.max(1,Math.floor((widths[2]+widths[3])*0.85));
+         const lines=value.split(/\r?\n/).reduce((sum,t)=>sum+Math.max(1,Math.ceil(t.length/capacity)),0);
+         row.setAttribute('ht',String(Math.max(Number(row.getAttribute('ht'))||0,32,lines*17+5)));row.setAttribute('customHeight','1');
+       }
+     }
      for(const c of cells){
        const id=Number(c.getAttribute('s'))||0;
        if(!cache.has(id)){
          const xf=(all(xfs,'xf')[id]||all(xfs,'xf')[0]).cloneNode(true);
          let a=child(xf,'alignment');if(!a){a=sd.createElementNS(n,'alignment');xf.appendChild(a);}
-         a.setAttribute('horizontal','left');xf.setAttribute('applyAlignment','1');
+         a.setAttribute('horizontal','left');a.setAttribute('vertical','center');a.setAttribute('wrapText','1');xf.setAttribute('applyAlignment','1');
          const idx=all(xfs,'xf').length;xfs.appendChild(xf);cache.set(id,idx);
        }
        c.setAttribute('s',String(cache.get(id)));

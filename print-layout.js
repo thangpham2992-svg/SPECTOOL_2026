@@ -295,7 +295,8 @@
    const cols=q(data.documentElement,'cols');const widths=[20.5546875,25.5546875,70.5546875];
    for(const entry of Array.from(cols?.children||[])){const min=Number(attr(entry,'min')),max=Number(attr(entry,'max')),width=Number(attr(entry,'width'));for(let i=1;i<=3;i++)if(i>=min&&i<=max&&width>0)widths[i-1]=width}
    const sum=widths.reduce((a,b)=>a+b,0);const colgroup=widths.map(w=>'<col style="width:'+(w/sum*100).toFixed(5)+'%">').join('');
-   const first=Array.from(cells.entries()).find(([a])=>a==='B8')?.[1]?.value||'';
+   const projectRow=Array.from(visibleRows.keys()).find(r=>/^(?:Công trình|Project)(?:\s|\(|$)/iu.test(String(cells.get('A'+r)?.value||'').trim()));
+   const first=projectRow?(cells.get('B'+projectRow)?.value||cells.get('C'+projectRow)?.value||''):'';
    const project=esc(first);const modelName=model==='MR'?'NEXIEZ-MR':'NEXIEZ-MRL Version2';
    // The XLSX source stores corporate identity in cells A1/A2 and the logo as
    // an Excel drawing (MRL) rather than a worksheet cell. The prior PDF

@@ -114,6 +114,7 @@ window.SPEC_ALPHA_5865 = Object.freeze({
 
     if(model==='MRL'){
       errors.push(...this.mrlV02Validate(get));
+      if(Number(value('D32'))!==2100)errors.push({id:'MRL_V02!HH-Fixed',cell:'D32',message:'NEXIEZ-MRL Version2: HH chỉ áp dụng 2100 mm / Door height HH must be 2100 mm.'});
       const copLocation=value('D60'),wheelchair=value('D62');
       if(wheelchair && wheelchair.toLowerCase()!=='no' && copLocation!=='Front'){
         errors.push({id:'MRL_V02!WheelchairCOPLocation',cell:'D62',

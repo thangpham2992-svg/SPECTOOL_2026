@@ -629,6 +629,11 @@ function refreshLocks(){
  refreshPanelImagePreviews();
  refreshLandingFireOptions();
  refreshR160Inputs();
+ if($('model').value==='MRL'){
+  const hh=activeInput('D32');
+  changes.D32='2100';
+  if(hh){hh.value='2100';hh.disabled=true;hh.readOnly=true;delete hh.dataset.cfLocked;hh.closest('.field')?.classList.add('locked');hh.title='NEXIEZ-MRL Version2: HH = 2100 mm (fixed)';}
+ }
 }
 
 // Controlled constraints. Workbook is the source of allowed raw variants.
@@ -1497,13 +1502,15 @@ function row(field,displayName='',compact=false){
   input.placeholder='Điền tên dự án';
   input.classList.add('project-name-prompt');
  }
- // MR Alpha Package Rev.AM: entrance/door height HH is fixed at 2100 mm.
+ // MR and MRL Version2: entrance/door height HH is fixed at 2100 mm.
  // Preserve the same SpecForm input for Check Spec and exports; never offer freetext.
- if($('model').value==='MR'&&field.cell==='D33'){
+ if(field.cell===($('model').value==='MRL'?'D32':'D33')){
   value='2100';
+  if($('model').value==='MRL')changes.D32='2100';
+  box.classList.add('locked');
   input.disabled=true;
   input.setAttribute('aria-label','HH – Door height: 2100 mm (fixed)');
-  input.title='NEXIEZ-MR Alpha Package: HH = 2100 mm (fixed)';
+  input.title=($('model').value==='MRL'?'NEXIEZ-MRL Version2':'NEXIEZ-MR Alpha Package')+': HH = 2100 mm (fixed)';
   input.style.backgroundColor='#f0f1f3';
   input.style.color='#667085';
   input.style.cursor='not-allowed';
