@@ -156,6 +156,16 @@
    });
    merges.setAttribute('count',String(all(merges,'mergeCell').length));
  }
+ // R174.29: one material rule for ceiling UI and all export modes.
+ // Mirror-finish stainless steel is always SUS304, independent of Full SUS-HL.
+ function ceilingMaterialGrade(model,ceiling,finish,fullSUS){
+   const code=text(ceiling).trim().toUpperCase(),color=text(finish).trim().toUpperCase();
+   if(!['MR','MRL'].includes(model)||!code)return '';
+   if(color==='SUS-M')return 'SUS304';
+   const mrStainless=model==='MR'&&/^(?:L210S|L200S|N300S)(?:$|[-\s])/.test(code)&&(!color||color==='SUS-HL');
+   if(color==='SUS-HL'||mrStainless)return text(fullSUS).trim().toUpperCase()==='SUS304'?'SUS304':'SUS430';
+   return '';
+ }
  function exportModel(model,changes,db,validateVersion2){
    if(!db?.sheets?.SpecFormExport||!db?.tables)throw Error('Thiếu SpecFormExport hoặc DataTable / Workbook source missing');
    currentResult(model,changes,db,validateVersion2);
@@ -351,11 +361,13 @@
      const color=text(eng.safe('SpecForm',finishCell).value).trim();
      cells['C'+ceilingOutputRow]=`Trần ${ceilingName} chuyên dùng cho lực lượng PCCC${color?', mã màu '+color:''}.`;
      cells['C'+(ceilingOutputRow+1)]=`(${ceilingName} ceiling specially designed for firefighters${color?', color code '+color:''}).`;
-   }else if(ceilingName && /^(SUS-HL|SUS-M)$/.test(ceilingFinish)){
-     const mirror=ceilingFinish==='SUS-M';
-     const grade=model==='MRL'&&!mirror?(text(eng.safe('SpecForm','D40').value).trim()==='SUS304'?' SUS304':' SUS430'):'';
-     cells['C'+ceilingOutputRow]=`Trần phòng thang kiểu ${ceilingName}, ${mirror?'inox gương':'inox sọc nhuyễn'}${grade} (${ceilingFinish}).`;
-     cells['C'+(ceilingOutputRow+1)]=`(Car ceiling model ${ceilingName}, ${mirror?'mirror-finish':'hairline-finish'} stainless steel ceiling${grade} (${ceilingFinish})).`;
+   }else{
+     const grade=ceilingMaterialGrade(model,ceilingName,ceilingFinish,eng.safe('SpecForm',model==='MR'?'D44':'D40').value);
+     if(grade){
+       const mirror=ceilingFinish==='SUS-M',finish=mirror?'SUS-M':'SUS-HL';
+       cells['C'+ceilingOutputRow]=`Trần phòng thang kiểu ${ceilingName}, ${mirror?'inox gương':'inox sọc nhuyễn'} ${grade} (${finish}).`;
+       cells['C'+(ceilingOutputRow+1)]=`(Car ceiling model ${ceilingName}, ${mirror?'mirror-finish':'hairline-finish'} stainless steel ceiling ${grade} (${finish})).`;
+     }
    }
    // Factory exception for both models: DSJ1, DS1 and Window door assemblies
    // use SUS304, independent of the other car/landing-door finishes.
@@ -683,23 +695,6 @@
        // Concise material note for COP and wheelchair COP; omit duplicate
        // bilingual material wording while retaining the model description.
        cells[key]=withoutOld+'\nBề mặt inox sọc nhuyễn '+grade+'.';
-     }
-   }
-   // v5.8.204: explicitly identify the standard SUS430 ceiling material
-   // in exported MR/MRL specifications. Other colors/materials are unchanged.
-   {
-     const readCeiling=name=>{
-       const addr=nameAddr(db,'SpecForm',name);
-       return addr?text(eng.safe('SpecForm',addr).value).trim().toUpperCase():'';
-     };
-     const ceiling=readCeiling('K22_CeilingModel');
-     const ceilingColor=readCeiling('K22_CeilingColor');
-     const standardCeiling=(model==='MR'&&/^(?:L210S|L200S|N300S)(?:$|[-\s])/.test(ceiling))||
-       (model==='MRL'&&ceilingColor==='SUS-HL');
-     if(standardCeiling){
-       const viKey='C'+(model==='MR'?45:46),enKey='C'+(model==='MR'?46:47);
-       if(cells[viKey]&&!/SUS430/i.test(text(cells[viKey])))cells[viKey]=text(cells[viKey]).trimEnd()+' — Inox sọc nhuyễn SUS430.';
-       if(cells[enKey]&&!/SUS430/i.test(text(cells[enKey])))cells[enKey]=text(cells[enKey]).trimEnd()+' (SUS430 hairline stainless steel).';
      }
    }
    // v5.8.213: Export each dimension in three INDEPENDENT columns:
@@ -5223,5 +5218,5 @@ async function styleHoistwayPartitionNote(zip,x){
    @page{size:A4 portrait;margin:12mm 10mm 13mm}*{box-sizing:border-box}body{font-family:Arial,sans-serif;font-size:9pt;color:#1b1b1b;margin:0;padding:0}header{margin:0 0 12px;border-bottom:2px solid #b5161c;padding:7px 0 10px}header strong{font-size:13pt;color:#10345c}header small{display:block;margin-top:3px}table{border-collapse:collapse;width:100%;table-layout:fixed}td{border:1px solid #777;padding:4px 5px;vertical-align:top;white-space:pre-line;overflow-wrap:anywhere;line-height:1.33}td:nth-child(1){width:31%;font-weight:600}td:nth-child(2){width:21%}td:nth-child(3){width:48%}tr.section td{font-weight:700;background:#e9edf2;color:#132e4c;break-after:avoid}tr.subsection td{font-weight:700;background:#f3f4f5;break-after:avoid}tr.feature td:first-child{font-weight:500}tr{break-inside:avoid}.spec-english,em{color:#245A86;font-style:italic}.toolbar{position:sticky;top:0;padding:12px;background:#f7f8fa;border-bottom:1px solid #aaa;margin-bottom:12px;font-family:Arial,sans-serif}.toolbar button{padding:9px 16px;background:#ad1119;color:white;border:0;border-radius:5px;cursor:pointer}.toolbar small{margin-left:12px;color:#555}footer{color:#666;font-size:8pt;padding-top:8px} @media print{.toolbar{display:none}header{margin:0 0 10px}footer{display:none}} 
    </style></head><body><div class="toolbar"><button onclick="window.print()">In / Save as A4 PDF</button><small>Chọn máy in “Save as PDF” trong hộp thoại / Select Save as PDF.</small></div><header><strong>MITSUBISHI ELECTRIC VIETNAM — SPECIFICATION</strong><small>${escape(title)} | ${escape(v('B8'))} — ${escape(v('B9'))}</small></header><table><tbody>${rows.join('')}</tbody></table><footer>Source: SpecFormExport | A4 portrait | Excel Database</footer></body></html>`;
  }
- window.SPEC_EXPORT={powerFeederBySpec,powerText,motorText,SITE_REQUIREMENTS_VI,SITE_REQUIREMENTS_EN,plainTwoGateFloors,styleHoistwayPartitionNote,alignProjectItemExport,numericQuantityExport,plainRailExport,mrGuideRails,mrlGuideRails,normalizeReportTitle,automaticOperationFeatures,normalizeExportPunctuation,compactHiddenExport,emphasizeExportCodes,exportCodePattern,vietnameseSheet,exportModel,xlsxFromModel,printHtml,attachMRMaterialThickness};
+ window.SPEC_EXPORT={ceilingMaterialGrade,powerFeederBySpec,powerText,motorText,SITE_REQUIREMENTS_VI,SITE_REQUIREMENTS_EN,plainTwoGateFloors,styleHoistwayPartitionNote,alignProjectItemExport,numericQuantityExport,plainRailExport,mrGuideRails,mrlGuideRails,normalizeReportTitle,automaticOperationFeatures,normalizeExportPunctuation,compactHiddenExport,emphasizeExportCodes,exportCodePattern,vietnameseSheet,exportModel,xlsxFromModel,printHtml,attachMRMaterialThickness};
 })();

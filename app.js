@@ -778,7 +778,8 @@ function ensureITPDefault(features){
  if(!enabled||disabled){delete changes[cell];return;}
  const options=itpOptions();
  if(!options.includes(String(changes[cell]??''))){
-  if(options.length)changes[cell]=options[0];else delete changes[cell];
+  const upgraded=window.SPEC_ITP_RULE.upgrade(changes[cell]??currentValue(cell));
+  if(options.length)changes[cell]=options.includes(upgraded)?upgraded:options[0];else delete changes[cell];
  }
 }
 function ensureFreeFeatureDefaults(features){
@@ -941,20 +942,8 @@ function itpCell(model=$('model').value){return model==='MR'?'H175':'H177'}
 function itpFeatureCell(model=$('model').value){return model==='MR'?'A175':'A177'}
 function itpOptions(model=$('model').value){
  const db=workbookEngineData(),group=String(currentValue(model==='MR'?'D21':'D22')).trim();
- const fe=sourceFeatureRows().find(x=>x.code==='FE');
- const feOn=!!fe && ['1','TRUE','V','✓'].includes(String(changes[fe.cell]??fe.apply).toUpperCase());
- const rows=[];
- for(let r=2;r<=24;r++){
-  const c=String(db?.sheets?.DataTable?.['DN'+r]??'').trim();
-  if(!c)break;
-  if(c!==group)continue;
-  const label=String(db.sheets.DataTable['DO'+r]??'').trim();
-  if(!label)continue;
-  const compulsory=String(db.sheets.DataTable['DP'+r]??'').trim().toUpperCase()==='Y';
-  if(feOn&&group==='1C-2BC'&&!compulsory)continue;
-  rows.push(label);
- }
- return rows;
+ const fire=sourceFeatureRows().some(x=>/^(?:FE|FE[- ]C30|FE[- ]HK)$/i.test(x.code)&&featureIsSelected(x))||(model==='MR'&&window.SPEC_CEILING_EXIT.c30Selected(changes));
+ return window.SPEC_ITP_RULE.options(db,group,fire);
 }
 function renderITPOptions(line){
  const cell=itpCell();const options=itpOptions();
@@ -978,7 +967,7 @@ function renderITPOptions(line){
  }
  select.onchange=()=>{changes[cell]=select.value;invalidateCheck();status('Đã cập nhật loại ITP. Vui lòng chạy lại Check Spec.')};
  area.append(label,select);
- if(options.length===1){const hint=document.createElement('small');hint.textContent='FE / FE HK (FE-C30): bắt buộc chọn loại 3 Master Stations.';area.append(hint)}
+ if(options.length&&options.every(x=>/\b3\s+Master Stations?$/i.test(x))&&sourceFeatureRows().some(x=>/^(?:FE|FE[- ]C30|FE[- ]HK)$/i.test(x.code)&&featureIsSelected(x))){const hint=document.createElement('small');hint.textContent='FE / FE HK (FE-C30): bắt buộc chọn loại 3 Master Stations.';area.append(hint)}
  line.append(area);
 }
 
@@ -2098,11 +2087,7 @@ function standardMaterialForCarField(name,value,model){
  if(name==='K22_CeilingModel'){
   const colorField=current.fields.find(f=>f.name==='K22_CeilingColor');
   const color=colorField?String(currentValue(colorField.cell)||''):'';
-  if(model==='MRL')return isSUSHLMaterial(color)?(full304?'SUS304':'SUS430'):'';
-  // MR ceiling finishes L210S/L200S/N300S are standard SUS430 unless
-  // a different material/painted finish was explicitly selected.
-  if(/^(?:L210S|L200S|N300S)(?:$|[-\s])/i.test(v)&&!/(?:PAINTED|COLOR\s*PAINT)/i.test(color))return 'SUS430';
-  return '';
+  return window.SPEC_EXPORT.ceilingMaterialGrade(model,v,color,currentValue(model==='MR'?'D44':'D40'));
  }
  if(!isSUSHLMaterial(v))return '';
  if(full304&&['K24_CarDoorFinish','K23_WallFinish','K25_CarTransomFinish','K26_CarFrontFinish','K27_Kickplate'].includes(name))return 'SUS304';
@@ -2118,7 +2103,7 @@ function updateStandardNote(host,cls,grade){
  if(!grade){note?.remove();return;}
  if(!note){note=document.createElement('small');note.className=cls;host.append(note);}
  note.textContent=($('model').value==='MRL'?'Material: ':'Standard: ')+grade;
- note.title='Vật liệu tiêu chuẩn của bề mặt inox sọc nhuyễn (SUS-HL)';
+ note.title='Mác inox của vật liệu hoàn thiện đã chọn / Stainless steel grade';
 }
 function refreshCarMaterialStandardNotes(){
  const panel=document.querySelector('.car-design-lines');if(!panel)return;
@@ -3108,6 +3093,7 @@ function classifyMRLHoistingBeamOH(actual,remain,removed){
 }
 function check(){
  const model=$('model').value;
+ ensureITPDefault(sourceFeatureRows());
  syncMRLPaintInputs();
  // Also normalize imported/legacy MR configurations where D68 still carries
  // a location after D67 was switched to 'Not supplied'.
@@ -3490,6 +3476,7 @@ function projectExportName(value){
 }
 async function buildFinalExport(includeTechDetails=Boolean($('export-tech-details')?.checked),onlyVi=Boolean($('only-vi')?.checked),compactHidden=false){
   const model=$('model').value,db=workbookEngineData();
+  ensureITPDefault(sourceFeatureRows());
   // Source validation MUST pass before any export side effect.
   const evaluation=window.SPEC_EXPORT.exportModel(model,changes,db,model==='MRL'?()=>{check();return window.__lastCheck;}:undefined);
   // Optional presentation-only detail rows; defaults OFF for both models.

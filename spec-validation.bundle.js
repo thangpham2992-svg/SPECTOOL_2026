@@ -299,6 +299,20 @@ window.SPEC_MRL_GLASS_CONTROL=Object.freeze({
   return this.fields.filter(([cell])=>this.glass(get(cell))).map(([cell,label])=>({id:'MRL!GlassDoorSAI2200C!'+cell,cell,message:label+': '+get(cell)+' không áp dụng cho hệ điều khiển SAI-2200C. Chọn cửa không kính hoặc hệ điều khiển phù hợp. / Large Window, DSJ1 and DS1 are not applicable to SAI-2200C.'}));
  }
 });
+// R174.30: a fire-service car requires three interphone master stations.
+window.SPEC_ITP_RULE=Object.freeze({
+ on(v){return v===true||v===1||/^(?:1|TRUE|V|✓)$/i.test(String(v??'').trim());},
+ upgrade(type){return String(type??'').replace(/(\b(?:6V\s+(?:Single|Multi)|24V\s*[-–—]\s*5\s+Lines)\s*[-–—]\s*)2(\s+Master Stations?)$/i,(_,prefix,suffix)=>prefix+'3'+suffix);},
+ options(db,group,fire){
+  const options=[];for(let r=2;r<=24;r++){
+   const op=String(db?.sheets?.DataTable?.['DN'+r]??'').trim();if(!op)break;if(op!==group)continue;
+   const name=String(db.sheets.DataTable['DO'+r]??'').trim();if(!name)continue;
+   const candidate=fire?this.upgrade(name):name;
+   if(!fire||/\b3\s+Master Stations?$/i.test(candidate))options.push(candidate);
+  }
+  return [...new Set(options)];
+ }
+});
 window.SPEC_SOURCE_CHECK=function(model,changes,db){
  window.SPEC_COP_FRONT_RULE.patchDatabase(model,db);
  const Engine=window.SpecExcelSourceEngine?.SourceEngine;
@@ -723,21 +737,18 @@ window.SPEC_SOURCE_CHECK=function(model,changes,db){
   const itpRow=model==='MR'?175:177,itpInput='H'+itpRow;
   const selected=value('SpecForm','A'+itpRow),kind=value('SpecForm',itpInput);
   const operation=value('SpecForm',model==='MR'?'D21':'D22');
-  const feRow=featureByCode['fe'],feActive=feRow?value('SpecForm',feRow):{ok:false};
-  if(!selected.ok||!kind.ok||!operation.ok||!feActive.ok)unverified.push('SpecForm!'+itpInput+' — ITP input could not be evaluated');
-  else if(selected.value===1||selected.value===true||String(selected.value).toUpperCase()==='V'){
+  const feRow=featureByCode['fe'],feActive=feRow?value('SpecForm',feRow):{ok:true,value:false};
+  const hkRow=featureByCode['fe-c30']||featureByCode['fe hk'];
+  const hkActive=hkRow?value('SpecForm',hkRow):{ok:true,value:false};
+  const rule=window.SPEC_ITP_RULE;
+  const fire=rule.on(feActive.value)||rule.on(hkActive.value)||(model==='MR'&&window.SPEC_CEILING_EXIT.c30Selected(changes));
+  if(!selected.ok||!kind.ok||!operation.ok||!feActive.ok||!hkActive.ok)unverified.push('SpecForm!'+itpInput+' — ITP input could not be evaluated');
+  else if(rule.on(selected.value)){
    const group=String(operation.value).trim(),choice=String(kind.value||'').trim();
-   const options=[];
-   for(let r=2;r<=24;r++){
-    const op=String(db.sheets.DataTable['DN'+r]??'').trim();if(!op)break;
-    if(op!==group)continue;
-    options.push({name:String(db.sheets.DataTable['DO'+r]??'').trim(),mandatory:String(db.sheets.DataTable['DP'+r]??'').toUpperCase()==='Y'});
-   }
+   const options=rule.options(db,group,fire);
    if(!options.length)issue('ITP!Operation',itpInput,'Hệ điều khiển chưa có lựa chọn ITP hợp lệ');
    else if(!choice)issue('ITP!Required',itpInput,'Vui lòng chọn loại ITP');
-   else if(!options.some(x=>x.name===choice))issue('ITP!Option',itpInput,'Loại ITP không phù hợp hệ điều khiển hiện tại');
-   else if(group==='1C-2BC'&&(feActive.value===1||feActive.value===true||String(feActive.value).toUpperCase()==='V')&&!options.some(x=>x.name===choice&&x.mandatory))
-    issue('ITP!FE',itpInput,'FE / FE HK (FE-C30) yêu cầu 6V Single – 3 Master Stations');
+   else if(!options.includes(choice))issue(fire?'ITP!FE':'ITP!Option',itpInput,fire?'FE / FE HK (FE-C30) yêu cầu loại ITP 3 Master Stations phù hợp hệ điều khiển.':'Loại ITP không phù hợp hệ điều khiển hiện tại');
    else verified.push('SpecForm!'+itpInput+' — ITP/Operation/FE');
   }
  }

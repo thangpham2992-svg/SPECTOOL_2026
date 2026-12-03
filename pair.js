@@ -17,7 +17,7 @@ function mixedReportRows(source){
    const lower=source[++i];r.value=[r.value,lower.value].filter(Boolean).join('\n');r.englishParts.push(...(lower.englishParts||[]),lower.value);r.upper=false;r.lower=false;
   }
   if(r.a){label=norm(r.a);sub='';}if(r.b)sub=norm(r.b);
-  const canonicalLabel=label.replace('Loại mở cửa Door-Gate type','Loại mở cửa Entrance type');
+  const canonicalLabel=/ngưỡng cửa phòng thang|car sill/i.test(label)?'Ngưỡng cửa phòng thang (Car sill)':label.replace('Loại mở cửa Door-Gate type','Loại mở cửa Entrance type');
   const canonicalSub=sub.replace(/^Rail đối trọng \(CWT\)$/i,'Đối trọng (CWT)');
   let base=JSON.stringify([section,canonicalLabel,canonicalSub]);
   // For bilingual feature pairs, use the complete parenthesized code(s) and language part.
@@ -39,6 +39,7 @@ function canonicalSummaryValue(row,value){
  if(value==null)return value;
  let v=String(value).normalize('NFC').replace(/\r\n/g,'\n');
  const label=String(row.a||'');
+ if(/ngưỡng cửa phòng thang|car sill/i.test(label)&&/^Nhôm cứng định hình[.\s]*(?:\(?Extruded hard aluminum[.\s]*\)?)?[.\s]*$/i.test(v.trim()))return row.upper?'Nhôm cứng định hình.':'Nhôm cứng định hình.\nExtruded hard aluminum.';
  const bare=v.replace(/[().]/g,'').replace(/\s+/g,' ').trim();
  if(/Braille letter|Ký tự Braille|^Gương(?:\s|$)|^Mirror(?:\s|$)|Wheelchair COP/i.test(label)){
   if(/^(?:Không cung cấp(?: Not supplied)?|Not supplied|No)$/i.test(bare))return 'Không cung cấp.\nNot supplied.';
@@ -293,7 +294,7 @@ function groupSheet(template,cars,featureNotes,wideExcel=false){
   if(r.heading)basicSection=/^\s*I\./i.test(r.a);
   const edges=15^(bilingualBreak(index-1)?4:0)^(bilingualBreak(index)?8:0);
   const featureHeading=/^\s*[-–—_]\s*Tính năng(?:\s|$)/iu.test(r.a)&&!r.b&&r.values.every(v=>!v);
-  if(r.heading)inFeatures=/tính năng|features?/iu.test(r.a);
+  if(r.heading)inFeatures=/^\s*(?:V|VI)\./i.test(r.a)||/tính năng|features?/iu.test(r.a);
   if(featureHeading)inFeatures=true;
   const rowNumber=lines.length+1-(cars.some(c=>c.hasLocations||c.location)?1:0)-extraRows;
   const headingCells=()=>[[0,r.a.trim(),total]];
@@ -304,6 +305,7 @@ function groupSheet(template,cars,featureNotes,wideExcel=false){
   if(groupControl)r.values=r.values.map((v,i)=>v!=null&&cars[i].bankLabel?v+'\n'+cars[i].bankLabel:v);
   if(groupControl)r.values=r.values.map((v,i)=>v!=null&&cars[i].groupId!=null?v+'\n'+(cars[i].groupLabel||cars.filter(c=>sameControlGroup(c,cars[i])).map(c=>c.name).join(' + ')):v);
   if(!r.lower&&/^Khối lượng trang trí(?:\s|$)/i.test(r.a))r.a='Khối lượng trang trí tối đa (Không bao gồm sàn đá)'+(cars[0].onlyVi?'':'\nMaximum decoration weight (Excluding stone flooring)');
+  const sill=/ngưỡng cửa phòng thang|car sill/i.test(r.key+' '+r.a);
   const cop=/Car operation panel|Bảng điều khiển/i.test(r.key+' '+r.a)&&!/Wheelchair COP|người khuyết tật/i.test(r.key+' '+r.a);
   const perLift=/Hoistway size|Machine room size/i.test(r.a);
   const siteSpecific=(cars.some(c=>c.hoistwayPartition)&&/Hoistway size|Kích thước hố thang|Kích thước giếng thang/i.test(r.a))||(cars.some(c=>c.ownerFlooring)&&/Sàn thang|Flooring/i.test(r.key+' '+r.a))||/Thanh dẫn hướng|\b(?:CAR|CWT) Rail\b|\bRail đối trọng\b|\bGuide rail\b/i.test(r.a+' '+r.b+' '+r.key)||perLift||/^Hành trình(?:\n|$)|^Travel(?:\n|$)|Pit depth|Overhead/i.test(r.a);
@@ -354,7 +356,7 @@ function groupSheet(template,cars,featureNotes,wideExcel=false){
    while(end<labelEnd&&!body[end+1].b)end++;
    values.push([1,r.b,1,'label',end-index+1,end===index?edges:15]);
   }
-  for(let i=0;i<cars.length;){let j=i+1;while(j<cars.length&&!r.quantity&&!cop&&!siteSpecific&&compare[i]!=null&&summaryRowCompare(r,compare[i])===summaryRowCompare(r,compare[j])&&(hall?sharedDoublePanel(i,j):groupControl?sameControlGroup(cars[i],cars[j]):allSame))j++;
+  for(let i=0;i<cars.length;){let j=i+1;while(j<cars.length&&!r.quantity&&!cop&&!siteSpecific&&compare[i]!=null&&summaryRowCompare(r,compare[i])===summaryRowCompare(r,compare[j])&&(hall?sharedDoublePanel(i,j):groupControl?sameControlGroup(cars[i],cars[j]):sill?Boolean(compare[i]?.trim()):allSame))j++;
    let value=compare[i]??(inFeatures&&scope?'':'—');
    if(perLift&&liftCounts[i]>=2&&/mm\s*$/i.test(value))value=value.trimEnd()+'/1 thang';
    if(!r.lower&&cars[i].hoistwayPartition===true&&/Hoistway size|Kích thước hố thang|Kích thước giếng thang/i.test(r.a)&&/\d\s*[x×]\s*\d/i.test(value))value=value.trimEnd()+'\n(Bổ sung dầm/ lưới ngăn cách giữa các thang)';
@@ -494,6 +496,27 @@ async function fitSummaryNotes(zip,sheet){
  }
  if(cache.size){xfs.setAttribute('count',String(xfs.children.length));zip.file('xl/styles.xml',new XMLSerializer().serializeToString(styles));}
 }
+// Apply the final alignment after all language/style transforms.
+async function alignSummaryFeatures(zip,sheet){
+ const ns=sheet.documentElement.namespaceURI,all=(x,t)=>Array.from(x.getElementsByTagNameNS(ns,t));
+ const styles=new DOMParser().parseFromString(await zip.file('xl/styles.xml').async('string'),'application/xml');
+ const xfs=all(styles,'cellXfs')[0],cache=new Map();let active=false;
+ for(const row of all(sheet,'row')){
+  const cells=Array.from(row.children).filter(c=>c.localName==='c');
+  const label=all(cells.find(c=>/^A\d+$/.test(c.getAttribute('r')||''))||row,'t').map(t=>t.textContent).join('').trim();
+  if(/^[IVXLCDM]+\.\s/i.test(label)){active=/^(?:V|VI)\.\s/i.test(label)||/tính năng|features?/i.test(label);continue;}
+  if(/^\s*[-–—_]\s*Tính năng/i.test(label)){active=true;continue;}
+  if(/^(?:Toàn bộ thiết bị|Yêu cầu điều kiện công trường|Elevator Site Requirements)/i.test(label))active=false;
+  if(!active)continue;
+  for(const c of cells){if(!/^(?:[C-Z]|[A-Z]{2,})\d+$/.test(c.getAttribute('r')||'')||!all(c,'t').length)continue;
+   const id=Number(c.getAttribute('s')||0);if(!cache.has(id)){
+    const xf=xfs.children[id].cloneNode(true);let a=all(xf,'alignment')[0];if(!a){a=styles.createElementNS(ns,'alignment');xf.appendChild(a);}
+    a.setAttribute('horizontal','left');a.setAttribute('wrapText','1');xf.setAttribute('applyAlignment','1');cache.set(id,xfs.children.length);xfs.appendChild(xf);
+   }c.setAttribute('s',String(cache.get(id)));
+  }
+ }
+ if(cache.size){xfs.setAttribute('count',String(xfs.children.length));zip.file('xl/styles.xml',new XMLSerializer().serializeToString(styles));}
+}
 async function buildPairBook(cars,compactHidden=true,splitForPrint=false){
  if(!cars.length||cars.length>16382)throw Error("Số cột thang không hợp lệ / Invalid elevator column count.");
  if(new Set(cars.map(c=>c.model)).size>1)cars=cars.map(c=>({...c,mixedReport:true}));
@@ -539,6 +562,7 @@ async function buildPairBook(cars,compactHidden=true,splitForPrint=false){
   styleItpGroups(sheet);
   await window.SPEC_EXPORT.plainTwoGateFloors(zip,sheet);
   if(!splitForPrint)await fitSummaryNotes(zip,sheet);
+  await alignSummaryFeatures(zip,sheet);
   sheetXml=new XMLSerializer().serializeToString(sheet);
   zip.file(path,sheetXml);
   sheets+='<sheet xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" name="'+name+'" sheetId="'+n+'" r:id="'+id+'"/>';
