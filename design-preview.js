@@ -192,6 +192,42 @@ function remapX(x,from,to){for(let i=0;i<from.length-1;i++)if(x<=from[i+1]||i===
 function warpCabin(canvas,meshes,entrance){const ctx=canvas.getContext('2d'),a=ctx.getImageData(0,0,705,570),b=ctx.createImageData(705,570);if(meshes.some(m=>m.heightRatio!==1)){for(let i=0;i<b.data.length;i+=4){b.data[i]=b.data[i+1]=b.data[i+2]=245;b.data[i+3]=255;}}else b.data.set(a.data);for(const m of meshes)for(const face of m.faces){const d=face.b;const x0=Math.floor(Math.min(...d.map(p=>p[0]))),x1=Math.ceil(Math.max(...d.map(p=>p[0]))),y0=Math.floor(Math.min(...d.map(p=>p[1]))),y1=Math.ceil(Math.max(...d.map(p=>p[1])));for(let y=y0;y<y1;y++)for(let x=x0;x<x1;x++){if(!inside([x+.5,y+.5],d))continue;const p=project([x+.5,y+.5],face.inverse);if(entrance&&m===meshes[0]&&face===m.faces[4]){p[0]=remapX(p[0],entrance.to,entrance.from);p[1]=remapX(p[1],entrance.heightTo,entrance.heightFrom);}const sx=p[0]-.5,sy=p[1]-.5;const u=Math.max(0,Math.min(703,Math.floor(sx))),v=Math.max(0,Math.min(568,Math.floor(sy))),fx=Math.max(0,Math.min(1,sx-u)),fy=Math.max(0,Math.min(1,sy-v));const pos=(y*705+x)*4;for(let k=0;k<4;k++){const t=(v*705+u)*4+k;b.data[pos+k]=mix(mix(a.data[t],a.data[t+4],fx),mix(a.data[t+2820],a.data[t+2824],fx),fy);}}}ctx.putImageData(b,0,0);}
 // Lamp is part of the S00 original layer: clone the surrounding ceiling and retain the original lamp patch.
 function isolateS00(img){const c=cabinCanvas(),ctx=c.getContext('2d');ctx.drawImage(img,0,0);const patches=[];for(const v of cabinViews){const [x0,y0,x1,y1]=v.lamp,w=x1-x0,h=y1-y0;const patch=document.createElement('canvas');patch.width=w;patch.height=h;const pc=patch.getContext('2d');const a=ctx.getImageData(x0,y0,w,h),original=new Uint8ClampedArray(a.data),left=ctx.getImageData(x0-4,y0,1,h).data,right=ctx.getImageData(x1+3,y0,1,h).data;const lamp=pc.createImageData(w,h);lamp.data.set(original);for(let y=0;y<h;y++)for(let x=0;x<w;x++){const j=(y*w+x)*4,edge=Math.min(x,w-1-x,y,h-1-y),fade=Math.min(1,edge/12);lamp.data[j+3]*=fade;for(let k=0;k<3;k++)a.data[j+k]=mix(original[j+k],mix(left[y*4+k],right[y*4+k],x/(w-1)),fade);}ctx.putImageData(a,x0,y0);pc.putImageData(lamp,0,0);patches.push(patch);}return {c,patches};}
+// Full-height side COP: preserve the original ceiling reflection at its top,
+// and keep the display/buttons at their original elevations above the floor.
+// Only the blank metal above the display absorbs additional cabin height.
+function drawFullHeightSideCOP(ctx,img,mesh){
+ const source=cabinCanvas(),sc=source.getContext('2d');sc.drawImage(img,0,0);
+ const a=sc.getImageData(0,0,705,570).data,out=ctx.createImageData(705,570),d=out.data;
+ let handled=false;
+ for(const i of [1,3]){
+  const f=mesh.faces[i],points=[];
+  const sx0=Math.floor(Math.min(...f.a.map(p=>p[0]))),sx1=Math.ceil(Math.max(...f.a.map(p=>p[0]))),sy0=Math.floor(Math.min(...f.a.map(p=>p[1]))),sy1=Math.ceil(Math.max(...f.a.map(p=>p[1])));
+  for(let y=sy0;y<sy1;y++)for(let x=sx0;x<sx1;x++)if(a[(y*705+x)*4+3]>96&&inside([x+.5,y+.5],f.a))points.push(project([x+.5,y+.5],f.toWall));
+  if(points.length<20)continue;
+  let u0=1,u1=0,v0=1,v1=0;
+  for(const [u,v] of points){u0=Math.min(u0,u);u1=Math.max(u1,u);v0=Math.min(v0,v);v1=Math.max(v1,v);}
+  if(v1-v0<.82)continue; // short/other COP: use normal rigid fixture renderer
+  handled=true;
+  const h=mesh.heightRatio,cap=v0+.12*(v1-v0),topEnd=cap/h,lowerStart=1-(1-cap)/h;
+  const x0=Math.max(0,Math.floor(Math.min(...f.b.map(p=>p[0])))),x1=Math.min(705,Math.ceil(Math.max(...f.b.map(p=>p[0])))),y0=Math.max(0,Math.floor(Math.min(...f.b.map(p=>p[1])))),y1=Math.min(570,Math.ceil(Math.max(...f.b.map(p=>p[1]))));
+  for(let y=y0;y<y1;y++)for(let x=x0;x<x1;x++){
+   if(!inside([x+.5,y+.5],f.b))continue;
+   const uv=project(project([x+.5,y+.5],f.inverse),f.toWall);
+   if(uv[0]<u0-.025||uv[0]>u1+.025)continue;
+   let v=uv[1];
+   if(h>1){v=v<=topEnd?v*h:v>=lowerStart?1-(1-v)*h:cap;}
+   else if(h<1){const split=Math.max(0,lowerStart);v=v<split?mix(v0,cap,v/Math.max(.0001,split)):1-(1-v)*h;}
+   const p=project([uv[0],v],f.fromWall),px=p[0]-.5,py=p[1]-.5;
+   if(px<0||px>=704||py<0||py>=569)continue;
+   const X=Math.floor(px),Y=Math.floor(py),fx=px-X,fy=py-Y;
+   const ids=[(Y*705+X)*4,(Y*705+X+1)*4,((Y+1)*705+X)*4,((Y+1)*705+X+1)*4],ws=[(1-fx)*(1-fy),fx*(1-fy),(1-fx)*fy,fx*fy];
+   let alpha=0;for(let j=0;j<4;j++)alpha+=a[ids[j]+3]*ws[j];if(alpha<.5)continue;
+   const dest=(y*705+x)*4;d[dest+3]=alpha;for(let k=0;k<3;k++){let c=0;for(let j=0;j<4;j++)c+=a[ids[j]+k]*a[ids[j]+3]*ws[j];d[dest+k]=c/alpha;}
+  }
+ }
+ if(handled){const c=cabinCanvas();c.getContext('2d').putImageData(out,0,0);ctx.drawImage(c,0,0);}
+ return handled;
+}
 function drawFixture(ctx,img,view,mesh,scale,entrance=null){const [x0,y0]=view.o[0], [x1,y1]=view.o[2];const tmp=cabinCanvas(),tc=tmp.getContext('2d');tc.drawImage(img,0,0);const data=tc.getImageData(x0,y0,x1-x0,y1-y0).data,w=x1-x0,h=y1-y0;let l=w,r=-1,t=h,b=-1;for(let y=0;y<h;y++)for(let x=0;x<w;x++)if(data[(y*w+x)*4+3]>20){l=Math.min(l,x);r=Math.max(r,x);t=Math.min(t,y);b=Math.max(b,y);}if(r<l)return;const bx=x0+l,by=y0+t,bw=r-l+1,bh=b-t+1,p=[bx+bw/2,by+bh/2],q=fixturePoint(p,mesh);const onBack=p[0]>=view.i[0][0]&&p[0]<=view.i[1][0]&&p[1]>=view.i[0][1]&&p[1]<=view.i[2][1];const depth=onBack?1:p[0]<view.i[0][0]?(p[0]-x0)/(view.i[0][0]-x0):(x1-p[0])/(x1-view.i[1][0]);const z=mix(1,scale,Math.max(0,Math.min(1,depth)))*mesh.fit;
  // COP mounted on a front return: follow the same strip mapping as the door,
  // but use one uniform perspective scale for the entire fixture.
@@ -263,7 +299,7 @@ function stainlessArtwork(name,img){
  }
  ctx.putImageData(data,0,0);susToneCache.set(img,c);return c;
 }
-function adaptiveCabin(layers,images,v){const g=cabinGeometry(v);if(!g||!(v._model==='MRL'||layers.includes('mr_ceil_S00')||g.heightChanged))return null;const c=cabinCanvas(),ctx=c.getContext('2d');ctx.fillStyle='#fff';ctx.fillRect(0,0,705,570);const meshes=cabinViews.map(view=>cabinMesh(view,g));const fixtures=[];let lamp=null,mask=null;for(let j=0;j<layers.length;j++){const n=layers[j],img=stainlessArtwork(n,images[j]);if(n==='mask_car'){mask=img;continue;}if(/cop|hand|mirr|touch/i.test(n)){fixtures.push({n,img});continue;}if(n==='mr_ceil_S00'){lamp=isolateS00(img);ctx.drawImage(lamp.c,0,0);continue;}ctx.drawImage(img,0,0,705,570);}const entrance=entranceMap(g,norm(v.D15));warpCabin(c,meshes,entrance);for(const {n,img} of fixtures){if(/hand_f_/i.test(n)){drawRearRail(ctx,img,cabinViews[1],meshes[1],g);}else if(/hand_[lr]_/i.test(n)){meshes.forEach(m=>drawSideRail(ctx,img,m));}else cabinViews.forEach((view,i)=>drawFixture(ctx,img,view,meshes[i],g.scale,i===0&&/cop|touch/i.test(n)?entrance:null));}if(lamp)cabinViews.forEach((view,i)=>{const m=meshes[i],p=lamp.patches[i],cx=(m.dst[0][0]+m.dst[1][0])/2;const top=m.dst[0][1],bottom=m.dst[4][1];const positions=g.two?[.31,.76]:[.57];for(const t of positions){const z=g.two?mix(1.0,g.scale*.80,t):mix(1,g.scale,.57);const ww=p.width*z*m.fit,hh=p.height*z*m.fit;ctx.drawImage(p,cx-ww/2,mix(top,bottom,t)-hh/2,ww,hh);}});if(mask)ctx.drawImage(mask,0,0);return c;}
+function adaptiveCabin(layers,images,v){const g=cabinGeometry(v);if(!g||!(v._model==='MRL'||layers.includes('mr_ceil_S00')||g.heightChanged))return null;const c=cabinCanvas(),ctx=c.getContext('2d');ctx.fillStyle='#fff';ctx.fillRect(0,0,705,570);const meshes=cabinViews.map(view=>cabinMesh(view,g));const fixtures=[];let lamp=null,mask=null;for(let j=0;j<layers.length;j++){const n=layers[j],img=stainlessArtwork(n,images[j]);if(n==='mask_car'){mask=img;continue;}if(/cop|hand|mirr|touch/i.test(n)){fixtures.push({n,img});continue;}if(n==='mr_ceil_S00'){lamp=isolateS00(img);ctx.drawImage(lamp.c,0,0);continue;}ctx.drawImage(img,0,0,705,570);}const entrance=entranceMap(g,norm(v.D15));warpCabin(c,meshes,entrance);for(const {n,img} of fixtures){if(/hand_f_/i.test(n)){drawRearRail(ctx,img,cabinViews[1],meshes[1],g);}else if(/hand_[lr]_/i.test(n)){meshes.forEach(m=>drawSideRail(ctx,img,m));}else cabinViews.forEach((view,i)=>{if((g.heightRatio!==1||g.scale!==1)&&/^car_100_.*_cop_/i.test(n)&&norm(v.D60)==='Side'&&drawFullHeightSideCOP(ctx,img,meshes[i]))return;drawFixture(ctx,img,view,meshes[i],g.scale,i===0&&/cop|touch/i.test(n)?entrance:null);});}if(lamp)cabinViews.forEach((view,i)=>{const m=meshes[i],p=lamp.patches[i],cx=(m.dst[0][0]+m.dst[1][0])/2;const top=m.dst[0][1],bottom=m.dst[4][1];const positions=g.two?[.31,.76]:[.57];for(const t of positions){const z=g.two?mix(1.0,g.scale*.80,t):mix(1,g.scale,.57);const ww=p.width*z*m.fit,hh=p.height*z*m.fit;ctx.drawImage(p,cx-ww/2,mix(top,bottom,t)-hh/2,ww,hh);}});if(mask)ctx.drawImage(mask,0,0);return c;}
 
 async function composite(layers,lib,w,h,v){
  if(layers.includes('hall_dsj1_co')){w*=2;h*=2;}

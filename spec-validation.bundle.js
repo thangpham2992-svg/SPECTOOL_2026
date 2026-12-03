@@ -270,7 +270,26 @@ window.SPEC_MRL_PAINT_VALIDATE=function(model,get){
  if(/^Painted\b/i.test(kick)&&!/dark gray only/i.test(kick))fail('D54','Viền chân vách sơn chỉ dùng màu xám đậm / Dark gray only');
  return errors;
 };
+// R174.20: COP Front return width differs between CO and 2S.
+window.SPEC_COP_FRONT_RULE=Object.freeze({
+ offset(model){return model==='MR'?10:25;},
+ patchDatabase(model,db){
+  if(!['MR','MRL'].includes(model))return;
+  const cell=db?.sheets?.DataTable?.[model==='MR'?'F510':'F509'];
+  if(!cell?.f)return;
+  const old='((SpecForm!K17_CarW-SpecForm!K18_CarJJ)/2)>=250';
+  if(cell.f!==old)return;
+  cell.f=`IF(SpecForm!K7_DoorType="2S",(SpecForm!K17_CarW-SpecForm!K18_CarJJ-${this.offset(model)})>=250,${old})`;
+ },
+ width(model,get){
+  const mr=model==='MR';
+  const aa=Number(get(mr?'D29':'D28')),jj=Number(get(mr?'D32':'D31'));
+  if(!(aa>0&&jj>0))return NaN;
+  return aa-jj-this.offset(model);
+ }
+});
 window.SPEC_SOURCE_CHECK=function(model,changes,db){
+ window.SPEC_COP_FRONT_RULE.patchDatabase(model,db);
  const Engine=window.SpecExcelSourceEngine?.SourceEngine;
  if(!Engine||!db)return {errors:['SOURCE: Không tải được Excel calculation engine / Missing source engine'],warnings:[],verified:[],unverified:['Excel engine unavailable'],details:[],pass:false};
  const eng=new Engine(db,changes);
@@ -414,6 +433,11 @@ window.SPEC_SOURCE_CHECK=function(model,changes,db){
      field=evrcC;
      msg='NSCR-C với COP C760: cần chọn EVRC-C hoặc EVRC-S trong Vận hành / Operation. Nhấn vào lỗi này để đến EVRC-C.';
     }else msg='Điều kiện NSCR-C theo DataTable!D494 chưa đạt. Kiểm tra COP C760 và EVRC-C/EVRC-S.';
+   }
+   if(sheet==='DataTable'&&addr===(model==='MR'?'D510':'D509')&&String(value('SpecForm',model==='MR'?'D14':'D15').value)==='2S'){
+    const width=window.SPEC_COP_FRONT_RULE.width(model,cell=>value('SpecForm',cell).value);
+    const offset=window.SPEC_COP_FRONT_RULE.offset(model);
+    msg=`Cửa 2S: COP Front yêu cầu AA − JJ − ${offset} ≥ 250 mm. Hiện tại: ${Number.isFinite(width)?width+' mm':'chưa xác định'}. Chọn Side hoặc kích thước phù hợp.`;
    }
    if(model==='MR'&&sheet==='DataTable'&&addr==='D509')msg='Vật liệu trần không phù hợp: L200S, L210S, N300S chỉ được chọn SUS-HL (không dùng màu sơn Y033/Y055/Y073).';
    if(model==='MRL'&&sheet==='DataTable'&&addr==='D520'){

@@ -172,6 +172,7 @@ function workbookEngineData(){
  }
  window.SPEC_V52_FEATURES?.fixDatabase(model,db);
  window.SPEC_MIRROR_RULES?.fixDatabase(model,db);
+ window.SPEC_COP_FRONT_RULE?.patchDatabase(model,db);
  return db;
 }
 function sourceFeatureRows(){
@@ -1080,6 +1081,16 @@ function workbookChoices(field,engine=null){
  // Observation-car location choices remain governed by NY-40A..E above;
  // invalid combinations are reported by Check Spec, not silently replaced.
  if(field.name==='K18_CarJJ'&&$('model').value==='MRL')list=eligibleJJ();
+ // 2S: keep Front available at the exact minimum. Preserve an invalid saved
+ // selection for Check Spec rather than changing COP or its code automatically.
+ if(field.name==='K31_COPLocation'&&window.SPEC_COP_FRONT_RULE){
+  const model=$('model').value;
+  if(String(currentValue(model==='MR'?'D14':'D15')).trim()==='2S'){
+   const width=window.SPEC_COP_FRONT_RULE.width(model,currentValue);
+   if(Number.isFinite(width)&&width<250)list=list.filter(x=>x!=='Front');
+  }
+ }
+
  if(field.name==='K33_Mirror'&&window.SPEC_MIRROR_RULES){
    const model=$('model').value;
    list=window.SPEC_MIRROR_RULES.allOptions(model,currentValue('D13'),model==='MR'?currentValue('D29'):currentValue('D28'),model==='MR'?currentValue('D31'):undefined);
@@ -3504,7 +3515,7 @@ async function exportFinalExcel(){
 let designPreviewLoading;
 function loadDesignPreview(){
  if(window.R105_CABIN_PREVIEW?.collectDesign)return Promise.resolve(window.R105_CABIN_PREVIEW);
- if(!designPreviewLoading)designPreviewLoading=new Promise((resolve,reject)=>{const script=document.createElement('script');script.src='design-preview.js?v=R174M18Cabin';script.onload=()=>window.R105_CABIN_PREVIEW?.collectDesign?resolve(window.R105_CABIN_PREVIEW):reject(Error('Invalid design engine'));script.onerror=()=>{script.remove();reject(Error('Không tải được engine đồ họa.'))};document.head.append(script);}).catch(e=>{designPreviewLoading=null;throw e});
+ if(!designPreviewLoading)designPreviewLoading=new Promise((resolve,reject)=>{const script=document.createElement('script');script.src='design-preview.js?v=R174M19Cabin';script.onload=()=>window.R105_CABIN_PREVIEW?.collectDesign?resolve(window.R105_CABIN_PREVIEW):reject(Error('Invalid design engine'));script.onerror=()=>{script.remove();reject(Error('Không tải được engine đồ họa.'))};document.head.append(script);}).catch(e=>{designPreviewLoading=null;throw e});
  return designPreviewLoading;
 }
 function designSnapshot(){const values={_model:$('model').value};for(const cell of ['C7','C8','HL_MAIN','HL_OTHER','HL_TOP',...Array.from({length:75},(_,i)=>'D'+(i+10)),...Array.from({length:15},(_,i)=>'E'+(i+70)),...Array.from({length:15},(_,i)=>'F'+(i+70))])values[cell]=activeInput(cell)?.value??currentValue(cell);return values;}

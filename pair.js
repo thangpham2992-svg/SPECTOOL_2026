@@ -448,6 +448,52 @@ async function styleSummaryIdentity(zip,sheet,cars,wideExcel){
  }
  zip.file('xl/styles.xml',new XMLSerializer().serializeToString(styles));
 }
+// R174.21: size the full-width origin and site notes using the actual merged width.
+// Preserve rich text (English italic/blue), borders and the alignment of all other rows.
+async function fitSummaryNotes(zip,sheet){
+ const ns=sheet.documentElement.namespaceURI;
+ const all=(root,tag)=>Array.from(root.getElementsByTagNameNS(ns,tag));
+ const styles=new DOMParser().parseFromString(await zip.file('xl/styles.xml').async('string'),'application/xml');
+ const xfs=all(styles,'cellXfs')[0],fonts=all(styles,'fonts')[0],cache=new Map();
+ const colNum=s=>Array.from(s).reduce((n,c)=>n*26+c.charCodeAt(0)-64,0);
+ const cols=all(sheet,'col'),merges=new Map(all(sheet,'mergeCell').map(m=>{const ref=m.getAttribute('ref');return [ref.split(':')[0],ref];}));
+ const canvas=document.createElement('canvas'),ctx=canvas.getContext('2d');
+ const note=/^(?:Toàn bộ thiết bị thang máy được nhập khẩu|Một số vật tư của thang máy|All main components are imported|Some auxiliary parts of the lifts|Yêu cầu điều kiện công trường thang máy|Elevator Site Requirements)/i;
+ for(const row of all(sheet,'row')){
+  const cell=Array.from(row.children).find(c=>c.localName==='c'&&c.getAttribute('r')==='A'+row.getAttribute('r'));
+  if(!cell||row.getAttribute('hidden')==='1')continue;
+  const text=all(cell,'t').map(t=>t.textContent).join('').trim();
+  const ref=merges.get(cell.getAttribute('r')),end=/^A(\d+):([A-Z]+)(\d+)$/.exec(ref||'');
+  if(!note.test(text)||!end||end[1]!==end[3])continue;
+  const id=Number(cell.getAttribute('s')||0),xf=xfs.children[id],font=fonts.children[Number(xf.getAttribute('fontId')||0)];
+  const fontSize=Number(all(font,'sz')[0]?.getAttribute('val')||11);
+  if(!cache.has(id)){
+   const clone=xf.cloneNode(true);let align=all(clone,'alignment')[0];
+   if(!align){align=styles.createElementNS(ns,'alignment');clone.appendChild(align);}
+   align.setAttribute('horizontal','left');align.setAttribute('vertical','top');align.setAttribute('wrapText','1');
+   align.removeAttribute('shrinkToFit');align.removeAttribute('indent');clone.setAttribute('applyAlignment','1');
+   cache.set(id,xfs.children.length);xfs.appendChild(clone);
+  }
+  cell.setAttribute('s',String(cache.get(id)));
+  const endCol=colNum(end[2]);let pixels=0;
+  for(const c of cols){const lo=Math.max(1,+c.getAttribute('min')),hi=Math.min(endCol,+c.getAttribute('max'));if(hi>=lo&&c.getAttribute('hidden')!=='1')pixels+=(hi-lo+1)*(7*Number(c.getAttribute('width'))+5);}
+  const available=Math.max(40,pixels-20);
+  // Italic metrics for both languages are a conservative upper estimate.
+  if(ctx)ctx.font=`italic ${fontSize*4/3}px Arial`;
+  const measure=t=>ctx?ctx.measureText(t).width:t.length*fontSize*.76;
+  let lines=0;
+  for(const paragraph of text.split(/\r?\n/)){
+   let line='';lines++;
+   for(const word of paragraph.trim().split(/\s+/)){
+    const next=line?line+' '+word:word;
+    if(line&&measure(next)>available){lines++;line=word;}else line=next;
+    while(measure(line)>available&&line.length>1){let split=1;while(split<line.length&&measure(line.slice(0,split+1))<=available)split++;lines++;line=line.slice(split);}
+   }
+  }
+  row.setAttribute('ht',String(Math.min(409,Math.ceil(lines*fontSize*1.40+6))));row.setAttribute('customHeight','1');
+ }
+ if(cache.size){xfs.setAttribute('count',String(xfs.children.length));zip.file('xl/styles.xml',new XMLSerializer().serializeToString(styles));}
+}
 async function buildPairBook(cars,compactHidden=true,splitForPrint=false){
  if(!cars.length||cars.length>16382)throw Error("Số cột thang không hợp lệ / Invalid elevator column count.");
  if(new Set(cars.map(c=>c.model)).size>1)cars=cars.map(c=>({...c,mixedReport:true}));
@@ -492,6 +538,7 @@ async function buildPairBook(cars,compactHidden=true,splitForPrint=false){
   await window.SPEC_EXPORT.styleHoistwayPartitionNote(zip,sheet);
   styleItpGroups(sheet);
   await window.SPEC_EXPORT.plainTwoGateFloors(zip,sheet);
+  if(!splitForPrint)await fitSummaryNotes(zip,sheet);
   sheetXml=new XMLSerializer().serializeToString(sheet);
   zip.file(path,sheetXml);
   sheets+='<sheet xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" name="'+name+'" sheetId="'+n+'" r:id="'+id+'"/>';
