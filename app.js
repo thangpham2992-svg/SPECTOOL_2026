@@ -1126,6 +1126,7 @@ function workbookChoices(field,engine=null){
    const model=$('model').value,group=String(currentValue(model==='MR'?'D21':'D22')??'').trim();
    list=list.filter(v=>!/^PIV/i.test(String(v).trim())||window.SPEC_PIV_RULES.allowed(model,group,v));
  }
+ if($('model').value==='MRL'&&/^K36_HBV(?:TopFloor|MainFloor|OtherFloor)$/.test(field.name))list=window.SPEC_MRL_HBV_TOP.choices(currentValue('D26'),list,field.name.slice('K36_HBV'.length));
  return [...new Set(list.map(v=>String(v??'').trim()).filter(Boolean))];
 }
 function hasDropdown(field){return Boolean(field.validation||supplementalListSources[field.name]||(field.options||[]).length||field.cell==='D23'&&$('model').value==='MRL'||field.name==='K18_CarJJ'&&$('model').value==='MRL')}
@@ -1336,6 +1337,17 @@ $('design-popup')?.addEventListener('click',event=>{if(event.target===$('design-
 document.addEventListener('keydown',event=>{if(event.key==='Escape'&&$('design-popup')?.classList.contains('show'))closeDesignGuide()});
 
 // v5.8.21 – User-supplied display/indicator illustrations. No changes to source values.
+function hallPreviewFloor(name){
+ return /TopFloor/i.test(name)?'TopFloor':/MainFloor/i.test(name)?'MainFloor':'OtherFloor';
+}
+function hallHBVPreviewURL(value,floor){
+ return loadDesignPreview().then(engine=>engine.hbvThumbnail(value,floor==='TopFloor'?'top':floor==='MainFloor'?'main':'other')).catch(()=> '');
+}
+function clearPanelImagePreview(fieldBox){
+ const panel=fieldBox.querySelector('.panel-image-preview');
+ panel?.remove();
+ fieldBox.classList.remove('panel-preview-inline','panel-preview-hbv','panel-preview-hbv-top','panel-preview-hbv-lower');
+}
 function panelIllustrationKey(kind,value){
  const s=String(value??'').trim().toUpperCase();
  if(!s||/^(NO|NONE|NOT SUPPLIED|N\/A|STANDARD|0)$/.test(s))return '';
@@ -1354,7 +1366,40 @@ function panelIllustrationKey(kind,value){
  if(kind==='PIH_PID')return s;
  return '';
 }
-function renderPanelImagePreview(fieldBox,kind,value){
+function renderHBVImagePreview(fieldBox,value,meta={}){
+ const floor=meta.floor||'';
+ const cacheToken=[String(value||''),floor].join('|');
+ fieldBox.dataset.hbvPreviewToken=cacheToken;
+ if(!String(value||'').trim()||/^(?:Not supplied|Không cung cấp|0)$/i.test(String(value||'').trim())){
+  clearPanelImagePreview(fieldBox);
+  return;
+ }
+ if(fieldBox.querySelector('.panel-image-preview[data-kind="HBV"]')?.dataset.key===cacheToken)return;
+ fieldBox.classList.add('panel-preview-inline','panel-preview-hbv');
+ fieldBox.classList.toggle('panel-preview-hbv-top',floor==='TopFloor');
+ fieldBox.classList.toggle('panel-preview-hbv-lower',floor!==''&&floor!=='TopFloor');
+ let panel=fieldBox.querySelector('.panel-image-preview');
+ if(!panel){panel=document.createElement('div');panel.className='panel-image-preview';fieldBox.append(panel)}
+ panel.dataset.kind='HBV';
+ panel.dataset.key=cacheToken;
+ panel.replaceChildren();
+ const gallery=document.createElement('div');gallery.className='panel-preview-gallery';
+ const placeholder=document.createElement('small');placeholder.className='panel-preview-note';
+ placeholder.textContent='Đang tải hình tham khảo';
+ panel.append(gallery,placeholder);
+ hallHBVPreviewURL(value,floor).then(url=>{
+  if(fieldBox.dataset.hbvPreviewToken!==cacheToken)return;
+  if(!url){clearPanelImagePreview(fieldBox);return;}
+  panel.replaceChildren();
+  const g=document.createElement('div');g.className='panel-preview-gallery';
+  const img=document.createElement('img');
+  img.src=url;img.alt=String(value||'');img.loading='lazy';img.decoding='async';
+  img.title=floor==='TopFloor'?'HBV top floor – rendered with corrected height ratio':'HBV main/other floor – rendered with corrected height ratio';
+  g.append(img);panel.append(g);
+ });
+}
+function renderPanelImagePreview(fieldBox,kind,value,meta={}){
+ if(kind==='HBV'){renderHBVImagePreview(fieldBox,value,meta);return;}
  const source=window.SPEC_PANEL_IMAGES;
  if(!source)return;
  let panel=fieldBox.querySelector('.panel-image-preview');
@@ -1368,10 +1413,11 @@ function renderPanelImagePreview(fieldBox,kind,value){
   filenames=catalog[equivalent]||(!/E(?:TL)?$/.test(equivalent)?catalog[equivalent+'E']:null)||[];
  }
  if(!filenames.length){
-  panel?.remove();fieldBox.classList.remove('panel-preview-inline');
+  clearPanelImagePreview(fieldBox);
   return;
  }
  fieldBox.classList.add('panel-preview-inline');
+ fieldBox.classList.remove('panel-preview-hbv','panel-preview-hbv-top','panel-preview-hbv-lower');
  if(!panel){panel=document.createElement('div');panel.className='panel-image-preview';fieldBox.append(panel)}
  if(panel.dataset.key===key&&panel.dataset.kind===kind)return;
  panel.dataset.key=key;panel.dataset.kind=kind;
@@ -1383,7 +1429,7 @@ function renderPanelImagePreview(fieldBox,kind,value){
   img.title=kind==='CBV'?'Nút bấm cabin / Car operating button':'Ảnh chỉ thể hiện loại màn hình hiển thị';
   img.loading='lazy';img.decoding='async';gallery.append(img);
  }
- if(!gallery.children.length){panel.remove();fieldBox.classList.remove('panel-preview-inline');return}
+ if(!gallery.children.length){clearPanelImagePreview(fieldBox);return}
  panel.append(gallery);
  if(kind!=='CBV'){
   const note=document.createElement('small');note.className='panel-preview-note';
@@ -1392,19 +1438,19 @@ function renderPanelImagePreview(fieldBox,kind,value){
  }
 }
 function refreshPanelImagePreviews(){
- if(!window.SPEC_PANEL_IMAGES)return;
+ if(!window.SPEC_PANEL_IMAGES && !window.R107_HALL_LIBRARY)return;
  for(const input of document.querySelectorAll('#fields [data-cell]')){
   const box=input.closest('.field');if(!box)continue;
   const field=current.fields.find(x=>x.cell===input.dataset.cell);if(!field)continue;
   const name=String(field.name||'');
-  // No images for HBV or Hall Lantern – those are handled separately.
   let kind='';
   if(/COPButton$/i.test(name))kind='CBV';
   else if(/COPModel$/i.test(name))kind='COP';
+  else if(/HBV/i.test(name)&&$('model')?.value==='MRL')kind='HBV';
   else if(/PIV/i.test(name)||(/K36_/i.test(name)&&/Hall.*(?:Indicator|Button)/i.test(name)))kind='PIV';
   else if(/PIH_PID|PIH|PID/i.test(name))kind='PIH_PID';
   if(!kind)continue;
-  renderPanelImagePreview(box,kind,input.value);
+  renderPanelImagePreview(box,kind,input.value,{floor:hallPreviewFloor(name),field});
  }
 }
 function updateFinishPreviews(){
@@ -1585,6 +1631,10 @@ function row(field,displayName='',compact=false){
    if($('model').value==='MRL'&&field.cell==='D14'&&window.SPEC_NY40_RULES){
      const allowed=window.SPEC_NY40_RULES.allowedForSpec(input.value,currentValue('D16'),currentValue('D64'));
      if(allowed?.length&&!allowed.includes(String(currentValue('D65'))))applyValue('D65',allowed[0]);
+   }
+   if($('model').value==='MRL'&&field.cell==='D26'){
+    const next=window.SPEC_MRL_HBV_TOP.convert(input.value,currentValue('E76'));
+    if(next&&next!==String(currentValue('E76')))applyValue('E76',next);
    }
    syncDropdownOptions();
    if(field.name==='K24_CarDoorFinish')syncLandingFinishFromCar();
@@ -2345,6 +2395,8 @@ function autoFillHallSiblingFields(sourceField){
  }
  const destinations=model==='MRL' ? (from==='TopFloor'?['MainFloor','OtherFloor']:['TopFloor','OtherFloor']) : ['OtherFloor'];
  for(const floor of destinations){
+  // Top-floor HIP/ETP HBV is independent of ordinary landing HBV.
+  if(model==='MRL'&&kind==='HBV'&&(from==='TopFloor'||floor==='TopFloor'))continue;
   const target=current.fields.find(f=>f.name==='K36_'+kind+floor);
   if(!target||target.cell===sourceField.cell||hallManualSelections.has(target.cell))continue;
   const el=activeInput(target.cell);
@@ -3529,7 +3581,7 @@ async function exportFinalExcel(){
 let designPreviewLoading;
 function loadDesignPreview(){
  if(window.R105_CABIN_PREVIEW?.collectDesign)return Promise.resolve(window.R105_CABIN_PREVIEW);
- if(!designPreviewLoading)designPreviewLoading=new Promise((resolve,reject)=>{const script=document.createElement('script');script.src='design-preview.js?v=R174M23Rail';script.onload=()=>window.R105_CABIN_PREVIEW?.collectDesign?resolve(window.R105_CABIN_PREVIEW):reject(Error('Invalid design engine'));script.onerror=()=>{script.remove();reject(Error('Không tải được engine đồ họa.'))};document.head.append(script);}).catch(e=>{designPreviewLoading=null;throw e});
+ if(!designPreviewLoading)designPreviewLoading=new Promise((resolve,reject)=>{const script=document.createElement('script');script.src='design-preview.js?v=R174M35HBVSync';script.onload=()=>window.R105_CABIN_PREVIEW?.collectDesign?resolve(window.R105_CABIN_PREVIEW):reject(Error('Invalid design engine'));script.onerror=()=>{script.remove();reject(Error('Không tải được engine đồ họa.'))};document.head.append(script);}).catch(e=>{designPreviewLoading=null;throw e});
  return designPreviewLoading;
 }
 function designSnapshot(){const values={_model:$('model').value};for(const cell of ['C7','C8','HL_MAIN','HL_OTHER','HL_TOP',...Array.from({length:75},(_,i)=>'D'+(i+10)),...Array.from({length:15},(_,i)=>'E'+(i+70)),...Array.from({length:15},(_,i)=>'F'+(i+70))])values[cell]=activeInput(cell)?.value??currentValue(cell);return values;}

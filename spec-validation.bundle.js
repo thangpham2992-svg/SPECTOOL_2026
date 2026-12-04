@@ -313,6 +313,30 @@ window.SPEC_ITP_RULE=Object.freeze({
   return [...new Set(options)];
  }
 });
+// R174.32: HBV top-floor options use the same regulation suffix as HIP/ETP.
+window.SPEC_MRL_HBV_TOP=Object.freeze({
+ suffix(reg){return String(reg||'').trim()==='EN81-20/50'?'E2':String(reg||'').trim()==='Mitsubishi Standard'?'H2':'';},
+ isHBV(code){return /^HBV\d+-/i.test(String(code||'').trim());},
+ allowed(reg,code){const suffix=this.suffix(reg);return !!suffix&&new RegExp('^HBV[1-4]-C(?:710|720)'+suffix+'$','i').test(String(code||'').trim());},
+ // Main/other floors retain the ordinary codes from TblK36_HBV, not HIP/ETP variants.
+ ordinary(code){return /^HBV[1-4]-(?:A1010N|C716N(?:TL)?|C726N|C736N|F716N)$/i.test(String(code||'').trim());},
+ choices(reg,list,floor='TopFloor'){return list.filter(code=>/^Not supplied$/i.test(String(code).trim())||(floor==='TopFloor'?this.allowed(reg,code):this.ordinary(code)));},
+ convert(reg,code){const suffix=this.suffix(reg),m=/^(HBV[1-4]-C(?:710|720))[EH]2$/i.exec(String(code||'').trim());return suffix&&m?m[1]+suffix:'';},
+ validate(model,get){
+  if(model!=='MRL')return [];
+  const reg=get('D26'),top=get('E76'),lower=['E79','E82'].some(c=>this.isHBV(get(c)));
+  const issues=[];
+  for(const [cell,floor] of [['E79','Tầng chính / Main floor'],['E82','Tầng khác / Other floors']]){
+   const code=get(cell);
+   if(this.isHBV(code)&&!this.ordinary(code))issues.push({id:'MRL!HBVOrdinaryFloor_'+cell,cell,message:'HBV '+floor+': '+code+' không áp dụng cho tầng này; chọn HBV thông thường (N/NTL). H2/E2 chỉ dành cho Top floor.'});
+  }
+  if(!this.isHBV(top)&&!lower)return issues;
+  if(this.allowed(reg,top))return issues;
+  const suffix=this.suffix(reg);
+  return [...issues,{id:'MRL!HBVTopFloor',cell:'E76',message:'HBV tầng trên cùng / Top floor: '+(suffix?'chọn HBV*-C710'+suffix+' hoặc HBV*-C720'+suffix+' theo '+(suffix==='E2'?'EN81-20/50 (ETP)':'Mitsubishi Standard (MELCO-HIP)'):'kiểm tra tiêu chuẩn Regulation (D26)')+'.'}];
+ }
+});
+
 window.SPEC_SOURCE_CHECK=function(model,changes,db){
  window.SPEC_COP_FRONT_RULE.patchDatabase(model,db);
  const Engine=window.SpecExcelSourceEngine?.SourceEngine;
@@ -321,6 +345,7 @@ window.SPEC_SOURCE_CHECK=function(model,changes,db){
  const issues=[],unverified=[],verified=[],warnings=[],details=[],conditionCount={total:0,pass:0,fail:0,unknown:0};
  const addrPattern=/\$?([A-Z]{1,3})\$?(\d+)/g;
  const value=(sh,addr)=>eng.safe(sh,addr);
+ for(const e of window.SPEC_MRL_HBV_TOP.validate(model,cell=>{const r=value('SpecForm',cell);return r.ok?r.value:'';}))issues.push(e);
  for(const e of window.SPEC_MRL_PAINT_VALIDATE(model,cell=>{const r=value('SpecForm',cell);return r.ok?r.value:'';}))issues.push(e);
  const base=str=>typeof str==='string'?str:'';
  const featureTables=Object.fromEntries(Object.entries(db.tables||{}).filter(([k])=>/^TblFeature_/.test(k)));

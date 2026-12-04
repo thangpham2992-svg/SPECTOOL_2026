@@ -1168,7 +1168,13 @@ input:disabled,select:disabled,input[readonly],.readonly-value{background:#f0f2f
 .hall-choice-item .field.panel-preview-inline .panel-preview-gallery{grid-column:2!important;grid-row:1 / span 2!important;align-self:start!important;justify-self:center!important;width:58px!important;min-height:39px!important;margin:0!important}
 .hall-choice-item .field.panel-preview-inline .panel-preview-gallery img{width:52px!important;height:49px!important;object-fit:contain}
 .hall-choice-item .field.panel-preview-inline .panel-preview-note{grid-column:1!important;grid-row:2!important;margin:0!important;line-height:1.2!important}
-@media(max-width:510px){.hall-choice-item>.hall-qty-pair{grid-template-columns:minmax(0,1fr) 84px!important;gap:5px!important}.hall-choice-item .field.panel-preview-inline{grid-template-columns:minmax(0,1fr) 46px!important;column-gap:4px!important}.hall-choice-item .field.panel-preview-inline .panel-preview-gallery{width:46px!important}.hall-choice-item .field.panel-preview-inline .panel-preview-gallery img{width:43px!important;height:43px!important}}
+.hall-choice-item .field.panel-preview-inline.panel-preview-hbv{grid-template-columns:minmax(0,1fr) 40px!important;align-items:start!important}
+.hall-choice-item .field.panel-preview-inline.panel-preview-hbv .panel-preview-gallery{width:40px!important;min-height:44px!important;display:flex!important;align-items:flex-end!important;justify-content:center!important}
+.hall-choice-item .field.panel-preview-inline.panel-preview-hbv .panel-preview-gallery img{width:auto!important;height:auto!important;max-width:34px!important;max-height:none!important;padding:0!important;object-fit:contain!important}
+.hall-choice-item .field.panel-preview-inline.panel-preview-hbv.panel-preview-hbv-top .panel-preview-gallery{min-height:100px!important}
+.hall-choice-item .field.panel-preview-inline.panel-preview-hbv.panel-preview-hbv-lower .panel-preview-gallery{min-height:46px!important}
+.hall-choice-item .field.panel-preview-inline.panel-preview-hbv .panel-preview-note{font-size:10px!important;color:#637388!important}
+@media(max-width:510px){.hall-choice-item>.hall-qty-pair{grid-template-columns:minmax(0,1fr) 84px!important;gap:5px!important}.hall-choice-item .field.panel-preview-inline{grid-template-columns:minmax(0,1fr) 46px!important;column-gap:4px!important}.hall-choice-item .field.panel-preview-inline .panel-preview-gallery{width:46px!important}.hall-choice-item .field.panel-preview-inline .panel-preview-gallery img{width:43px!important;height:43px!important}.hall-choice-item .field.panel-preview-inline.panel-preview-hbv{grid-template-columns:minmax(0,1fr) 34px!important}.hall-choice-item .field.panel-preview-inline.panel-preview-hbv .panel-preview-gallery{width:34px!important}.hall-choice-item .field.panel-preview-inline.panel-preview-hbv .panel-preview-gallery img{width:auto!important;height:auto!important;max-width:28px!important;max-height:none!important}}
 </style>
 
 <style id="unified-alignment-58153">
@@ -1946,7 +1952,7 @@ window.SPEC_EVRC_C_RULE = Object.freeze({
  patchDatabase(window.SPEC_ENGINE_DATABASE?.MR);
 })();
 </script>
-<script src="spec-validation.bundle.js?v=R174M30SummaryITP"></script>
+<script src="spec-validation.bundle.js?v=R174M35HBVSync"></script>
 <script src="g11l1-study.bundle.js?v=R150"></script>
 <script src="feature-v02.js?v=5.8.79"></script>
 <script>/* SpecWebTool v5.3: MR mirror allowance adjustments, AES13-006 Rev AM Table 11-C, physical PDF page 26.
@@ -2193,7 +2199,7 @@ patchDatabase(window.SPEC_ENGINE_DATABASE?.MRL);
 })();
 </script>
 <script src="mrl-dimensions.bundle.js?v=R174M11"></script>
-<script src="pdf-preview.js?v=R174M2"></script><script src="app.js?v=R174M30SummaryITP"></script>
+<script src="pdf-preview.js?v=R174M2"></script><script src="app.js?v=R174M35HBVSync"></script>
 
 <script>
 const mobileCheck=document.getElementById("m-check"),mainCheck=document.getElementById("check");if(mobileCheck&&mainCheck)mobileCheck.addEventListener("click",()=>mainCheck.click());

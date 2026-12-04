@@ -109,10 +109,42 @@ async function open(values){
 let hallLoading;
 function loadHall(){
  if(window.R107_HALL_LIBRARY)return Promise.resolve(window.R107_HALL_LIBRARY);
- if(!hallLoading)hallLoading=new Promise((resolve,reject)=>{const s=document.createElement('script');s.src='design-hall-assets.js?v=R120';s.onload=()=>window.R107_HALL_LIBRARY?resolve(window.R107_HALL_LIBRARY):reject(Error('Invalid hall library'));s.onerror=()=>{s.remove();reject(Error('Không tải được thư viện cửa tầng.'))};document.head.append(s);}).catch(e=>{hallLoading=null;throw e});
+ if(!hallLoading)hallLoading=new Promise((resolve,reject)=>{const s=document.createElement('script');s.src='design-hall-assets.js?v=R174M31MainFloor';s.onload=()=>window.R107_HALL_LIBRARY?resolve(window.R107_HALL_LIBRARY):reject(Error('Invalid hall library'));s.onerror=()=>{s.remove();reject(Error('Không tải được thư viện cửa tầng.'))};document.head.append(s);}).catch(e=>{hallLoading=null;throw e});
  return hallLoading;
 }
 const absent=v=>!norm(v)||none(norm(v));
+// R174.35: reference faceplate dimensions (mm), from supplied factory drawings.
+// The controls are drawn separately, not stretched with the faceplate.
+function mrlHBVGeometry(code,level){
+ const v=norm(code).toUpperCase();
+ if(level==='top'&&/^HBV[1-4]-C(?:710|720)[EH]2$/.test(v))return {w:115,h:525,buttons:[{y:262.5,down:true}],lock:479.5};
+ if(level!=='top'&&/^HBV[1-4]-(?:A1010N|C716N(?:TL)?|C726N|C736N|F716N)$/.test(v))return {w:90,h:220,buttons:[{y:79,down:false},{y:141,down:true}],touch:v.endsWith('TL')};
+ return null;
+}
+function paintHBV(ctx,g){
+ const {w,h}=g;ctx.save();
+ const steel=ctx.createLinearGradient(0,0,w,0);steel.addColorStop(0,'#92928e');steel.addColorStop(.10,'#c6c6c1');steel.addColorStop(.48,'#a9aaa6');steel.addColorStop(.88,'#c0c1bd');steel.addColorStop(1,'#747671');
+ ctx.fillStyle=steel;ctx.strokeStyle='#666963';ctx.lineWidth=1.4;ctx.beginPath();ctx.roundRect(0,0,w,h,2);ctx.fill();ctx.stroke();
+ ctx.save();ctx.clip();ctx.lineWidth=.35;for(let x=3;x<w;x+=2.6){ctx.strokeStyle=x%5<2.6?'#ffffff22':'#33333315';ctx.beginPath();ctx.moveTo(x,1);ctx.lineTo(x,h-1);ctx.stroke();}ctx.restore();
+ for(const b of g.buttons){const x=w/2,y=b.y,r=18;const rim=ctx.createLinearGradient(x-r,y-r,x+r,y+r);rim.addColorStop(0,'#e2e2df');rim.addColorStop(.45,'#777a77');rim.addColorStop(1,'#d5d6d1');ctx.fillStyle=rim;ctx.strokeStyle='#555955';ctx.lineWidth=1.4;ctx.beginPath();ctx.arc(x,y,r,0,Math.PI*2);ctx.fill();ctx.stroke();ctx.fillStyle='#b3b5b0';ctx.beginPath();ctx.arc(x,y,r-3,0,Math.PI*2);ctx.fill();ctx.strokeStyle='#626660';ctx.lineWidth=2.4;ctx.lineCap='round';ctx.lineJoin='round';const sign=b.down?1:-1;ctx.beginPath();ctx.moveTo(x,y-8*sign);ctx.lineTo(x,y+8*sign);ctx.moveTo(x-7,y+1*sign);ctx.lineTo(x,y+8*sign);ctx.lineTo(x+7,y+1*sign);ctx.stroke();}
+ if(g.lock!=null){const x=w/2,y=g.lock;ctx.fillStyle='#c8c9c4';ctx.strokeStyle='#555955';ctx.lineWidth=1.8;ctx.beginPath();ctx.arc(x,y,10,0,Math.PI*2);ctx.fill();ctx.stroke();ctx.fillStyle='#4e514e';ctx.fillRect(x-1.8,y-5,3.6,10);}
+ ctx.restore();
+}
+function hbvPlacement(lib,level,code,pos){
+ const g=mrlHBVGeometry(code,level);if(!g)return null;
+ // Same physical scale and mounting baseline for all floors at each wall position.
+ const anchor=lib.bounds?.[pos==='A'?'hall_07_hf_hbvx_c716_r':'hall_07_hf_hbvx_c716_cr'];if(!anchor)return null;
+ const scale=pos==='A'?.185:.17,shear=pos==='A'?.12:-.12;
+ const cx=(anchor[0]+anchor[2])/2,cy=(anchor[1]+anchor[3])/2;
+ const width=g.w*scale,height=g.h*scale,left=cx-width/2,top=cy-height/2;
+ const extent=Math.abs(shear)*width/2;
+ return {g,scale,shear,cx,cy,left,top,box:[left,top-extent,left+width,top+height+extent],pos};
+}
+function paintHBVTouch(ctx,g,img,box){if(!g.touch||!img||!box)return;const [x,y,r,b]=box;ctx.drawImage(img,x,y,r-x,b-y,g.w*.15,8,g.w*.70,26);}
+function drawHallHBV(ctx,p,w,h,touchImg,touchBox){ctx.save();ctx.scale(w/405,h/570);ctx.translate(p.cx,p.cy);ctx.transform(p.scale,p.shear*p.scale,0,p.scale,0,0);ctx.translate(-p.g.w/2,-p.g.h/2);paintHBV(ctx,p.g);paintHBVTouch(ctx,p.g,touchImg,touchBox);ctx.restore();}
+async function hbvTouchImage(lib){const n='hall_08_hf_t-less_hbvx_r';if(!lib.images[n])return null;return new Promise((resolve,reject)=>{const img=new Image();img.onload=()=>resolve(img);img.onerror=reject;img.src='data:image/webp;base64,'+lib.images[n];});}
+async function hbvThumbnail(code,level){const g=mrlHBVGeometry(code,level);if(!g)return '';const c=document.createElement('canvas');c.width=Math.ceil(g.w*.18)+4;c.height=Math.ceil(g.h*.18)+4;const ctx=c.getContext('2d');ctx.translate(2,2);ctx.scale(.18,.18);paintHBV(ctx,g);if(g.touch){const lib=await loadHall();paintHBVTouch(ctx,g,await hbvTouchImage(lib),lib.bounds['hall_08_hf_t-less_hbvx_r']);}return c.toDataURL('image/png');}
+
 function hallSpec(v,lib,level='main'){
  v=normalizeDesign(v);
  const val=k=>norm(v[k]), main=level==='main', j=main?'71':'72',d=main?'73':'74',f=level==='top'?75:main?78:81;
@@ -131,7 +163,7 @@ function hallSpec(v,lib,level='main'){
  const doors=row('HallDoors',df);
  if(/DSJ1/i.test(val('E'+d))&&key==='png_co')add('hall_dsj1_co','Cửa tầng / Landing door',val('E'+d));else if(doors&&key&&doors[key]){add(doors[key]+'_r','Cửa tầng / Landing door',df);add(doors[key]+'_l','Cửa tầng / Landing door',df);}else fail('Cửa tầng / Landing door',df);
  const piv=val('E'+f),hbv=val('E'+(f+1)),indicator=val('E'+(f+2)),lantern=val(level==='top'?'HL_TOP':main?'HL_MAIN':'HL_OTHER');
- const occupied=[];
+ const occupied=[],hbvOverlays=[];
  function overlap(a,b){return a&&b&&a[0]<b[2]+2&&a[2]+2>b[0]&&a[1]<b[3]+2&&a[3]+2>b[1];}
  function place(prefix,text,label,value,touch=false){
   for(const pos of ['A','B']){const r=row(prefix+pos,text),name=r?.[key];if(!name||!Object.hasOwn(lib.images,name))continue;
@@ -145,8 +177,16 @@ function hallSpec(v,lib,level='main'){
   place('HallButtons',type+'*-'+code,'Hộp gọi tầng / Hall button',value,Boolean(m[3]));
  }
  function fixture(value){if(!absent(value))place('HallOtherfixtures',value,'Đèn báo tầng / Hall fixture',value);}
- panel(piv);panel(hbv);fixture(indicator);fixture(lantern);
- return {layers,missing,details:[['Jamb',jamb+' · '+jf],['Doors',df+' · '+val('D15')],['PIV',piv],['HBV',hbv],['PIH / PID',indicator],['Hall Lantern',lantern]]};
+ panel(piv);
+ if(v._model==='MRL'&&!absent(hbv)&&mrlHBVGeometry(hbv,level)){
+  let placed=false;
+  for(const pos of ['A','B']){const p=hbvPlacement(lib,level,hbv,pos);if(!p||occupied.some(x=>overlap(x,p.box)))continue;
+   hbvOverlays.push(p);occupied.push(p.box);placed=true;break;
+  }
+  if(!placed)fail('Hộp gọi tầng / Hall button',hbv);
+ }else panel(hbv);
+ fixture(indicator);fixture(lantern);
+ return {layers,missing,hbvOverlays,details:[['Jamb',jamb+' · '+jf],['Doors',df+' · '+val('D15')],['PIV',piv],['HBV',hbv],['PIH / PID',indicator],['Hall Lantern',lantern]]};
 }
 // Adaptive cabin rendering: MR S00 and MRL Version2 original artwork. Equipment layers remain independent.
 // Source quadrilaterals correspond to the two views of the original 705 x 570 image.
@@ -319,12 +359,12 @@ function stainlessArtwork(name,img){
 }
 function adaptiveCabin(layers,images,v){const g=cabinGeometry(v);if(!g||!(v._model==='MRL'||layers.includes('mr_ceil_S00')||layers.some(n=>layerTag(n).startsWith('rail56-'))||g.heightChanged))return null;const c=cabinCanvas(),ctx=c.getContext('2d');ctx.fillStyle='#fff';ctx.fillRect(0,0,705,570);const meshes=cabinViews.map(view=>cabinMesh(view,g));const fixtures=[];let lamp=null,mask=null;for(let j=0;j<layers.length;j++){const n=layers[j],base=baseLayerName(n),img=stainlessArtwork(base,images[j]);if(base==='mask_car'){mask=img;continue;}if(/cop|hand|mirr|touch/i.test(base)){fixtures.push({n,base,img});continue;}if(base==='mr_ceil_S00'){lamp=isolateS00(img);ctx.drawImage(lamp.c,0,0);continue;}ctx.drawImage(img,0,0,705,570);}const entrance=entranceMap(g,norm(v.D15));warpCabin(c,meshes,entrance);for(const {n,base,img} of fixtures){const tag=layerTag(n),pair=(tag==='rail56-top'?-1:tag==='rail56-bottom'?1:0);if(/hand_f_/i.test(base)){drawRearRail(ctx,img,cabinViews[1],meshes[1],g,pair);}else if(/hand_[lr]_/i.test(base)){meshes.forEach(m=>drawSideRail(ctx,img,m,pair));}else cabinViews.forEach((view,i)=>{if((g.heightRatio!==1||g.scale!==1)&&/^car_100_.*_cop_/i.test(base)&&norm(v.D60)==='Side'&&drawFullHeightSideCOP(ctx,img,meshes[i]))return;drawFixture(ctx,img,view,meshes[i],g.scale,i===0&&/cop|touch/i.test(base)?entrance:null);});}if(lamp)cabinViews.forEach((view,i)=>{const m=meshes[i],p=lamp.patches[i],cx=(m.dst[0][0]+m.dst[1][0])/2;const top=m.dst[0][1],bottom=m.dst[4][1];const positions=g.two?[.31,.76]:[.57];for(const t of positions){const z=g.two?mix(1.0,g.scale*.80,t):mix(1,g.scale,.57);const ww=p.width*z*m.fit,hh=p.height*z*m.fit;ctx.drawImage(p,cx-ww/2,mix(top,bottom,t)-hh/2,ww,hh);}});if(mask)ctx.drawImage(mask,0,0);return c;}
 
-async function composite(layers,lib,w,h,v){
+async function composite(layers,lib,w,h,v,hbvOverlays=[]){
  if(layers.includes('hall_dsj1_co')){w*=2;h*=2;}
  const canvas=document.createElement('canvas');canvas.width=w;canvas.height=h;const ctx=canvas.getContext('2d');ctx.fillStyle='#fff';ctx.fillRect(0,0,w,h);
  const images=await Promise.all(layers.map(name=>new Promise((resolve,reject)=>{const base=baseLayerName(name),img=new Image();img.onload=()=>resolve(img);img.onerror=()=>reject(Error('Không đọc được ảnh: '+base));img.src='data:image/webp;base64,'+lib.images[base];})));
  if(w===705&&h===570&&v){const adaptive=adaptiveCabin(layers,images,v);if(adaptive)return adaptive.toDataURL('image/png');}
- ctx.imageSmoothingEnabled=true;ctx.imageSmoothingQuality='high';for(let i=0;i<images.length;i++)ctx.drawImage(w===705&&h===570&&v?stainlessArtwork(layers[i],images[i]):images[i],0,0,w,h);return canvas.toDataURL('image/png');
+ ctx.imageSmoothingEnabled=true;ctx.imageSmoothingQuality='high';for(let i=0;i<images.length;i++)ctx.drawImage(w===705&&h===570&&v?stainlessArtwork(layers[i],images[i]):images[i],0,0,w,h);const touchImg=hbvOverlays.some(p=>p.g.touch)?await hbvTouchImage(lib):null;for(const p of hbvOverlays)drawHallHBV(ctx,p,w,h,touchImg,lib.bounds?.['hall_08_hf_t-less_hbvx_r']);return canvas.toDataURL('image/png');
 }
 function designKey(v){
  const grade=norm(v[v._model==='MR'?'D44':'D40']);
@@ -338,7 +378,7 @@ function designKey(v){
 async function collectDesign(v){
  v=normalizeDesign(v);
  const items=[];
- async function item(title,details,load,resolve,w,h){const o={title,details,missing:[],src:''};items.push(o);try{const lib=await load();const plan=resolve(lib);o.missing=plan.missing;if(plan.details)o.details=plan.details;if(!o.missing.length)o.src=await composite(plan.layers,lib,w,h,v);}catch(e){o.missing=[{name:'Thư viện / Library',value:e.message}];}return o;}
+ async function item(title,details,load,resolve,w,h){const o={title,details,missing:[],src:''};items.push(o);try{const lib=await load();const plan=resolve(lib);o.missing=plan.missing;if(plan.details)o.details=plan.details;if(!o.missing.length)o.src=await composite(plan.layers,lib,w,h,v,plan.hbvOverlays);}catch(e){o.missing=[{name:'Thư viện / Library',value:e.message}];}return o;}
  const val=k=>norm(v[k]);
  const cabinDetails=[['Ceiling',val('D41')+' · '+val('D42')],['Doors',[val('D46'),val('D46')==='Painted'?val('D47'):/Laminated|Pattern-printed/.test(val('D46'))?val('D48'):'',val('D15')].filter(Boolean).join(' · ')],['Walls',[val('D43'),val('D43')==='Painted'?val('D44'):/Laminated|Pattern-printed/.test(val('D43'))?val('D45'):''].filter(Boolean).join(' · ')],['Transom',[val('D49'),val('D49')==='Painted'?val('D50'):/Laminated|Pattern-printed/.test(val('D49'))?val('D51'):''].filter(Boolean).join(' · ')],['Front return',[val('D52'),val('D52')==='Painted'?val('D53'):''].filter(Boolean).join(' · ')],['Kick plate',val('D54')],['Flooring (reference)', floorLabel(v._floor)],['COP',val('D59')+'-'+val('D61')],['Handrails',val('D64')+' · '+val('D65')],['Mirror',val('D66')]];
  await item('Cabin / Phòng thang',cabinDetails,async()=>{await loadLibrary();return library();},lib=>resolveSpec(v,lib),705,570);
@@ -348,7 +388,7 @@ async function collectDesign(v){
   if(level==='top'&&v._model==='MR')continue;
   if(level==='other'&&Number(v.D18)===2&&v._model!=='MR')continue;
   const main=level==='main',j=main?'71':'72',d=main?'73':'74',f=level==='top'?75:main?78:81;
-  const signature=JSON.stringify(['D'+j,'E'+j,'F'+j,'E'+d,'F'+d,'E'+f,'E'+(f+1),'E'+(f+2),level==='top'?'HL_TOP':main?'HL_MAIN':'HL_OTHER'].map(val));
+  const signature=JSON.stringify([v._model==='MRL'&&mrlHBVGeometry(val('E'+(f+1)),level)?.h||0,...['D'+j,'E'+j,'F'+j,'E'+d,'F'+d,'E'+f,'E'+(f+1),'E'+(f+2),level==='top'?'HL_TOP':main?'HL_MAIN':'HL_OTHER'].map(val)]);
   if(seen.has(signature)){seen.get(signature).title+=' · '+title;continue;}
   const o=await item(title,[],loadHall,lib=>hallSpec(v,lib,level),405,570);seen.set(signature,o);
  }
@@ -396,11 +436,13 @@ function designMarkup(items,v,onlyVi=false){
  const content=o=>o.src?'<img width="'+(o===items[0]?705:405)+'" height="570" alt="'+e(o.title)+'" src="'+o.src+'">'+details(o):'';
  const cabin=items[0];
  const halls=items.slice(1).filter(o=>o.src);
+ const omitted=items.slice(1).filter(o=>!o.src&&o.missing.length);
+ const hallNotice=omitted.length?'<p class="design-note">'+omitted.map(o=>floorTitle(o.title)+': '+bilingual('Chưa có hình minh họa','Artwork unavailable')+' ('+e(o.missing.map(m=>m.value).join(', '))+')').join(' · ')+'</p>':'';
  const hallBlock=halls.length?'<div class="design-section hall-section"><h2>'+bilingual('II. Phối cảnh cửa tầng','Landing design')+'</h2><div class="r107-halls'+(halls.length===1?' one':halls.length===2?' two':' three')+'">'+halls.map(o=>'<div class="r107-hall"><h3>'+floorTitle(o.title)+'</h3><div class="r107-hallbody">'+content(o)+'</div></div>').join('')+'</div></div>':'';
  return '<div class="r107-design'+(cabin.src?(halls.length?'':' only-cabin'):' only-hall')+'"><div class="design-meta"><b>'+bilingual('Công trình','Project')+':</b> '+e(v.C7)+' &nbsp; <b>'+bilingual('Hạng mục','Item')+':</b> '+e(v.C8)+(v._location?' &nbsp; <b>'+bilingual('Vị trí','Location')+':</b> '+e(v._location):'')+'<br><b>'+bilingual('Mã hiệu','Model')+':</b> '+(v._model==='MR'?'NEXIEZ-MR':'NEXIEZ-MRL Version2')+'</div>'+
   (cabin.src?'<div class="design-section cabin-section"><h2>'+bilingual('I. Phối cảnh cabin','Cabin design')+'</h2><div class="r107-cabin">'+content(cabin)+'</div></div>':'')+
-  hallBlock+
-  '<p class="design-note">'+bilingual('Hình ảnh mô phỏng nội thất, không thể hiện tỷ lệ và kích thước thực tế.','Interior simulation images, not showing actual scale or dimensions.')+'</p></div>';
+  hallBlock+hallNotice+
+  '<p class="design-note">'+bilingual('Hình ảnh mô phỏng nội thất, không thể hiện tỷ lệ và kích thước thực tế.','Interior simulation images, not showing actual scale or dimensions.')+(v._model==='MRL'&&halls.some(o=>o.details.some(([k,x])=>k==='HBV'&&shown(x)))?' '+bilingual('HBV: mô phỏng theo kích thước mặt hộp tham chiếu.','HBV: simulated using reference faceplate dimensions.'):'')+'</p></div>';
 }
 async function openCombined(v){
  const old=document.getElementById('r107-design-dialog');old?.close();old?.remove();
@@ -411,6 +453,6 @@ async function openCombined(v){
  async function draw(){const g=++generation;selectedFloor=select.value;body.textContent='Đang render…';try{const items=await collectDesign({...v,_floor:selectedFloor});if(!d.isConnected||g!==generation)return;body.innerHTML='<style>'+designCSS+'</style><h2>Render Design · A4 Portrait</h2>'+designMarkup(items,v);const missing=items.filter(x=>!x.src&&x.missing.length);if(missing.length){const warning=node('details','','margin-top:10px;color:#77541c;font-size:12px');warning.append(node('summary','Chi tiết chưa có đồ họa / Missing artwork'));for(const item of missing)warning.append(node('p',item.title+': '+item.missing.map(m=>m.name+' · '+m.value).join('; ')));body.append(warning);}}catch(e){if(g===generation)body.textContent=e.message;}}
  select.onchange=draw;await draw();
 }
-window.R105_CABIN_PREVIEW={open:openCombined,resolveSpec,hallSpec,collectDesign,designMarkup,designCSS,designKey,adaptiveCabin,cabinGeometry};
+window.R105_CABIN_PREVIEW={open:openCombined,resolveSpec,hallSpec,collectDesign,designMarkup,designCSS,designKey,adaptiveCabin,cabinGeometry,mrlHBVGeometry,hbvThumbnail};
 
 })();
