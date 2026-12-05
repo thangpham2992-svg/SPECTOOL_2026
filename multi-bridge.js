@@ -124,7 +124,12 @@ window.addEventListener('message',async event=>{
    const floor=flooringAddresses(),thickness=Number(String(currentValue(floor.type)).match(/\((\d+(?:\.\d+)?)\s*mm\)/i)?.[1]);
    const weight=computedFlooringWeight();
    if(reply.result.length)reply.result[0].flooringLimits={weight,thickness};
-   }else if(data.action==='designSnapshot'){reply.result=designSnapshot();
+    }else if(data.action==='interiorPrint'){
+   const {entries,onlyVi,title}=data.payload,engine=await loadDesignPreview(),markups=[];
+   // Keep one complete design per column so no item or location can be lost.
+   for(const {v} of entries){const items=await engine.collectDesign(v);markups.push(engine.designMarkup(items,v,onlyVi,true));}
+   reply.result=window.SPEC_PRINT_LAYOUT.interiorFromDesign(markups,engine.designCSS,onlyVi,title);
+  }else if(data.action==='designSnapshot'){reply.result=designSnapshot();
   }else if(data.action==='summaryPrint'){
    const book=await buildPairBook(data.payload,false,true);let design=null;
    const entries=data.payload.filter(x=>x.designValues);

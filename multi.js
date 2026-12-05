@@ -58,7 +58,7 @@ window.addEventListener('message',async e=>{
 function createFrame(name,frameModel){
  const frame=make('iframe');frame.title=name;frame.hidden=true;
  const ready=new Promise(resolve=>frame.addEventListener('load',resolve,{once:true}));
- frame.src='spec.html?v=R174M41DSJ1Glass&model='+frameModel;document.querySelector('main').append(frame);
+ frame.src='spec.html?v=R174M46InteriorPDF&model='+frameModel;document.querySelector('main').append(frame);
  return {name,model:frameModel,frame,ready,location:{text:""},commercial:{},hoistwayPartition:false,ownerFlooring:false};
 }
 function add(){
@@ -999,6 +999,27 @@ async function run(format){
 
  }catch(e){window.SPEC_PDF_PREVIEW.close(preview);status(e.message);main.inert=false;await checkPopup('Không thể hoàn tất kiểm tra hoặc xuất file',[{car:{name:''},errors:[e.message]}])}finally{main.inert=false;if(el('checkExportTitle').textContent==='Đang kiểm tra Spec')status('Đã đóng kiểm tra Spec.')}
 }
+async function exportInteriorPdf(){
+ const buttons=['desktop-export-cabin','exportCabin','m-cabin'].map(el).filter(Boolean);
+ if(!cars.length||buttons.some(b=>b.disabled))return;
+ const main=document.querySelector('main'),host=window.SPEC_PDF_PREVIEW;
+ let popup=null;buttons.forEach(b=>b.disabled=true);main.inert=true;
+ try{
+  if(!host)throw Error('Thiếu module PDF Preview.');
+  popup=host.reserve();const targets=[...cars],entries=[],onlyVi=el('only-vi').checked;
+  const base=projectExportName(project.get('C7')||'Cabin')+'_Interior';
+  for(const car of targets){
+   status('Đang đọc nội thất '+car.name+'…');
+   const v=await request(car,'designSnapshot');
+   entries.push({v:{...v,C7:project.get('C7')||v.C7,C8:car.name,_floor:el('r122-design-floor')?.value,_location:car.location.text}});
+  }
+  status('Đang dựng PDF nội thất…');
+  const html=await request(targets[0],'interiorPrint',{entries,onlyVi,title:base});
+  host.show(html,base,popup);status('Đã mở PDF nội thất. Chọn In / Save as PDF để lưu.');
+ }catch(e){host?.close(popup);status('Không thể xuất PDF nội thất: '+e.message);alert('Không thể xuất PDF nội thất. '+e.message);}
+ finally{main.inert=false;buttons.forEach(b=>b.disabled=false);}
+}
+for(const id of ['desktop-export-cabin','exportCabin','m-cabin'])el(id)?.addEventListener('click',exportInteriorPdf);
 for(const id of ['check','desktop-check-floating','m-check'])el(id).onclick=()=>run('check');
 for(const id of ['exportBook','desktop-export-xlsx','m-xlsx'])el(id).onclick=()=>run('xlsx');
 for(const id of ['exportPdf','desktop-export-pdf','m-pdf'])el(id).onclick=()=>run('pdf');

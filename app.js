@@ -3591,10 +3591,25 @@ async function exportFinalExcel(){
 let designPreviewLoading;
 function loadDesignPreview(){
  if(window.R105_CABIN_PREVIEW?.collectDesign)return Promise.resolve(window.R105_CABIN_PREVIEW);
- if(!designPreviewLoading)designPreviewLoading=new Promise((resolve,reject)=>{const script=document.createElement('script');script.src='design-preview.js?v=R174M41DSJ1Glass';script.onload=()=>window.R105_CABIN_PREVIEW?.collectDesign?resolve(window.R105_CABIN_PREVIEW):reject(Error('Invalid design engine'));script.onerror=()=>{script.remove();reject(Error('Không tải được engine đồ họa.'))};document.head.append(script);}).catch(e=>{designPreviewLoading=null;throw e});
+ if(!designPreviewLoading)designPreviewLoading=new Promise((resolve,reject)=>{const script=document.createElement('script');script.src='design-preview.js?v=R174M46InteriorPDF';script.onload=()=>window.R105_CABIN_PREVIEW?.collectDesign?resolve(window.R105_CABIN_PREVIEW):reject(Error('Invalid design engine'));script.onerror=()=>{script.remove();reject(Error('Không tải được engine đồ họa.'))};document.head.append(script);}).catch(e=>{designPreviewLoading=null;throw e});
  return designPreviewLoading;
 }
-function designSnapshot(){const values={_model:$('model').value};for(const cell of ['C7','C8','HL_MAIN','HL_OTHER','HL_TOP',...Array.from({length:75},(_,i)=>'D'+(i+10)),...Array.from({length:15},(_,i)=>'E'+(i+70)),...Array.from({length:15},(_,i)=>'F'+(i+70))])values[cell]=activeInput(cell)?.value??currentValue(cell);return values;}
+function designSnapshot(){const values={_model:$('model').value,_sdeOne:sourceFeatureRows().some(f=>/^SDE - One Side$/i.test(f.code)&&featureIsSelected(f)),_sdeBoth:sourceFeatureRows().some(f=>/^SDE - Both Sides$/i.test(f.code)&&featureIsSelected(f))};for(const cell of ['C7','C8','HL_MAIN','HL_OTHER','HL_TOP',...Array.from({length:75},(_,i)=>'D'+(i+10)),...Array.from({length:15},(_,i)=>'E'+(i+70)),...Array.from({length:15},(_,i)=>'F'+(i+70))])values[cell]=activeInput(cell)?.value??currentValue(cell);return values;}
+async function exportInteriorPdf(){
+ const buttons=['desktop-export-cabin','m-cabin'].map(id=>$(id)).filter(Boolean);
+ if(buttons.some(b=>b.disabled))return;
+ const v=designSnapshot(),onlyVi=Boolean($('only-vi')?.checked),host=window.SPEC_PDF_PREVIEW;
+ let popup=null;buttons.forEach(b=>b.disabled=true);
+ try{
+  if(!host)throw Error('Thiếu module PDF Preview.');
+  popup=host.reserve();status('Đang tạo PDF nội thất…');
+  const engine=await loadDesignPreview(),items=await engine.collectDesign(v);
+  const title=projectExportName(v.C7)+'_'+projectExportName(v.C8||v._model)+'_Interior';
+  const html=window.SPEC_PRINT_LAYOUT.interiorFromDesign([engine.designMarkup(items,v,onlyVi,true)],engine.designCSS,onlyVi,title);
+  host.show(html,title,popup);status('Đã mở PDF nội thất. Chọn In / Save as PDF để lưu.','ok');
+ }catch(e){host?.close(popup);status('Không thể xuất PDF nội thất: '+e.message,'error');alert('Không thể xuất PDF nội thất. '+e.message);}
+ finally{buttons.forEach(b=>b.disabled=false);}
+}
 async function exportFinalPdf(){
  const button=$('final-pdf');if(!button||button.disabled)return;
  if(!canExportBriefly())return;
@@ -3747,6 +3762,7 @@ if(desktopFloatingCheck){
 $('working').onclick=exportWorking;
 $('final-xlsx').onclick=exportFinalExcel;
 $('final-pdf').onclick=exportFinalPdf;
+for(const id of ['desktop-export-cabin','m-cabin'])$(id)?.addEventListener('click',exportInteriorPdf);
 // v5.8.231: floating quick exports must invoke the SAME validated export
 // handlers as the main toolbar (no duplicated export logic or bypass).
 for(const [quickId,sourceId] of [

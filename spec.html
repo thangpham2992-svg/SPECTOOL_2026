@@ -1534,6 +1534,8 @@ body .workspace .desktop-check-float{display:none!important}
  body .workspace .mobile-actions #m-pdf{background:#bd3435;color:white}
  body>.workspace{padding-bottom:calc(85px + env(safe-area-inset-bottom,0px))!important}
 }
+#quick-tools .qt-cabin{background:#eaf2fa;color:#235680;border-color:#bbd2e6}
+@media screen and (max-width:1099px){body .workspace .mobile-actions{grid-template-columns:repeat(4,minmax(0,1fr))}body .workspace .mobile-actions #m-cabin{background:#235680;color:white}body .workspace .mobile-actions button{font-size:11px;padding:6px 3px}}
 @media print{#quick-tools,body .workspace .mobile-actions{display:none!important}}
 </style>
 </head>
@@ -1545,14 +1547,14 @@ body .workspace .desktop-check-float{display:none!important}
 <section class="project-box"><h2 class="project-heading">Thông tin công trình / Project information</h2><div id="project-fields" class="project-grid"></div></section>
 <section class="leadtime-check" id="product-leadtime" aria-live="polite"><div class="leadtime-label">Product Lead Time (ETD)</div><div class="leadtime-main"><strong id="leadtime-days">—</strong><div id="leadtime-reasons" class="leadtime-reasons">Đang đọc thông số / Evaluating specification</div></div></section>
 <section class="action-panel"><label class="tech-export-choice" for="only-vi"><input id="only-vi" type="checkbox"><span><strong>Vietnamese Only</strong></span></label><label class="tech-export-choice" for="export-tech-details"><input id="export-tech-details" type="checkbox"><span><strong>Trích xuất chi tiết – Động cơ, độ ồn, chiều dày…</strong></span></label><div class="toolbar"><button class="btn btn-secondary" id="render-cabin-top" type="button" hidden style="display:none;background:#eef6ff;color:#1f4f82;border:1px solid #9abce0;white-space:nowrap;font-weight:700" title="Xem phối cảnh cabin và cửa tầng / Cabin and landing design">Render Design A4</button><button class="btn btn-primary" id="check" type="button">✓ Kiểm tra Spec / Check Spec</button><i class="toolbar-sep" aria-hidden="true"></i><div class="export-buttons"><button class="btn btn-secondary branded-export branded-excel" id="final-xlsx" type="button" title="Xuất Excel (.xlsx)"><span class="export-button-label">Xuất Excel (.xlsx)</span></button><button class="btn btn-secondary branded-export branded-pdf" id="final-pdf" type="button" title="Xuất A4 PDF"><span class="export-button-label">Xuất A4 PDF</span></button></div></div><div id="check-top" class="check-top" aria-live="polite" role="status">Chưa kiểm tra / Not checked</div><div id="check-issues" aria-live="polite"></div></section>
-<aside id="quick-tools" aria-label="Công cụ nhanh"><div id="quick-tools-panel"><div class="qt-head">Công cụ</div><input id="quick-tools-search" type="search" placeholder="Tìm kiếm (ITV, COP…)" aria-label="Tìm thông số"><div id="quick-tools-results" aria-live="polite"></div><button type="button" class="qt-action qt-check" id="desktop-check-floating">✓ Kiểm tra Spec</button><label><input type="checkbox" id="qt-vi">Chỉ tiếng Việt</label><label><input type="checkbox" id="qt-detail">Thông số chi tiết</label><button type="button" class="qt-action qt-excel" id="desktop-export-xlsx">Export XLS</button><button type="button" class="qt-action qt-pdf" id="desktop-export-pdf">Export PDF</button></div></aside>
+<aside id="quick-tools" aria-label="Công cụ nhanh"><div id="quick-tools-panel"><div class="qt-head">Công cụ</div><input id="quick-tools-search" type="search" placeholder="Tìm kiếm (ITV, COP…)" aria-label="Tìm thông số"><div id="quick-tools-results" aria-live="polite"></div><button type="button" class="qt-action qt-check" id="desktop-check-floating">✓ Kiểm tra Spec</button><label><input type="checkbox" id="qt-vi">Chỉ tiếng Việt</label><label><input type="checkbox" id="qt-detail">Thông số chi tiết</label><button type="button" class="qt-action qt-excel" id="desktop-export-xlsx">Export XLS</button><button type="button" class="qt-action qt-pdf" id="desktop-export-pdf">Export PDF</button><button type="button" class="qt-action qt-cabin" id="desktop-export-cabin">Export PDF (Interior)</button></div></aside>
 <nav class="spec-nav" id="spec-nav" aria-label="Điều hướng nhóm thông số / Sections"></nav>
 <div class="fields-root" id="fields"></div>
 <section class="features-panel"><h2 class="section-heading">V. Các tính năng / Features</h2><div id="feature-tabs" class="feature-tabs"></div><div class="feature-list" id="features"></div></section>
 <div class="hidden-internal" aria-hidden="true"><span id="numfields"></span><span id="numvalid"></span><span id="numtables"></span><div id="formula-audit"></div></div>
 <div class="footer">MITSUBISHI ELECTRIC VIETNAM · SPEC ENGINEERING</div>
 
-<div class="mobile-actions" aria-label="Thao tác nhanh"><button id="m-check" type="button">✓ Check Spec</button><button id="m-xlsx" type="button">Excel .xlsx</button><button id="m-pdf" type="button">A4 PDF</button></div>
+<div class="mobile-actions" aria-label="Thao tác nhanh"><button id="m-check" type="button">✓ Check Spec</button><button id="m-xlsx" type="button">Excel .xlsx</button><button id="m-pdf" type="button">A4 PDF</button><button id="m-cabin" type="button" aria-label="Export PDF (Interior)">PDF Interior</button></div>
 </main>
 
 <div id="ny40-popup" aria-hidden="true">
@@ -1952,7 +1954,7 @@ window.SPEC_EVRC_C_RULE = Object.freeze({
  patchDatabase(window.SPEC_ENGINE_DATABASE?.MR);
 })();
 </script>
-<script src="spec-validation.bundle.js?v=R174M41DSJ1Glass"></script>
+<script src="spec-validation.bundle.js?v=R174M46InteriorPDF"></script>
 <script src="g11l1-study.bundle.js?v=R150"></script>
 <script src="feature-v02.js?v=5.8.79"></script>
 <script>/* SpecWebTool v5.3: MR mirror allowance adjustments, AES13-006 Rev AM Table 11-C, physical PDF page 26.
@@ -2109,7 +2111,7 @@ window.SPEC_MIRROR_RULES={weights,source,models,allOptions,adjustment,fixDatabas
 })();
 </script>
 <script src="export-engine.js?v=R174M30SummaryITP"></script>
-<script src="print-layout.js?v=R174M27HeaderMerge"></script>
+<script src="print-layout.js?v=R174M46InteriorPDF"></script>
 <script src="design-reference.bundle.js?v=R150"></script>
 <script>/* v5.8.25 — material finish rules. User-approved per-model codes only. */
 (function(){'use strict';
@@ -2199,11 +2201,11 @@ patchDatabase(window.SPEC_ENGINE_DATABASE?.MRL);
 })();
 </script>
 <script src="mrl-dimensions.bundle.js?v=R174M11"></script>
-<script src="pdf-preview.js?v=R174M2"></script><script src="app.js?v=R174M41DSJ1Glass"></script>
+<script src="pdf-preview.js?v=R174M2"></script><script src="app.js?v=R174M46InteriorPDF"></script>
 
 <script>
 const mobileCheck=document.getElementById("m-check"),mainCheck=document.getElementById("check");if(mobileCheck&&mainCheck)mobileCheck.addEventListener("click",()=>mainCheck.click());
 </script>
-<script src="pair.js?v=R174M30SummaryITP"></script><script src="multi-bridge.js?v=R160"></script></body></html>
+<script src="pair.js?v=R174M30SummaryITP"></script><script src="multi-bridge.js?v=R174M46InteriorPDF"></script></body></html>
 
 <!-- 5.8.195: EN81-72 and BufferCap remain hidden until re-enabled. -->
