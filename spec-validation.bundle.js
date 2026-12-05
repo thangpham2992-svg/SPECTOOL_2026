@@ -343,6 +343,21 @@ window.SPEC_MRL_HBV_TOP=Object.freeze({
  }
 });
 
+// R174.40: Large Window follows the same car-door SDE combinations as DSJ1.
+// Independent of landing door selection; retain original JJ/HH/operation checks.
+window.SPEC_LARGE_WINDOW_SDE=Object.freeze({
+ applies(finish){return /Large[\s-]*Window/i.test(String(finish??''));},
+ kind(type){return String(type??'').trim().toUpperCase().replace(/^2SL$/,'2S');},
+ note(type){const k=this.kind(type);return k==='CO'?'Large Window CO: SDE No / Both Sides.':k==='2S'?'Large Window 2S: SDE No / One Side.':'';},
+ check(finish,type,one,both){
+  if(!this.applies(finish))return null;
+  const k=this.kind(type);
+  if(!(one&&both||k==='CO'&&one||k==='2S'&&both))return null;
+  const target=k==='CO'&&one?'one':k==='2S'&&both?'both':one?'one':'both';
+  return {target,message:'Sửa SDE trước / Correct SDE first. '+(this.note(type)||'Large Window: chọn tối đa một loại SDE / Select only one SDE type.')+(one&&both?' Không chọn đồng thời hai loại SDE / Do not select both.':'')};
+ }
+});
+
 window.SPEC_SOURCE_CHECK=function(model,changes,db){
  window.SPEC_COP_FRONT_RULE.patchDatabase(model,db);
  const Engine=window.SpecExcelSourceEngine?.SourceEngine;
@@ -1014,6 +1029,10 @@ window.SPEC_SOURCE_CHECK=function(model,changes,db){
   };
   const finish=door.ok?String(door.value||''):'';
   const dsj1=/DSJ1/i.test(finish),ds1=!dsj1&&/\bDS1\b/i.test(finish);
+  if(type.ok){
+   const sde=window.SPEC_LARGE_WINDOW_SDE.check(finish,type.value,checked(oneCell),checked(bothCell));
+   if(sde)issue('Feature!LargeWindow-SDE',sde.target==='one'?oneCell:bothCell,sde.message);
+  }
   if((dsj1||model==='MRL'&&ds1)&&type.ok){
    const kind=String(type.value||'').trim().toUpperCase();
    const one=checked(oneCell),both=checked(bothCell);

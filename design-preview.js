@@ -392,15 +392,15 @@ function stainlessArtwork(name,img){
  ctx.putImageData(data,0,0);susToneCache.set(img,c);return c;
 }
 // Glass is projected onto each original wall before the original COP/handrail layers.
-// The visual glazing trim is illustrative (nominal 8 mm); frame target 60 mm.
+// Illustrative aluminum bead 8 mm; wider NY-40 stainless borders and center band.
 function glazingPainter(ctx){
  const poly=pts=>{ctx.beginPath();ctx.moveTo(...pts[0]);for(const p of pts.slice(1))ctx.lineTo(...p);ctx.closePath();};
- function pane(map,x0,y0,x1,y1,W,H){
+ function pane(map,x0,y0,x1,y1,W,H,existingFrame=false){
   if(x1<=x0||y1<=y0)return;
   const quad=(a,b,c,d)=>[[a,b],[c,b],[c,d],[a,d]].map(map);
-  const outer=quad(x0,y0,x1,y1),tx=Math.min(8/W,(x1-x0)/5),ty=Math.min(8/H,(y1-y0)/5),inner=quad(x0+tx,y0+ty,x1-tx,y1-ty);
+  const outer=quad(x0,y0,x1,y1),tx=Math.min(8/W,(x1-x0)/5),ty=Math.min(8/H,(y1-y0)/5),inner=existingFrame?outer:quad(x0+tx,y0+ty,x1-tx,y1-ty);
   // Aluminum glazing bead, not a second wide stainless frame.
-  poly(outer);ctx.fillStyle='#aeb6b9';ctx.fill();ctx.strokeStyle='#50595d';ctx.lineWidth=.65;ctx.stroke();
+  if(!existingFrame){poly(outer);ctx.fillStyle='#aeb6b9';ctx.fill();ctx.strokeStyle='#50595d';ctx.lineWidth=.65;ctx.stroke();}
   ctx.save();poly(inner);ctx.clip();
   const xs=inner.map(p=>p[0]),ys=inner.map(p=>p[1]),top=Math.min(...ys),bottom=Math.max(...ys),minX=Math.min(...xs),maxX=Math.max(...xs);
   const grad=ctx.createLinearGradient(0,top,0,bottom);grad.addColorStop(0,'#c4d1d5');grad.addColorStop(.45,'#b5c3c8');grad.addColorStop(1,'#8fa1aa');ctx.fillStyle=grad;ctx.fillRect(minX,top,maxX-minX,bottom-top);
@@ -410,18 +410,38 @@ function glazingPainter(ctx){
   strip(x0+w*.68,y0,x0+w*.70,y1,'rgba(82,103,115,.15)');
   strip(x0,y0+h*.63,x1,y0+h*.65,'rgba(83,100,111,.18)');
   strip(x0+w*.08,y0,x0+w*.13,y1,'rgba(240,247,248,.14)');
-  ctx.restore();poly(inner);ctx.strokeStyle='rgba(232,238,239,.75)';ctx.lineWidth=.6;ctx.stroke();
+  ctx.restore();if(!existingFrame){poly(inner);ctx.strokeStyle='rgba(232,238,239,.75)';ctx.lineWidth=.6;ctx.stroke();}
  }
  return pane;
+}
+// R174.41: preserve the original DSJ1 door art and its black glazing seals.
+// Only the inner glass area receives the same simulated see-through finish as Large Window.
+const dsj1GlassCache=new WeakMap();
+function dsj1Artwork(name,img){
+ const n=baseLayerName(name);
+ const quads=n==='car_dsj1_co'?[
+  [[148,175],[202,175],[202,439],[148,439]],
+  [[214,175],[268,175],[268,439],[214,439]]
+ ]:n==='hall_dsj1_co'?[
+  [[260,324],[363,318],[363,936],[260,926]],
+  [[402,316],[512,309],[512,950],[402,940]]
+ ]:null;
+ if(!quads)return img;
+ if(dsj1GlassCache.has(img))return dsj1GlassCache.get(img);
+ const c=document.createElement('canvas');c.width=img.naturalWidth||img.width;c.height=img.naturalHeight||img.height;
+ const ctx=c.getContext('2d');ctx.drawImage(img,0,0,c.width,c.height);
+ const pane=glazingPainter(ctx),unit=[[0,0],[1,0],[1,1],[0,1]];
+ for(const quad of quads){const h=projective(unit,quad);pane(p=>project(p,h),0,0,1,1,1,1,true);}
+ dsj1GlassCache.set(img,c);return c;
 }
 function drawNY40Glazing(ctx,meshes,g,v){
  const code=ny40Code(v),size=largeWindow(v);if(!code&&!size)return;
  const [left,rear,right]=ny40Walls[code]||[false,false,false],height=g.heightValid?g.hl:2200,pane=glazingPainter(ctx);
  function wall(mesh,face,W,side,frontView){
-  const map=p=>project(project(p,face.fromWall),face.forward),fx=60/W,fy=60/height;
+  const map=p=>project(project(p,face.fromWall),face.forward),fx=80/W,topInset=90/height,bottomInset=110/height;
   // Rails remain at their original physical mounting height, around 880 mm.
-  const center=1-880/height,half=95/height;
-  const rows=[[fy,center-half],[center+half,1-fy]];
+  const center=1-880/height,half=110/height;
+  const rows=[[topInset,center-half],[center+half,1-bottomInset]];
   // Preserve the original COP-bearing vertical stainless strip on both side walls.
   // The original perspective artwork has different projected positions in each view.
   const spans=side?(frontView?[[fx,.40-fx],[.86+fx,1-fx]]:[[fx,.14-fx],[.60+fx,1-fx]]):[[fx,1-fx]];
@@ -443,7 +463,7 @@ function adaptiveCabin(layers,images,v){const g=cabinGeometry(v);if(g)g.ny40=ny4
 async function composite(layers,lib,w,h,v,hbvOverlays=[],doorWindow=null){
  if(layers.includes('hall_dsj1_co')){w*=2;h*=2;}
  const canvas=document.createElement('canvas');canvas.width=w;canvas.height=h;const ctx=canvas.getContext('2d');ctx.fillStyle='#fff';ctx.fillRect(0,0,w,h);
- const images=await Promise.all(layers.map(name=>new Promise((resolve,reject)=>{const base=baseLayerName(name),img=new Image();img.onload=()=>resolve(img);img.onerror=()=>reject(Error('Không đọc được ảnh: '+base));img.src='data:image/webp;base64,'+lib.images[base];})));
+ const images=await Promise.all(layers.map(name=>new Promise((resolve,reject)=>{const base=baseLayerName(name),img=new Image();img.onload=()=>resolve(dsj1Artwork(base,img));img.onerror=()=>reject(Error('Không đọc được ảnh: '+base));img.src='data:image/webp;base64,'+lib.images[base];})));
  if(w===705&&h===570&&v){const adaptive=adaptiveCabin(layers,images,v);if(adaptive)return adaptive.toDataURL('image/png');}
  ctx.imageSmoothingEnabled=true;ctx.imageSmoothingQuality='high';for(let i=0;i<images.length;i++){ctx.drawImage(w===705&&h===570&&v?stainlessArtwork(layers[i],images[i]):images[i],0,0,w,h);if(doorWindow&&/^hall_05_.*_l$/.test(layers[i])){ctx.save();ctx.scale(w/405,h/570);const map=p=>project(p,projective([[0,0],[1,0],[1,1],[0,1]],[[121,129],[268,119],[268,512],[121,495]])),pane=glazingPainter(ctx);for(const r of windowRects(doorWindow.size,doorWindow.g))pane(map,r.x,r.y,r.x+r.w,r.y+r.h,doorWindow.g.jj,doorWindow.g.hh);ctx.restore();}}for(const p of hbvOverlays)await drawHallHBV(ctx,p,w,h,lib);return canvas.toDataURL('image/png');
 }

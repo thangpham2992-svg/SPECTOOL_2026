@@ -847,6 +847,13 @@ function renderFeatures(){
    const lightOption=featureEngine?.safe('SpecForm','E'+light.cell.slice(1));disabled=disabled||String(lightOption?.ok?lightOption.value:light.option).trim().toUpperCase()==='X';
   }
   const fCode=window.SPEC_V52_FEATURES?.canonical(f.code)||f.code;
+  if(/^SDE - (?:One Side|Both Sides)$/i.test(f.code)){
+   const mr=$('model').value==='MR',rule=window.SPEC_LARGE_WINDOW_SDE;
+   if(rule.applies(currentValue(mr?'D50':'D46'))){
+    const note=document.createElement('small');note.className='feature-dependency-note';
+    note.textContent=rule.note(currentValue(mr?'D14':'D15'));desc.append(note);
+   }
+  }
   // NSCR-C and NSCR-H are independent options; the card-reader variant
   // must never lock or overwrite the card-reader-free NSCR-C selection.
   if($('model').value==='MR'&&['FE','FE-C30'].includes(fCode)&&window.SPEC_CEILING_EXIT.sized('MR',currentValue('D45'))){
@@ -3584,7 +3591,7 @@ async function exportFinalExcel(){
 let designPreviewLoading;
 function loadDesignPreview(){
  if(window.R105_CABIN_PREVIEW?.collectDesign)return Promise.resolve(window.R105_CABIN_PREVIEW);
- if(!designPreviewLoading)designPreviewLoading=new Promise((resolve,reject)=>{const script=document.createElement('script');script.src='design-preview.js?v=R174M39NY40';script.onload=()=>window.R105_CABIN_PREVIEW?.collectDesign?resolve(window.R105_CABIN_PREVIEW):reject(Error('Invalid design engine'));script.onerror=()=>{script.remove();reject(Error('Không tải được engine đồ họa.'))};document.head.append(script);}).catch(e=>{designPreviewLoading=null;throw e});
+ if(!designPreviewLoading)designPreviewLoading=new Promise((resolve,reject)=>{const script=document.createElement('script');script.src='design-preview.js?v=R174M41DSJ1Glass';script.onload=()=>window.R105_CABIN_PREVIEW?.collectDesign?resolve(window.R105_CABIN_PREVIEW):reject(Error('Invalid design engine'));script.onerror=()=>{script.remove();reject(Error('Không tải được engine đồ họa.'))};document.head.append(script);}).catch(e=>{designPreviewLoading=null;throw e});
  return designPreviewLoading;
 }
 function designSnapshot(){const values={_model:$('model').value};for(const cell of ['C7','C8','HL_MAIN','HL_OTHER','HL_TOP',...Array.from({length:75},(_,i)=>'D'+(i+10)),...Array.from({length:15},(_,i)=>'E'+(i+70)),...Array.from({length:15},(_,i)=>'F'+(i+70))])values[cell]=activeInput(cell)?.value??currentValue(cell);return values;}
