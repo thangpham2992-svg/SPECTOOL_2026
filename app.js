@@ -2395,18 +2395,21 @@ function autoFillHallSiblingFields(sourceField){
  }
  const destinations=model==='MRL' ? (from==='TopFloor'?['MainFloor','OtherFloor']:['TopFloor','OtherFloor']) : ['OtherFloor'];
  for(const floor of destinations){
-  // Top-floor HIP/ETP HBV is independent of ordinary landing HBV.
-  if(model==='MRL'&&kind==='HBV'&&(from==='TopFloor'||floor==='TopFloor'))continue;
+  // Top-floor HBV has a different model body from the ordinary HBV.
+  // Only suggest downwards; the top HIP/ETP selection remains independent of lower floors.
+  if(model==='MRL'&&kind==='HBV'&&floor==='TopFloor')continue;
   const target=current.fields.find(f=>f.name==='K36_'+kind+floor);
   if(!target||target.cell===sourceField.cell||hallManualSelections.has(target.cell))continue;
   const el=activeInput(target.cell);
-  const next=hallSiblingSuggestion(sourceValue,el,floor);
+  const topHBV=model==='MRL'&&kind==='HBV'&&from==='TopFloor';
+  const mapped=topHBV?window.SPEC_MRL_HBV_TOP.lowerSuggestion(currentValue('D26'),sourceValue):'';
+  const next=topHBV?(mapped&&el?.tagName==='SELECT'&&!el.disabled&&[...el.options].some(o=>o.value===mapped&&!o.disabled&&!o.dataset.invalid)?mapped:''):hallSiblingSuggestion(sourceValue,el,floor);
   if(!next||next===String(currentValue(target.cell)))continue;
   if(model==='MR'&&kind==='PIV'&&/C(?:766|776)(?!\d)/i.test(next))continue;
   applyValue(target.cell,next);
   hallAutoSelections.add(target.cell);
   // A newly suggested single panel gets its project-quantity default.
-  hallManualQuantities.delete(HALL_QTY_KEY(target.cell));
+  if(!topHBV)hallManualQuantities.delete(HALL_QTY_KEY(target.cell));
  }
  refreshHallQuantities();
 }
@@ -3581,7 +3584,7 @@ async function exportFinalExcel(){
 let designPreviewLoading;
 function loadDesignPreview(){
  if(window.R105_CABIN_PREVIEW?.collectDesign)return Promise.resolve(window.R105_CABIN_PREVIEW);
- if(!designPreviewLoading)designPreviewLoading=new Promise((resolve,reject)=>{const script=document.createElement('script');script.src='design-preview.js?v=R174M35HBVSync';script.onload=()=>window.R105_CABIN_PREVIEW?.collectDesign?resolve(window.R105_CABIN_PREVIEW):reject(Error('Invalid design engine'));script.onerror=()=>{script.remove();reject(Error('Không tải được engine đồ họa.'))};document.head.append(script);}).catch(e=>{designPreviewLoading=null;throw e});
+ if(!designPreviewLoading)designPreviewLoading=new Promise((resolve,reject)=>{const script=document.createElement('script');script.src='design-preview.js?v=R174M36HBVOriginal';script.onload=()=>window.R105_CABIN_PREVIEW?.collectDesign?resolve(window.R105_CABIN_PREVIEW):reject(Error('Invalid design engine'));script.onerror=()=>{script.remove();reject(Error('Không tải được engine đồ họa.'))};document.head.append(script);}).catch(e=>{designPreviewLoading=null;throw e});
  return designPreviewLoading;
 }
 function designSnapshot(){const values={_model:$('model').value};for(const cell of ['C7','C8','HL_MAIN','HL_OTHER','HL_TOP',...Array.from({length:75},(_,i)=>'D'+(i+10)),...Array.from({length:15},(_,i)=>'E'+(i+70)),...Array.from({length:15},(_,i)=>'F'+(i+70))])values[cell]=activeInput(cell)?.value??currentValue(cell);return values;}

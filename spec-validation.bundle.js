@@ -322,6 +322,12 @@ window.SPEC_MRL_HBV_TOP=Object.freeze({
  ordinary(code){return /^HBV[1-4]-(?:A1010N|C716N(?:TL)?|C726N|C736N|F716N)$/i.test(String(code||'').trim());},
  choices(reg,list,floor='TopFloor'){return list.filter(code=>/^Not supplied$/i.test(String(code).trim())||(floor==='TopFloor'?this.allowed(reg,code):this.ordinary(code)));},
  convert(reg,code){const suffix=this.suffix(reg),m=/^(HBV[1-4]-C(?:710|720))[EH]2$/i.exec(String(code||'').trim());return suffix&&m?m[1]+suffix:'';},
+ // R174.37: preserve the HBV family; suggest the ordinary two-button counterpart.
+ lowerSuggestion(reg,code){
+  if(!this.allowed(reg,code))return '';
+  const m=/^(HBV[1-4])-C(710|720)[EH]2$/i.exec(String(code||'').trim());
+  return m?m[1].toUpperCase()+'-C'+(m[2]==='710'?'716':'726')+'N':'';
+ },
  validate(model,get){
   if(model!=='MRL')return [];
   const reg=get('D26'),top=get('E76'),lower=['E79','E82'].some(c=>this.isHBV(get(c)));

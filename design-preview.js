@@ -113,37 +113,54 @@ function loadHall(){
  return hallLoading;
 }
 const absent=v=>!norm(v)||none(norm(v));
-// R174.35: reference faceplate dimensions (mm), from supplied factory drawings.
-// The controls are drawn separately, not stretched with the faceplate.
+// R174.36: original HBV bitmap only. No synthetic faceplate, button or lock.
 function mrlHBVGeometry(code,level){
  const v=norm(code).toUpperCase();
- if(level==='top'&&/^HBV[1-4]-C(?:710|720)[EH]2$/.test(v))return {w:115,h:525,buttons:[{y:262.5,down:true}],lock:479.5};
- if(level!=='top'&&/^HBV[1-4]-(?:A1010N|C716N(?:TL)?|C726N|C736N|F716N)$/.test(v))return {w:90,h:220,buttons:[{y:79,down:false},{y:141,down:true}],touch:v.endsWith('TL')};
+ if(level==='top'&&/^HBV[1-4]-C(?:710|720)[EH]2$/.test(v))return {w:115,h:525,top:true,body:'C710'};
+ const m=/^HBV[1-4]-(A1010|C716|C726|C736|F716)N(TL)?$/.exec(v);
+ if(level!=='top'&&m)return {w:90,h:220,body:({C726:'C716',C736:'C716'})[m[1]]||m[1],touch:!!m[2]};
  return null;
-}
-function paintHBV(ctx,g){
- const {w,h}=g;ctx.save();
- const steel=ctx.createLinearGradient(0,0,w,0);steel.addColorStop(0,'#92928e');steel.addColorStop(.10,'#c6c6c1');steel.addColorStop(.48,'#a9aaa6');steel.addColorStop(.88,'#c0c1bd');steel.addColorStop(1,'#747671');
- ctx.fillStyle=steel;ctx.strokeStyle='#666963';ctx.lineWidth=1.4;ctx.beginPath();ctx.roundRect(0,0,w,h,2);ctx.fill();ctx.stroke();
- ctx.save();ctx.clip();ctx.lineWidth=.35;for(let x=3;x<w;x+=2.6){ctx.strokeStyle=x%5<2.6?'#ffffff22':'#33333315';ctx.beginPath();ctx.moveTo(x,1);ctx.lineTo(x,h-1);ctx.stroke();}ctx.restore();
- for(const b of g.buttons){const x=w/2,y=b.y,r=18;const rim=ctx.createLinearGradient(x-r,y-r,x+r,y+r);rim.addColorStop(0,'#e2e2df');rim.addColorStop(.45,'#777a77');rim.addColorStop(1,'#d5d6d1');ctx.fillStyle=rim;ctx.strokeStyle='#555955';ctx.lineWidth=1.4;ctx.beginPath();ctx.arc(x,y,r,0,Math.PI*2);ctx.fill();ctx.stroke();ctx.fillStyle='#b3b5b0';ctx.beginPath();ctx.arc(x,y,r-3,0,Math.PI*2);ctx.fill();ctx.strokeStyle='#626660';ctx.lineWidth=2.4;ctx.lineCap='round';ctx.lineJoin='round';const sign=b.down?1:-1;ctx.beginPath();ctx.moveTo(x,y-8*sign);ctx.lineTo(x,y+8*sign);ctx.moveTo(x-7,y+1*sign);ctx.lineTo(x,y+8*sign);ctx.lineTo(x+7,y+1*sign);ctx.stroke();}
- if(g.lock!=null){const x=w/2,y=g.lock;ctx.fillStyle='#c8c9c4';ctx.strokeStyle='#555955';ctx.lineWidth=1.8;ctx.beginPath();ctx.arc(x,y,10,0,Math.PI*2);ctx.fill();ctx.stroke();ctx.fillStyle='#4e514e';ctx.fillRect(x-1.8,y-5,3.6,10);}
- ctx.restore();
 }
 function hbvPlacement(lib,level,code,pos){
  const g=mrlHBVGeometry(code,level);if(!g)return null;
- // Same physical scale and mounting baseline for all floors at each wall position.
+ const row=lib.db['HallButtons'+pos]?.find(r=>r.text==='HBV*-'+g.body);
+ const asset=row?.png_co,src=lib.bounds?.[asset];if(!src||!lib.images[asset])return null;
+ const touch=g.touch?row.png_t_less_co:null;if(g.touch&&(!touch||!lib.images[touch]||!lib.bounds[touch]))return null;
  const anchor=lib.bounds?.[pos==='A'?'hall_07_hf_hbvx_c716_r':'hall_07_hf_hbvx_c716_cr'];if(!anchor)return null;
- const scale=pos==='A'?.185:.17,shear=pos==='A'?.12:-.12;
- const cx=(anchor[0]+anchor[2])/2,cy=(anchor[1]+anchor[3])/2;
- const width=g.w*scale,height=g.h*scale,left=cx-width/2,top=cy-height/2;
- const extent=Math.abs(shear)*width/2;
- return {g,scale,shear,cx,cy,left,top,box:[left,top-extent,left+width,top+height+extent],pos};
+ const scale=pos==='A'?.185:.17,cx=(anchor[0]+anchor[2])/2,cy=(anchor[1]+anchor[3])/2;
+ const width=g.w*scale,height=g.h*scale;
+ return {g,asset,src,touch,scale,cx,cy,box:[cx-width/2,cy-height/2,cx+width/2,cy+height/2],pos};
 }
-function paintHBVTouch(ctx,g,img,box){if(!g.touch||!img||!box)return;const [x,y,r,b]=box;ctx.drawImage(img,x,y,r-x,b-y,g.w*.15,8,g.w*.70,26);}
-function drawHallHBV(ctx,p,w,h,touchImg,touchBox){ctx.save();ctx.scale(w/405,h/570);ctx.translate(p.cx,p.cy);ctx.transform(p.scale,p.shear*p.scale,0,p.scale,0,0);ctx.translate(-p.g.w/2,-p.g.h/2);paintHBV(ctx,p.g);paintHBVTouch(ctx,p.g,touchImg,touchBox);ctx.restore();}
-async function hbvTouchImage(lib){const n='hall_08_hf_t-less_hbvx_r';if(!lib.images[n])return null;return new Promise((resolve,reject)=>{const img=new Image();img.onload=()=>resolve(img);img.onerror=reject;img.src='data:image/webp;base64,'+lib.images[n];});}
-async function hbvThumbnail(code,level){const g=mrlHBVGeometry(code,level);if(!g)return '';const c=document.createElement('canvas');c.width=Math.ceil(g.w*.18)+4;c.height=Math.ceil(g.h*.18)+4;const ctx=c.getContext('2d');ctx.translate(2,2);ctx.scale(.18,.18);paintHBV(ctx,g);if(g.touch){const lib=await loadHall();paintHBVTouch(ctx,g,await hbvTouchImage(lib),lib.bounds['hall_08_hf_t-less_hbvx_r']);}return c.toDataURL('image/png');}
+function hbvImage(lib,name){return new Promise((resolve,reject)=>{const img=new Image();img.onload=()=>resolve(img);img.onerror=()=>reject(Error('Không đọc được ảnh HBV: '+name));img.src='data:image/webp;base64,'+lib.images[name];});}
+// Compose only rectangular crops of the original bitmap. Keep the original Down
+// button region at its original physical scale; extend blank steel above/below.
+function drawHBVBitmap(ctx,p,img,touchImg,touchBox){
+ const {g,src}=p,[x,y,r,b]=src,sw=r-x,sh=b-y;
+ if(!g.top){ctx.drawImage(img,x,y,sw,sh,0,0,g.w,g.h);}
+ else{
+  // C710 source: upper blank, two original buttons, lower blank. Use only Down.
+  // The 50 mm central strip containing the button is not widened.
+  const sx=[0,sw*2/9,sw*7/9,sw],dx=[0,32.5,82.5,115];
+  const cut=(sy0,sy1,dy0,dy1)=>{for(let i=0;i<3;i++)ctx.drawImage(img,x+sx[i],y+sy0*sh,sx[i+1]-sx[i],(sy1-sy0)*sh,dx[i],dy0,dx[i+1]-dx[i],dy1-dy0);};
+  // Retain original end caps; expand only button-free metal strips.
+  cut(0,.12,0,26.4);
+  cut(.12,.26,26.4,239.4);
+  cut(.53,.74,239.4,285.6);
+  cut(.80,.90,285.6,503);
+  cut(.90,1,503,525);
+ }
+ if(touchImg&&touchBox){const [a,b,c,d]=touchBox;ctx.drawImage(touchImg,a,b,c-a,d-b,(a-x)*g.w/sw,(b-y)*g.h/sh,(c-a)*g.w/sw,(d-b)*g.h/sh);}
+}
+async function drawHallHBV(ctx,p,w,h,lib){
+ const img=await hbvImage(lib,p.asset),touchImg=p.touch?await hbvImage(lib,p.touch):null;
+ ctx.save();ctx.scale(w/405,h/570);ctx.translate(p.box[0],p.box[1]);ctx.scale(p.scale,p.scale);drawHBVBitmap(ctx,p,img,touchImg,lib.bounds?.[p.touch]);ctx.restore();
+}
+async function hbvThumbnail(code,level){
+ const lib=await loadHall(),p=hbvPlacement(lib,level,code,'A');if(!p)return '';
+ const c=document.createElement('canvas');c.width=Math.ceil(p.g.w*.18)+4;c.height=Math.ceil(p.g.h*.18)+4;
+ const ctx=c.getContext('2d');ctx.translate(2,2);ctx.scale(.18,.18);
+ drawHBVBitmap(ctx,p,await hbvImage(lib,p.asset),p.touch?await hbvImage(lib,p.touch):null,lib.bounds?.[p.touch]);return c.toDataURL('image/png');
+}
 
 function hallSpec(v,lib,level='main'){
  v=normalizeDesign(v);
@@ -364,7 +381,7 @@ async function composite(layers,lib,w,h,v,hbvOverlays=[]){
  const canvas=document.createElement('canvas');canvas.width=w;canvas.height=h;const ctx=canvas.getContext('2d');ctx.fillStyle='#fff';ctx.fillRect(0,0,w,h);
  const images=await Promise.all(layers.map(name=>new Promise((resolve,reject)=>{const base=baseLayerName(name),img=new Image();img.onload=()=>resolve(img);img.onerror=()=>reject(Error('Không đọc được ảnh: '+base));img.src='data:image/webp;base64,'+lib.images[base];})));
  if(w===705&&h===570&&v){const adaptive=adaptiveCabin(layers,images,v);if(adaptive)return adaptive.toDataURL('image/png');}
- ctx.imageSmoothingEnabled=true;ctx.imageSmoothingQuality='high';for(let i=0;i<images.length;i++)ctx.drawImage(w===705&&h===570&&v?stainlessArtwork(layers[i],images[i]):images[i],0,0,w,h);const touchImg=hbvOverlays.some(p=>p.g.touch)?await hbvTouchImage(lib):null;for(const p of hbvOverlays)drawHallHBV(ctx,p,w,h,touchImg,lib.bounds?.['hall_08_hf_t-less_hbvx_r']);return canvas.toDataURL('image/png');
+ ctx.imageSmoothingEnabled=true;ctx.imageSmoothingQuality='high';for(let i=0;i<images.length;i++)ctx.drawImage(w===705&&h===570&&v?stainlessArtwork(layers[i],images[i]):images[i],0,0,w,h);for(const p of hbvOverlays)await drawHallHBV(ctx,p,w,h,lib);return canvas.toDataURL('image/png');
 }
 function designKey(v){
  const grade=norm(v[v._model==='MR'?'D44':'D40']);
@@ -442,7 +459,7 @@ function designMarkup(items,v,onlyVi=false){
  return '<div class="r107-design'+(cabin.src?(halls.length?'':' only-cabin'):' only-hall')+'"><div class="design-meta"><b>'+bilingual('Công trình','Project')+':</b> '+e(v.C7)+' &nbsp; <b>'+bilingual('Hạng mục','Item')+':</b> '+e(v.C8)+(v._location?' &nbsp; <b>'+bilingual('Vị trí','Location')+':</b> '+e(v._location):'')+'<br><b>'+bilingual('Mã hiệu','Model')+':</b> '+(v._model==='MR'?'NEXIEZ-MR':'NEXIEZ-MRL Version2')+'</div>'+
   (cabin.src?'<div class="design-section cabin-section"><h2>'+bilingual('I. Phối cảnh cabin','Cabin design')+'</h2><div class="r107-cabin">'+content(cabin)+'</div></div>':'')+
   hallBlock+hallNotice+
-  '<p class="design-note">'+bilingual('Hình ảnh mô phỏng nội thất, không thể hiện tỷ lệ và kích thước thực tế.','Interior simulation images, not showing actual scale or dimensions.')+(v._model==='MRL'&&halls.some(o=>o.details.some(([k,x])=>k==='HBV'&&shown(x)))?' '+bilingual('HBV: mô phỏng theo kích thước mặt hộp tham chiếu.','HBV: simulated using reference faceplate dimensions.'):'')+'</p></div>';
+  '<p class="design-note">'+bilingual('Hình ảnh mô phỏng nội thất, không thể hiện tỷ lệ và kích thước thực tế.','Interior simulation images, not showing actual scale or dimensions.')+(v._model==='MRL'&&halls.some(o=>o.details.some(([k,x])=>k==='HBV'&&shown(x)))?' '+bilingual('HBV: co kéo từ ảnh thiết bị gốc theo kích thước tham chiếu; ảnh tầng trên cùng chưa thể hiện khóa.','HBV: resized from original artwork to reference dimensions; top-floor key lock not illustrated.'):'')+'</p></div>';
 }
 async function openCombined(v){
  const old=document.getElementById('r107-design-dialog');old?.close();old?.remove();
