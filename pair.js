@@ -314,7 +314,7 @@ function groupSheet(template,cars,featureNotes,wideExcel=false){
   // Match the PIV families in the single form. Only replace quantity notes for known models.
   function hallPattern(value){
    let capacity=0;
-   return String(value).split('\n').map(line=>{
+   return String(value).split('\n').filter(line=>!/^\s*\d+ panels? \/ \d+ elevators? \/ 1 floor\.?\s*$/i.test(line)).map(line=>{
     const model=line.match(/\b(PIV\d*|HBV\d*)[- ]?([AC]\d{3,4})/i);
     if(model){
      const family=model[2].toUpperCase();
@@ -563,6 +563,7 @@ async function buildPairBook(cars,compactHidden=true,splitForPrint=false){
   await window.SPEC_EXPORT.plainTwoGateFloors(zip,sheet);
   if(!splitForPrint)await fitSummaryNotes(zip,sheet);
   await alignSummaryFeatures(zip,sheet);
+  await window.SPEC_EXPORT.completeSupplementalBilingualNotes(zip,sheet,cars[0].onlyVi===true);
   sheetXml=new XMLSerializer().serializeToString(sheet);
   zip.file(path,sheetXml);
   sheets+='<sheet xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" name="'+name+'" sheetId="'+n+'" r:id="'+id+'"/>';

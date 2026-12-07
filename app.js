@@ -3612,17 +3612,27 @@ async function exportFinalExcel(){
  finally{button.disabled=false;}
 }
 // R107: optional read-only graphics. Only loaded on explicit preview or single MRL PDF export.
-// Keep the expected engine revision and script cache key in one place.
-const DESIGN_ENGINE_REVISION='R174M70';
+// Renderer compatibility is based on its public API, not exact release equality.
+// A newer compatible engine may be served during a GitHub Pages deployment.
+const DESIGN_ENGINE_REVISION='R174M73';
+const DESIGN_ENGINE_API=1;
 let designPreviewLoading;
 function loadDesignPreview(){
- const valid=()=>window.R105_CABIN_PREVIEW?.revision===DESIGN_ENGINE_REVISION && typeof window.R105_CABIN_PREVIEW.collectDesign==='function' && typeof window.R105_CABIN_PREVIEW.designMarkup==='function';
+ const valid=()=>{
+  const e=window.R105_CABIN_PREVIEW;
+  return e?.apiVersion===DESIGN_ENGINE_API && Number(e.buildNumber)>=71 &&
+   ['open','collectDesign','designMarkup','designKey','cabinImage'].every(k=>typeof e[k]==='function') && typeof e.designCSS==='string';
+ };
  if(valid())return Promise.resolve(window.R105_CABIN_PREVIEW);
- if(!designPreviewLoading)designPreviewLoading=new Promise((resolve,reject)=>{
-  const script=document.createElement('script');script.src='design-preview.js?v='+DESIGN_ENGINE_REVISION;
-  script.onload=()=>{if(valid())resolve(window.R105_CABIN_PREVIEW);else{script.remove();reject(Error('Invalid design engine (expected '+DESIGN_ENGINE_REVISION+', received '+(window.R105_CABIN_PREVIEW?.revision||'none')+').'));}};
-  script.onerror=()=>{script.remove();reject(Error('Không tải được engine đồ họa.'));};document.head.append(script);
- }).catch(e=>{designPreviewLoading=null;throw e});
+ if(!designPreviewLoading){
+  const attempt=(retry=false)=>new Promise((resolve,reject)=>{
+   const script=document.createElement('script');
+   script.src='design-preview.js?v='+DESIGN_ENGINE_REVISION+(retry?'&retry='+Date.now():'');
+   script.onload=()=>{if(valid())resolve(window.R105_CABIN_PREVIEW);else{script.remove();reject(Error('Engine đồ họa không tương thích (build '+(window.R105_CABIN_PREVIEW?.buildRevision||window.R105_CABIN_PREVIEW?.revision||'none')+'). Hãy tải lại toàn bộ WebApp.'));}};
+   script.onerror=()=>{script.remove();reject(Error('Không tải được engine đồ họa.'));};document.head.append(script);
+  });
+  designPreviewLoading=attempt().catch(()=>attempt(true)).finally(()=>{designPreviewLoading=null;});
+ }
  return designPreviewLoading;
 }
 function designSnapshot(){const values={_model:$('model').value,_floor:window.SPEC_GRANITE.get(),_hallManual:[...hallManualSelections],_hallAuto:[...hallAutoSelections],_sdeOne:sourceFeatureRows().some(f=>/^SDE - One Side$/i.test(f.code)&&featureIsSelected(f)),_sdeBoth:sourceFeatureRows().some(f=>/^SDE - Both Sides$/i.test(f.code)&&featureIsSelected(f))};for(const cell of ['C7','C8','HL_MAIN','HL_OTHER','HL_TOP','JD_MAIN','JD_OTHER',...Array.from({length:75},(_,i)=>'D'+(i+10)),...Array.from({length:15},(_,i)=>'E'+(i+70)),...Array.from({length:15},(_,i)=>'F'+(i+70))])values[cell]=activeInput(cell)?.value??currentValue(cell);return values;}
