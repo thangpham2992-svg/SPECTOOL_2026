@@ -422,6 +422,12 @@ window.SPEC_SOURCE_CHECK=function(model,changes,db){
   return model==='MR'?'D21':'D13';
  };
  const issue=(id,cell,message,detail='')=>{issues.push({id,cell,message:base(message),detail:base(detail)});};
+ // Allow mixed grades, but reject unknown/missing global finish values.
+ const susCell=model==='MR'?'D44':'D40';
+ const sus=value('SpecForm',susCell);
+ if(!sus.ok)unverified.push('SpecForm!'+susCell+' — '+sus.error);
+ else if(!['SUS Standard','SUS304'].includes(String(sus.value??'').trim()))issue('Material!FullSUS-HL',susCell,'Chọn SUS Standard hoặc SUS304 / Select SUS Standard or SUS304.');
+ else verified.push('SpecForm!'+susCell+' — Full SUS-HL (special glass doors use their own grade)');
  if(model==='MRL'&&String(value('SpecForm','D16').value)==='1D-2G'){
   const floors=window.SPEC_TWO_GATE_FLOORS.analyze(changes.D19_FRONT,changes.D19_REAR,changes.D19_ORDER,value('SpecForm','D18').value);
   for(const message of floors.errors)issue('MRL!TwoGateFloors','D19_FRONT',message);

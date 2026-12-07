@@ -17,7 +17,7 @@ const granite=()=>window.SPEC_GRANITE;
 const floorLabel=f=>granite().label(f);
 function normalizeDesign(v){
  if(v._normalized)return {...v,_floor:granite().normalize(v._floor||granite().get())};
- const o={...v,_normalized:true,_floor:granite().normalize(v._floor||granite().get())};
+ const o={...v,_normalized:true,_fullSUS:norm(v[v._model==='MR'?'D44':'D40']),_floor:granite().normalize(v._floor||granite().get())};
  if(v._model!=='MR')return o;
  const map={D15:'D14',D16:'D20',D18:'D16',D41:'D45',D42:'D46',D43:'D47',D44:'D48',D45:'D49',D46:'D50',D47:'D51',D48:'D52',D49:'D53',D50:'D54',D51:'D55',D52:'D56',D53:'D57',D54:'D58',D55:'D59',D59:'D63',D60:'D64',D61:'D65',D64:'D67',D65:'D68',D66:'D69',D71:'D74',E71:'E74',F71:'F74',D72:'D75',E72:'E75',F72:'F75',E73:'E76',F73:'F76',E74:'E77',F74:'F77'};
  for(const [k,x] of Object.entries(map))o[k]=v[x];
@@ -133,7 +133,7 @@ async function open(values){
 let hallLoading;
 function loadHall(){
  if(window.R107_HALL_LIBRARY)return Promise.resolve(window.R107_HALL_LIBRARY);
- if(!hallLoading)hallLoading=new Promise((resolve,reject)=>{const s=document.createElement('script');s.src='design-hall-assets.js?v=R174M69';s.onload=()=>window.R107_HALL_LIBRARY?resolve(window.R107_HALL_LIBRARY):reject(Error('Invalid hall library'));s.onerror=()=>{s.remove();reject(Error('Không tải được thư viện cửa tầng.'))};document.head.append(s);}).catch(e=>{hallLoading=null;throw e});
+ if(!hallLoading)hallLoading=new Promise((resolve,reject)=>{const s=document.createElement('script');s.src='design-hall-assets.js?v=R174M70';s.onload=()=>window.R107_HALL_LIBRARY?resolve(window.R107_HALL_LIBRARY):reject(Error('Invalid hall library'));s.onerror=()=>{s.remove();reject(Error('Không tải được thư viện cửa tầng.'))};document.head.append(s);}).catch(e=>{hallLoading=null;throw e});
  return hallLoading;
 }
 const absent=v=>!norm(v)||none(norm(v));
@@ -978,10 +978,18 @@ function designKey(v){
  const keys=['D14','D15','D16',...Array.from({length:26},(_,i)=>'D'+(41+i)).filter(k=>!['D55','D56','D57'].includes(k)),...Array.from({length:2},(_,i)=>'D'+(71+i)),...Array.from({length:13},(_,i)=>'E'+(71+i)),...Array.from({length:4},(_,i)=>'F'+(71+i)),'HL_MAIN','HL_OTHER','HL_TOP','JD_MAIN','JD_OTHER'];
  return JSON.stringify([v._model,v._floor,grade,Boolean(v._sdeBoth),Boolean(v._sdeOne),cabinGeometry(v)?.aa,cabinGeometry(v)?.bb,cabinGeometry(v)?.jj,cabinGeometry(v)?.hl,cabinGeometry(v)?.hh,v._model!=='MR'&&Number(v.D18)===2, ...['main','other','top'].map(level=>hallPanels(v,level)),...keys.map(k=>norm(v[k]))]);
 }
+function designMaterialDetails(details,v){
+ const full=norm(v._fullSUS||v.D40)==='SUS304';
+ return details.map(([key,value])=>{
+  if(!['Ceiling','Doors','Walls','Transom','Front return','Kick plate','Jamb'].includes(key)||!/\b(?:SUS-HL|Hairline stainless-steel)\b/i.test(value)||/\bSUS(?:304|430J1L|430)\b/i.test(value))return [key,value];
+  const grade=full||key==='Doors'&&/\b(?:DSJ1|DS1|WINDOW)\b/i.test(value)?'SUS304':['Ceiling','Transom','Front return'].includes(key)?'SUS430':'SUS430J1L';
+  return [key,value.replace(/\b(?:SUS-HL|Hairline stainless-steel)\b/i,m=>m+' '+grade)];
+ });
+}
 async function collectDesign(v,cabinOnly=false){
  v=normalizeDesign(v);
  const items=[];
- async function item(title,details,load,resolve,w,h){const o={title,details,missing:[],src:''};items.push(o);try{const lib=await load();const plan=resolve(lib);o.missing=plan.missing;if(plan.details)o.details=plan.details;if(!o.missing.length)o.src=await composite(plan.layers,lib,w,h,v,plan.hbvOverlays,plan.doorWindow,plan.hallDepth);}catch(e){o.missing=[{name:'Thư viện / Library',value:e.message}];}return o;}
+ async function item(title,details,load,resolve,w,h){const o={title,details,missing:[],src:''};items.push(o);try{const lib=await load();const plan=resolve(lib);o.missing=plan.missing;if(plan.details)o.details=plan.details;o.details=designMaterialDetails(o.details,v);if(!o.missing.length)o.src=await composite(plan.layers,lib,w,h,v,plan.hbvOverlays,plan.doorWindow,plan.hallDepth);}catch(e){o.missing=[{name:'Thư viện / Library',value:e.message}];}return o;}
  const val=k=>norm(v[k]);
  const cabinDetails=[...(ny40Code(v)?[['Observation','NY-40'+ny40Code(v)]]:[]),['Ceiling',val('D41')+' · '+val('D42')],['Doors',[val('D46'),val('D46')==='Painted'?val('D47'):/Laminated|Pattern-printed/.test(val('D46'))?val('D48'):'',val('D15')].filter(Boolean).join(' · ')],['Walls',[val('D43'),val('D43')==='Painted'?val('D44'):/Laminated|Pattern-printed/.test(val('D43'))?val('D45'):''].filter(Boolean).join(' · ')],['Transom',[val('D49'),val('D49')==='Painted'?val('D50'):/Laminated|Pattern-printed/.test(val('D49'))?val('D51'):''].filter(Boolean).join(' · ')],['Front return',[val('D52'),val('D52')==='Painted'?val('D53'):''].filter(Boolean).join(' · ')],['Kick plate',val('D54')],['Flooring (reference)', floorLabel(v._floor)],['COP',absent(val('D59'))||absent(val('D61'))?'':val('D59')+'-'+val('D61')],['Handrails',absent(val('D64'))?'': [val('D64'),val('D65')].filter(Boolean).join(' · ')],['Mirror',val('D66')]];
  await item('Cabin / Phòng thang',cabinDetails,async()=>{await loadLibrary();return library();},lib=>resolveSpec(v,lib),705,570);
@@ -1066,6 +1074,6 @@ async function openCombined(v){
  async function draw(){const g=++generation;const selectedFloor=granite().set(select.value);body.textContent='Đang render…';try{const items=await collectDesign({...v,_floor:selectedFloor});if(!d.isConnected||g!==generation)return;body.innerHTML='<style>'+designCSS+'</style><h2>Render Design · A4 Portrait</h2>'+designMarkup(items,v);const missing=items.filter(x=>!x.src&&x.missing.length);if(missing.length){const warning=node('details','','margin-top:10px;color:#77541c;font-size:12px');warning.append(node('summary','Chi tiết chưa có đồ họa / Missing artwork'));for(const item of missing)warning.append(node('p',item.title+': '+item.missing.map(m=>m.name+' · '+m.value).join('; ')));body.append(warning);}}catch(e){if(g===generation)body.textContent=e.message;}}
  select.addEventListener('change',draw);await draw();
 }
-window.R105_CABIN_PREVIEW={revision:'R174M69',open:openCombined,resolveSpec,hallSpec,collectDesign,cabinImage,designMarkup,designCSS,designKey,adaptiveCabin,cabinGeometry,cabinMesh,hallGeometry,hallCOLeafMap,entranceMap,hallDepth,hallPanels,largeWindowSize,windowRects,ceilingLightProfile,needsSDEHardware,ny40RailSpans,ny40SidePanel,dsj1Rects,mrlHBVGeometry,hbvThumbnail};
+window.R105_CABIN_PREVIEW={revision:'R174M70',open:openCombined,resolveSpec,hallSpec,collectDesign,cabinImage,designMarkup,designCSS,designKey,adaptiveCabin,cabinGeometry,cabinMesh,hallGeometry,hallCOLeafMap,entranceMap,hallDepth,hallPanels,largeWindowSize,windowRects,ceilingLightProfile,needsSDEHardware,ny40RailSpans,ny40SidePanel,dsj1Rects,mrlHBVGeometry,hbvThumbnail};
 
 })();

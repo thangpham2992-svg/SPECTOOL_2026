@@ -386,6 +386,12 @@
        }
      }
    }
+   // Observation wall text from the source omits the grade of its stainless frame.
+   if(model==='MRL'&&/^NY-?40[A-E]$/i.test(text(eng.safe('SpecForm','D14').value).trim())&&/^SUS-HL$/i.test(text(eng.safe('SpecForm','D43').value).trim())){
+     const grade=text(eng.safe('SpecForm','D40').value).trim()==='SUS304'?'SUS304':'SUS430J1L';
+     cells.C47=text(cells.C47).replace(/khung inox sọc nhuyễn(?! SUS)/i,'khung inox sọc nhuyễn '+grade);
+     cells.C48=text(cells.C48).replace(/stainless steel hairline(?! SUS)/i,'stainless steel hairline '+grade).replace(/hairline stainless steel(?! SUS)/i,'hairline stainless steel '+grade);
+   }
    // Mirror weight adjustment is calculated in Excel only; do not append note in Export.
    // MR FE HK (FE-C30): the historical template omits a dedicated row.
    // In this variant the existing FE bilingual export slot represents FE-C30.

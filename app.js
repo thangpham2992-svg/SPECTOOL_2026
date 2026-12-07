@@ -1020,6 +1020,8 @@ function mrlCeilingHeightTransition(previous,next,value){
  return to.includes(v)?v:to[0];
 }
 function workbookChoices(field,engine=null){
+ // Full SUS-HL is a global finish choice, not a prohibition on local SUS304 doors.
+ if(field.name==='K22_SUSType')return ['SUS Standard','SUS304'];
  if($('model').value==='MRL'){
   if(field.cell==='D30'){const heights=mrlCeilingHeights(currentValue('D41'));if(heights)return heights.slice();}
   const rule=window.SPEC_MRL_FACTORY_PAINT?.[field.cell];
@@ -2145,7 +2147,7 @@ function buildCarDesignLines(){
 function isSUSHLMaterial(value){return /(?:^|[^A-Z0-9])SUS[-\s]?HL(?:$|[^A-Z0-9])/i.test(String(value||''));}
 function standardMaterialForCarField(name,value,model){
  const v=String(value||'');
- const full304=model==='MRL'&&String(currentValue('D40')).trim().toUpperCase()==='SUS304';
+ const full304=String(currentValue(model==='MR'?'D44':'D40')).trim().toUpperCase()==='SUS304';
  if(name==='K22_SUSType'&&full304)return 'SUS304';
  if(name==='K22_SUSType')return /SUS\s*Standard/i.test(v)||isSUSHLMaterial(v)?'SUS430 / SUS430J1L':'';
  if(name==='K22_CeilingModel'){
@@ -2155,7 +2157,7 @@ function standardMaterialForCarField(name,value,model){
  }
  if(!isSUSHLMaterial(v))return '';
  if(full304&&['K24_CarDoorFinish','K23_WallFinish','K25_CarTransomFinish','K26_CarFrontFinish','K27_Kickplate'].includes(name))return 'SUS304';
- if(model==='MRL'&&name==='K27_Kickplate')return 'SUS430J1L';
+ if(name==='K27_Kickplate')return 'SUS430J1L';
  if(name==='K24_CarDoorFinish')return /\b(?:DSJ1|DS1|WINDOW)\b/i.test(v)?'SUS304':'SUS430J1L';
  if(name==='K23_WallFinish')return 'SUS430J1L';
  if(name==='K25_CarTransomFinish'||name==='K26_CarFrontFinish')return 'SUS430';
@@ -2187,7 +2189,7 @@ function mountLandingMaterialStandardNotes(){
   const selection=String(currentValue(f.cell)||'');
   const isDoor=name.startsWith('K36_DoorFinish');
   const grade=!isSUSHLMaterial(selection)?'':
-    (($('model').value==='MRL'&&String(currentValue('D40')).trim().toUpperCase()==='SUS304')||isDoor&&/\b(?:DSJ1|DS1|WINDOW)\b/i.test(selection)?'SUS304':'SUS430J1L');
+    ((String(currentValue($('model').value==='MR'?'D44':'D40')).trim().toUpperCase()==='SUS304')||isDoor&&/\b(?:DSJ1|DS1|WINDOW)\b/i.test(selection)?'SUS304':'SUS430J1L');
   updateStandardNote(field,'landing-standard-note',grade);
  }
 }
@@ -3611,7 +3613,7 @@ async function exportFinalExcel(){
 }
 // R107: optional read-only graphics. Only loaded on explicit preview or single MRL PDF export.
 // Keep the expected engine revision and script cache key in one place.
-const DESIGN_ENGINE_REVISION='R174M69';
+const DESIGN_ENGINE_REVISION='R174M70';
 let designPreviewLoading;
 function loadDesignPreview(){
  const valid=()=>window.R105_CABIN_PREVIEW?.revision===DESIGN_ENGINE_REVISION && typeof window.R105_CABIN_PREVIEW.collectDesign==='function' && typeof window.R105_CABIN_PREVIEW.designMarkup==='function';
