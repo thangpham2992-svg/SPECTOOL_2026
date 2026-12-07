@@ -58,7 +58,7 @@ window.addEventListener('message',async e=>{
 function createFrame(name,frameModel){
  const frame=make('iframe');frame.title=name;frame.hidden=true;
  const ready=new Promise(resolve=>frame.addEventListener('load',resolve,{once:true}));
- frame.src='spec.html?v=R174M54EngineFix&model='+frameModel;document.querySelector('main').append(frame);
+ frame.src='spec.html?v=R174M69&model='+frameModel;document.querySelector('main').append(frame);
  return {name,model:frameModel,frame,ready,location:{text:""},commercial:{},hoistwayPartition:false,ownerFlooring:false};
 }
 function add(){
@@ -897,7 +897,7 @@ function checkPopup(title,failures=[],canExport=false){
   }
  }
  if(canExport)body.append(make('p',cars.map(c=>c.name).join(' · ')+' · '+(el('only-vi').checked?'Vietnamese Only':'Song ngữ')+(el('export-tech-details').checked?' · Có trích xuất chi tiết':'')+' · Chọn khổ giấy và định dạng xuất'));
- if(canExport){const label=make('label');label.style.display='block';const check=make('input');check.type='checkbox';check.id='r122-design-export';check.checked=true;label.append(check,document.createTextNode(' Xuất kèm phối cảnh thiết kế (PDF)'));const floor=make('select');floor.id='r122-design-floor';for(const [i,code] of ['DMA2','DMA4','ZPH_009','ZPH_011','ZPH_014','ZSC_011','ZSC_016'].entries())floor.add(new Option('Mẫu '+(i+1),code));body.append(label,make('p','Sàn đá minh họa'),floor);check.onchange=()=>floor.disabled=!check.checked;}
+ if(canExport){const label=make('label');label.style.display='block';const check=make('input');check.type='checkbox';check.id='r122-design-export';check.checked=true;label.append(check,document.createTextNode(' Xuất kèm phối cảnh thiết kế (PDF)'));const {wrap,select:floor}=window.SPEC_GRANITE.picker('r122-design-floor');body.append(label,wrap);check.onchange=()=>floor.disabled=!check.checked;}
  if(canExport||failures.some(f=>cars.includes(f.car)))appendLeadTimeResults(body);
  for(const id of ['confirmExport','confirmPdf','exportOrientation'])el(id).hidden=!canExport;
  dialog.returnValue='';if(!dialog.open)dialog.showModal();
@@ -1011,7 +1011,7 @@ async function exportInteriorPdf(){
   for(const car of targets){
    status('Đang đọc nội thất '+car.name+'…');
    const v=await request(car,'designSnapshot');
-   entries.push({v:{...v,C7:project.get('C7')||v.C7,C8:car.name,_floor:el('r122-design-floor')?.value,_location:car.location.text}});
+   entries.push({v:{...v,C7:project.get('C7')||v.C7,C8:car.name,_floor:window.SPEC_GRANITE.get(),_location:car.location.text}});
   }
   status('Đang dựng PDF nội thất…');
   const html=await request(targets[0],'interiorPrint',{entries,onlyVi,title:base});

@@ -1648,6 +1648,7 @@ function row(field,displayName='',compact=false){
    if(field.name==='K24_CarDoorFinish')mountLandingMaterialStandardNotes();
    if(/^K36_(?:PIV|HBV|PIH_PID)(?:TopFloor|MainFloor|OtherFloor)$/.test(field.name)){
     hallManualSelections.add(field.cell);hallAutoSelections.delete(field.cell);
+    clearUnrequestedHallPanel(field);
     autoFillHallSiblingFields(field);
    }
    if(field.name==='K0_Qty')refreshHallQuantities();
@@ -2394,6 +2395,16 @@ function hallSiblingSuggestion(source,select,floor){
  });
  return candidates[0].value;
 }
+function oppositeHallField(field){
+ const m=String(field?.name||'').match(/^K36_(PIV|HBV)(TopFloor|MainFloor|OtherFloor)$/);
+ return m?current.fields.find(f=>f.name==='K36_'+(m[1]==='PIV'?'HBV':'PIV')+m[2]):null;
+}
+function clearUnrequestedHallPanel(field){
+ const opposite=oppositeHallField(field),code=hallCodeBody(currentValue(field.cell));
+ if(!opposite||!code||!hallCodeBody(currentValue(opposite.cell))||hallManualSelections.has(opposite.cell))return;
+ const el=activeInput(opposite.cell),empty=[...(el?.options||[])].find(o=>/^(?:Not supplied|No|None)$/i.test(o.value.trim()));
+ if(empty){applyValue(opposite.cell,empty.value);hallAutoSelections.delete(opposite.cell);}
+}
 function autoFillHallSiblingFields(sourceField){
  const sourceName=sourceField?.name||'';
  const match=sourceName.match(/^K36_(PIV|HBV|PIH_PID)(TopFloor|MainFloor)$/);
@@ -2415,6 +2426,8 @@ function autoFillHallSiblingFields(sourceField){
   if(model==='MRL'&&kind==='HBV'&&floor==='TopFloor')continue;
   const target=current.fields.find(f=>f.name==='K36_'+kind+floor);
   if(!target||target.cell===sourceField.cell||hallManualSelections.has(target.cell))continue;
+  const opposite=oppositeHallField(target);
+  if(opposite&&hallManualSelections.has(opposite.cell)&&hallCodeBody(currentValue(opposite.cell)))continue;
   const el=activeInput(target.cell);
   const topHBV=model==='MRL'&&kind==='HBV'&&from==='TopFloor';
   const mapped=topHBV?window.SPEC_MRL_HBV_TOP.lowerSuggestion(currentValue('D26'),sourceValue):'';
@@ -2422,6 +2435,7 @@ function autoFillHallSiblingFields(sourceField){
   if(!next||next===String(currentValue(target.cell)))continue;
   if(model==='MR'&&kind==='PIV'&&/C(?:766|776)(?!\d)/i.test(next))continue;
   applyValue(target.cell,next);
+  clearUnrequestedHallPanel(target);
   hallAutoSelections.add(target.cell);
   // A newly suggested single panel gets its project-quantity default.
   if(!topHBV)hallManualQuantities.delete(HALL_QTY_KEY(target.cell));
@@ -3596,13 +3610,20 @@ async function exportFinalExcel(){
  finally{button.disabled=false;}
 }
 // R107: optional read-only graphics. Only loaded on explicit preview or single MRL PDF export.
+// Keep the expected engine revision and script cache key in one place.
+const DESIGN_ENGINE_REVISION='R174M69';
 let designPreviewLoading;
 function loadDesignPreview(){
- if(window.R105_CABIN_PREVIEW?.revision==='R174M54')return Promise.resolve(window.R105_CABIN_PREVIEW);
- if(!designPreviewLoading)designPreviewLoading=new Promise((resolve,reject)=>{const script=document.createElement('script');script.src='design-preview.js?v=R174M54EngineFix';script.onload=()=>window.R105_CABIN_PREVIEW?.revision==='R174M54'?resolve(window.R105_CABIN_PREVIEW):reject(Error('Invalid design engine'));script.onerror=()=>{script.remove();reject(Error('Không tải được engine đồ họa.'))};document.head.append(script);}).catch(e=>{designPreviewLoading=null;throw e});
+ const valid=()=>window.R105_CABIN_PREVIEW?.revision===DESIGN_ENGINE_REVISION && typeof window.R105_CABIN_PREVIEW.collectDesign==='function' && typeof window.R105_CABIN_PREVIEW.designMarkup==='function';
+ if(valid())return Promise.resolve(window.R105_CABIN_PREVIEW);
+ if(!designPreviewLoading)designPreviewLoading=new Promise((resolve,reject)=>{
+  const script=document.createElement('script');script.src='design-preview.js?v='+DESIGN_ENGINE_REVISION;
+  script.onload=()=>{if(valid())resolve(window.R105_CABIN_PREVIEW);else{script.remove();reject(Error('Invalid design engine (expected '+DESIGN_ENGINE_REVISION+', received '+(window.R105_CABIN_PREVIEW?.revision||'none')+').'));}};
+  script.onerror=()=>{script.remove();reject(Error('Không tải được engine đồ họa.'));};document.head.append(script);
+ }).catch(e=>{designPreviewLoading=null;throw e});
  return designPreviewLoading;
 }
-function designSnapshot(){const values={_model:$('model').value,_sdeOne:sourceFeatureRows().some(f=>/^SDE - One Side$/i.test(f.code)&&featureIsSelected(f)),_sdeBoth:sourceFeatureRows().some(f=>/^SDE - Both Sides$/i.test(f.code)&&featureIsSelected(f))};for(const cell of ['C7','C8','HL_MAIN','HL_OTHER','HL_TOP',...Array.from({length:75},(_,i)=>'D'+(i+10)),...Array.from({length:15},(_,i)=>'E'+(i+70)),...Array.from({length:15},(_,i)=>'F'+(i+70))])values[cell]=activeInput(cell)?.value??currentValue(cell);return values;}
+function designSnapshot(){const values={_model:$('model').value,_floor:window.SPEC_GRANITE.get(),_hallManual:[...hallManualSelections],_hallAuto:[...hallAutoSelections],_sdeOne:sourceFeatureRows().some(f=>/^SDE - One Side$/i.test(f.code)&&featureIsSelected(f)),_sdeBoth:sourceFeatureRows().some(f=>/^SDE - Both Sides$/i.test(f.code)&&featureIsSelected(f))};for(const cell of ['C7','C8','HL_MAIN','HL_OTHER','HL_TOP','JD_MAIN','JD_OTHER',...Array.from({length:75},(_,i)=>'D'+(i+10)),...Array.from({length:15},(_,i)=>'E'+(i+70)),...Array.from({length:15},(_,i)=>'F'+(i+70))])values[cell]=activeInput(cell)?.value??currentValue(cell);return values;}
 async function exportInteriorPdf(){
  const buttons=['desktop-export-cabin','m-cabin'].map(id=>$(id)).filter(Boolean);
  if(buttons.some(b=>b.disabled))return;
