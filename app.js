@@ -2170,6 +2170,8 @@ function standardMaterialForCarField(name,value,model){
   return window.SPEC_EXPORT.ceilingMaterialGrade(model,v,color,currentValue(model==='MR'?'D44':'D40'));
  }
  if(!isSUSHLMaterial(v))return '';
+ // NY-40 wall finish is not a declaration of steel grade. Keep the advisory.
+ if(model==='MRL'&&name==='K23_WallFinish'&&/^NY-?40[A-E]$/i.test(String(currentValue('D14')).trim()))return '';
  if(full304&&['K24_CarDoorFinish','K23_WallFinish','K25_CarTransomFinish','K26_CarFrontFinish','K27_Kickplate'].includes(name))return 'SUS304';
  if(name==='K27_Kickplate')return 'SUS430J1L';
  if(name==='K24_CarDoorFinish')return /\b(?:DSJ1|DS1|WINDOW)\b/i.test(v)?'SUS304':'SUS430J1L';
@@ -3649,13 +3651,13 @@ async function exportFinalExcel(){
 // R107: optional read-only graphics. Only loaded on explicit preview or single MRL PDF export.
 // Renderer compatibility is based on its public API, not exact release equality.
 // A newer compatible engine may be served during a GitHub Pages deployment.
-const DESIGN_ENGINE_REVISION='R174M75';
+const DESIGN_ENGINE_REVISION='R174M76';
 const DESIGN_ENGINE_API=1;
 let designPreviewLoading;
 function loadDesignPreview(){
  const valid=()=>{
   const e=window.R105_CABIN_PREVIEW;
-  return e?.apiVersion===DESIGN_ENGINE_API && Number(e.buildNumber)>=75 &&
+  return e?.apiVersion===DESIGN_ENGINE_API && Number(e.buildNumber)>=76 &&
    ['open','collectDesign','designMarkup','designKey','cabinImage'].every(k=>typeof e[k]==='function') && typeof e.designCSS==='string';
  };
  if(valid())return Promise.resolve(window.R105_CABIN_PREVIEW);

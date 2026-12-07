@@ -137,7 +137,7 @@ async function open(values){
 let hallLoading;
 function loadHall(){
  if(window.R107_HALL_LIBRARY)return Promise.resolve(window.R107_HALL_LIBRARY);
- if(!hallLoading)hallLoading=new Promise((resolve,reject)=>{const s=document.createElement('script');s.src='design-hall-assets.js?v=R174M75';s.onload=()=>window.R107_HALL_LIBRARY?resolve(window.R107_HALL_LIBRARY):reject(Error('Invalid hall library'));s.onerror=()=>{s.remove();reject(Error('Không tải được thư viện cửa tầng.'))};document.head.append(s);}).catch(e=>{hallLoading=null;throw e});
+ if(!hallLoading)hallLoading=new Promise((resolve,reject)=>{const s=document.createElement('script');s.src='design-hall-assets.js?v=R174M76';s.onload=()=>window.R107_HALL_LIBRARY?resolve(window.R107_HALL_LIBRARY):reject(Error('Invalid hall library'));s.onerror=()=>{s.remove();reject(Error('Không tải được thư viện cửa tầng.'))};document.head.append(s);}).catch(e=>{hallLoading=null;throw e});
  return hallLoading;
 }
 const absent=v=>!norm(v)||none(norm(v));
@@ -1011,6 +1011,8 @@ function designKey(v){
 function designMaterialDetails(details,v){
  const full=norm(v._fullSUS||v.D40)==='SUS304';
  return details.map(([key,value])=>{
+  // Observation wall: finish only, regardless of Full SUS-HL.
+  if(key==='Walls'&&ny40Code(v))return [key,value];
   if(!['Ceiling','Doors','Walls','Transom','Front return','Kick plate','Jamb'].includes(key)||!/\b(?:SUS-HL|Hairline stainless-steel)\b/i.test(value)||/\bSUS(?:304|430J1L|430)\b/i.test(value))return [key,value];
   const grade=full||key==='Doors'&&/\b(?:DSJ1|DS1|WINDOW)\b/i.test(value)?'SUS304':['Ceiling','Transom','Front return'].includes(key)?'SUS430':'SUS430J1L';
   return [key,value.replace(/\b(?:SUS-HL|Hairline stainless-steel)\b/i,m=>m+' '+grade)];
@@ -1108,7 +1110,7 @@ async function openCombined(v){
 // same render interface and snapshot format. Honor their explicit request key
 // while exposing the actual build separately for diagnostics and new callers.
 const requestedRevision=new URLSearchParams(document.currentScript?.src?.split('?')[1]||'').get('v');
-const legacyRevision=['R174M69','R174M70'].includes(requestedRevision)?requestedRevision:'R174M75';
-window.R105_CABIN_PREVIEW={revision:legacyRevision,buildRevision:'R174M75',buildNumber:75,apiVersion:1,open:openCombined,resolveSpec,hallSpec,collectDesign,cabinImage,designMarkup,designCSS,designKey,adaptiveCabin,cabinGeometry,cabinMesh,hallGeometry,hallCOLeafMap,entranceMap,hallDepth,hallPanels,largeWindowSize,windowRects,ceilingLightProfile,needsSDEHardware,ny40RailSpans,ny40SidePanel,dsj1Rects,mrlHBVGeometry,hbvThumbnail};
+const legacyRevision=['R174M69','R174M70'].includes(requestedRevision)?requestedRevision:'R174M76';
+window.R105_CABIN_PREVIEW={revision:legacyRevision,buildRevision:'R174M76',buildNumber:76,apiVersion:1,open:openCombined,resolveSpec,hallSpec,collectDesign,cabinImage,designMarkup,designCSS,designKey,adaptiveCabin,cabinGeometry,cabinMesh,hallGeometry,hallCOLeafMap,entranceMap,hallDepth,hallPanels,largeWindowSize,windowRects,ceilingLightProfile,needsSDEHardware,ny40RailSpans,ny40SidePanel,dsj1Rects,mrlHBVGeometry,hbvThumbnail};
 
 })();

@@ -180,6 +180,10 @@
      if(jdErrors.length)throw Error(jdErrors.map(e=>e.message).join(' | '));
    }
 
+   const jambDepths=window.SPEC_JAMB_DEPTH?.floorsForModel(model).flatMap(f=>{
+     const code=window.SPEC_JAMB_DEPTH.jambType(eng.safe('SpecForm',f.cell).value);
+     return window.SPEC_JAMB_DEPTH.limits(code)?[{...f,code,jd:Number(changes[f.key])}]:[];
+   })||[];
    const cells={},hiddenRows=new Set(),overrides={},sections={},unresolved=[];
    const output=db.sheets.SpecFormExport;
    for(const [addr,entry] of Object.entries(output)){
@@ -501,13 +505,12 @@
    if(model==='MRL'){
      const read=a=>text(eng.safe('SpecForm',a).value).trim();
      const obs=read('D14');
-     // Observation NY-40A: stainless-steel hairline car wall with aluminum
-     // framed glazing. Do not describe the observation-glass frame as SUS-HL.
-     // Other NY-40 types retain their own source-workbook description.
+     // NY-40 wall description states the finish only; do not infer a steel grade
+     // from Full SUS-HL. Keep aluminum glazing frames distinct from stainless walls.
      if(/^NY-?40[A-E]$/i.test(obs)&&/^SUS-HL$/i.test(read('D43'))){
-       const code='NY-40'+obs.slice(-1).toUpperCase(),grade=read('D40')==='SUS304'?'SUS304':'SUS430J1L';
-       cells.C47=`Vách phòng thang kiểu ${code} bằng inox sọc nhuyễn ${grade} (SUS-HL), kính quan sát với khung/nẹp nhôm.`;
-       cells.C48=`(${code} observation car wall in hairline-finish stainless steel ${grade} (SUS-HL), with aluminum-framed observation glass.)`;
+       const code='NY-40'+obs.slice(-1).toUpperCase();
+       cells.C47=`Vách phòng thang kiểu ${code} bằng inox sọc nhuyễn (SUS-HL), kính quan sát với khung/nẹp nhôm.`;
+       cells.C48=`(${code} observation car wall in hairline-finish stainless steel (SUS-HL), with aluminum-framed observation glass.)`;
      }
      // v5.8.91 — Human-readable bilingual handrail specification. Build one
      // description per source K32_Handrail and K32_HandrailLocation; do not
@@ -558,16 +561,6 @@
        cells['A'+rn]=heading;cells['B'+rn]=floor;
        hiddenRows.add(following);
      }
-     // Append JD in both languages to the selected wide jamb, independently by floor.
-     // E-102 must not show a JD value or a JD text line.
-     if(window.SPEC_JAMB_DEPTH){
-       for(const floor of window.SPEC_JAMB_DEPTH.floorsForModel(model)){
-         const jamb=window.SPEC_JAMB_DEPTH.jambType(eng.safe('SpecForm',floor.cell).value);
-         if(!window.SPEC_JAMB_DEPTH.limits(jamb))continue;
-         const jd=String(changes[floor.key]);
-         cells['C'+floor.exportRow]=text(cells['C'+floor.exportRow]).trimEnd()+'\n'+window.SPEC_JAMB_DEPTH.description(jd);
-       }
-     }
      // Three independent floor groups. Combine PIV, HBV, PIH and optional
      // Hall Lantern per floor only once; keep every selected device description.
      const hallGroups=[
@@ -586,16 +579,6 @@
        if(description)hiddenRows.delete(main);else hiddenRows.add(main);
      }
      cells.A87='V. Các tính năng (Features) :';
-   }
-   // NEXIEZ-MR uses the same Jamb output rows C68/C70 but does not enter the
-   // MRL-specific combined Entrance Design layout above. Append JD here for MR.
-   if(model==='MR'&&window.SPEC_JAMB_DEPTH){
-     for(const floor of window.SPEC_JAMB_DEPTH.floorsForModel(model)){
-       const jamb=window.SPEC_JAMB_DEPTH.jambType(eng.safe('SpecForm',floor.cell).value);
-       if(!window.SPEC_JAMB_DEPTH.limits(jamb))continue;
-       const jd=text(changes[floor.key]).trim();
-       cells['C'+floor.exportRow]=text(cells['C'+floor.exportRow]).trimEnd()+'\n'+window.SPEC_JAMB_DEPTH.description(jd);
-     }
    }
    // v5.8.109: Selected hall-panel quantity is exported below its corresponding
    // panel model on both Excel and PDF. Counts are NOT written into SpecForm.
@@ -797,7 +780,7 @@
    const fatal=unresolved.filter(e=>!hiddenRows.has(cellRow(e.addr))&&/^[ABC]/.test(e.addr));
    if(fatal.length)throw Error('Công thức Export chưa tính được / Cannot evaluate '+fatal.slice(0,5).map(x=>x.addr+' '+x.error).join(' | '));
    const twoGate=model==='MRL'&&String(eng.safe('SpecForm','D16').value)==='1D-2G'?window.SPEC_TWO_GATE_FLOORS.analyze(changes.D19_FRONT,changes.D19_REAR,changes.D19_ORDER,eng.safe('SpecForm','D18').value):null;
-   return {model,powerFeeder,twoGate,rails:model==='MRL'?mrlGuideRails(...['D13','D17','D35','D26','D24'].map(a=>eng.safe('SpecForm',a).value)):null,cells,hiddenRows,removedFeatures,includedFeatures,sections,hiddenHall,hallLanternExportRows,totalFormulaUnresolved:unresolved.length,fatal,traction:model==='MR'?mrDutyBySpec(eng):null,mrlMotor:model==='MRL'?mrlMotorBySpec(eng):null};
+   return {model,jambDepths,powerFeeder,twoGate,rails:model==='MRL'?mrlGuideRails(...['D13','D17','D35','D26','D24'].map(a=>eng.safe('SpecForm',a).value)):null,cells,hiddenRows,removedFeatures,includedFeatures,sections,hiddenHall,hallLanternExportRows,totalFormulaUnresolved:unresolved.length,fatal,traction:model==='MR'?mrDutyBySpec(eng):null,mrlMotor:model==='MRL'?mrlMotorBySpec(eng):null};
  }
  // Material thickness for MR and MRL Version2; applied only when technical export is enabled.
  // Laminated steel sheet corresponds to the PPS column of the supplied material-thickness chart.
@@ -822,7 +805,7 @@
      const viName=type==='Large window'?'Kính quan sát (Large window)'+size:'Cửa quan sát - Kiểu '+type;
      const enName=type==='Large window'?'Large window'+size:'See-through door - '+type;
      // Preserve selected material and finish. Reuse existing verified glass detail only for DSJ1 and Large window.
-     const vi=text(doc.cells['C'+row]).split(/,\s*(?:kính quan sát|cửa sổ quan sát|cửa quan sát)|\s+với (?:kính|cửa sổ) quan sát/i)[0].replace(/[. ]+$/,'').replace(/^Cửa (?:cabin|tầng)\s*:?\s*/i,'');
+     const vi=text(doc.cells['C'+row]).split(/\r?\n/)[0].split(/,\s*(?:kính quan sát|cửa sổ quan sát|cửa quan sát)|\s+với (?:kính|cửa sổ) quan sát/i)[0].replace(/[. ]+$/,'').replace(/^Cửa (?:cabin|tầng)\s*:?\s*/i,'');
      const en=text(doc.cells['C'+(row+1)]).replace(/^\(/,'').split(/,\s*(?:see-through|large observation window)|\s+with (?:see-through|large observation window)/i)[0].replace(/[.) ]+$/,'').replace(/^(?:Car|Landing) door:\s*/i,'');
      const glass=type==='DSJ1'?'8 mm, 4+4 mm':type==='Large window'?'10 mm, 5+5 mm':'';
      const viDetail=doc.includeTechDetails&&glass?', kính trong '+glass:'';
@@ -837,7 +820,10 @@
    // Panel/model descriptions in Section IV: 1.5 mm, only in detailed Export.
    // MR: separate PIV/HBV/PIH rows; MRL: consolidated 3-floor blocks.
    // Keep the standard Export descriptions unchanged when detail is disabled.
-   if(!doc.includeTechDetails)return;
+   if(!doc.includeTechDetails){
+     if(mrl)for(const row of [72,74])if(glazedRows.has(row))doc.cells['C'+row]+='\n'+doc.cells['C'+(row+1)];
+     return;
+   }
    // v5.8.236: Add verified handrail cross-section dimensions only in
    // optional detailed Export, not in the SpecForm/weight-calculation inputs.
    // MR YH-59S/YH-59M: Ø38 mm; MRL YH-100SL: Ø32 mm;
@@ -1027,6 +1013,7 @@
      supplement('C'+viRow,thickness,false,unverified||unverifiedLam);
      supplement('C'+enRow,thickness,true,unverified||unverifiedLam);
    }
+   if(mrl)for(const row of [72,74])if(glazedRows.has(row))doc.cells['C'+row]+='\n'+doc.cells['C'+(row+1)];
    // Kickplate source contains Vietnamese and English within the SAME cell.
    // Preserve both descriptions and add thickness to each language separately.
    const kickAddr='C'+(mrl?55:56);
@@ -1091,7 +1078,7 @@
    for(const model of ['MR','MRL'])for(const f of window.SPEC_RULES?.[model]?.features||[])if(/^[A-Z0-9-]+$/.test(f.code))codes.add(f.code);
    for(const key of Object.keys(window.SPEC_V52_FEATURES?.catalog||{}))if(/^[A-Z0-9-]+$/.test(key))codes.add(key);
    const literal=[...codes].sort((a,b)=>b.length-a.length).map(v=>v.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')).join('|');
-   const patterns=[String.raw`NEXIEZ-MRL(?:\s+(?:Version\s*0?2|Ver\.?\s*0?2))?|NEXIEZ-MR`,String.raw`SUS\s*(?:430J1L|430|304)(?:\s*\/\s*(?:SUS\s*)?(?:430J1L|430|304))*`,String.raw`(?:EN\s*81[-–]\s*58|BS[-–]?476)(?:\s*[\[(]II[\])])?|EN81-20/50`,String.raw`[1-8]C\s*[-–]?\s*(?:2BC|SAI[-–]?\d+[A-Z]*|[A-Z][A-Z0-9-]+)`,String.raw`(?:PIV|HBV|PIH|PID|HIP|HPI|HOP|HLV|HLH|COP)\d*[-–]?[A-Z]?\d+[A-Z0-9]*(?:-[A-Z0-9]+)*|CBV[1-6]`,String.raw`Y[HZ]\s*[-–]?\s*\d+[A-Z0-9]*|NY-40[A-E]`,String.raw`(?:C|N|M|P|F)\d{3,4}[A-Z]*`,String.raw`(?:Y\d{3}[A-Z]?|(?:CP|LA|ML)\d+[A-Z0-9]*)`,String.raw`(?:CL[12]|DL[567])-[CW]`,String.raw`[Ll][Aa][Rr][Gg][Ee]\s+[Ww][Ii][Nn][Dd][Oo][Ww]`,String.raw`E[-–](?:102|202|302)`,String.raw`EXIT SWITCH`,literal];
+   const patterns=[String.raw`NEXIEZ-MRL(?:\s+(?:Version\s*0?2|Ver\.?\s*0?2))?|NEXIEZ-MR`,String.raw`SUS\s*(?:430J1L|430|304)(?:\s*\/\s*(?:SUS\s*)?(?:430J1L|430|304))*`,String.raw`(?:EN\s*81[-–]\s*58|BS[-–]?476)(?:\s*[\[(]II[\])])?|EN81-20/50`,String.raw`[1-8]C\s*[-–]?\s*(?:2BC|SAI[-–]?\d+[A-Z]*|[A-Z][A-Z0-9-]+)`,String.raw`(?:PIV|HBV|PIH|PID|HIP|HPI|HOP|HLV|HLH|COP)\d*[-–]?[A-Z]?\d+[A-Z0-9]*(?:-[A-Z0-9]+)*|CBV[1-6]`,String.raw`Y[HZ]\s*[-–]?\s*\d+[A-Z0-9]*|NY[-–]?40[A-E]`,String.raw`(?:C|N|M|P|F)\d{3,4}[A-Z]*`,String.raw`(?:Y\d{3}[A-Z]?|(?:CP|LA|ML)\d+[A-Z0-9]*)`,String.raw`(?:CL[12]|DL[567])-[CW]`,String.raw`[Ll][Aa][Rr][Gg][Ee]\s+[Ww][Ii][Nn][Dd][Oo][Ww]`,String.raw`E[-–]?(?:102|202|302)`,String.raw`JD\s*=\s*\d+\s*mm`,String.raw`EXIT SWITCH`,literal];
    return new RegExp('(?<![A-Za-z0-9])(?:'+patterns.join('|')+')(?![A-Za-z0-9])','g');
  };
  // R73: normalize customer-facing description punctuation, without touching labels,
@@ -1460,6 +1447,43 @@ async function styleHoistwayPartitionNote(zip,x){
      if(added>0){row.setAttribute('ht',String(Math.min(409,Number(row.getAttribute('ht')||15)+added*15)));row.setAttribute('customHeight','1');}
    }
    if(styleCache.size){xfs.setAttribute('count',String(all(xfs,'xf').length));zip.file('xl/styles.xml',serial(styles));}
+ }
+ // Preserve selected JD through the final layout pass, including collapsed bilingual rows.
+ async function finalizeJambDepths(zip,x,doc){
+   if(!doc.jambDepths?.length)return;
+   const sf=zip.file('xl/sharedStrings.xml'),shared=sf?all(parse(await sf.async('string')),'si'):[];
+   const read=c=>all(c?.getAttribute('t')==='s'?shared[+child(c,'v')?.textContent]:child(c,'is'),'t').map(t=>t.textContent).join('');
+   const make=tag=>x.createElementNS(n,tag);
+   const rows=all(x,'row').filter(row=>row.getAttribute('hidden')!=='1');
+   let inJamb=false,floor='',groups=new Map();
+   for(const row of rows){
+     const at=col=>Array.from(row.children).find(c=>c.localName==='c'&&c.getAttribute('r')===col+row.getAttribute('r'));
+     const a=read(at('A')).trim(),b=read(at('B')).trim(),c=at('C'),body=read(c).trim();
+     if(a){if(/^(?:Khung cửa tầng|Jamb Model|Khung bao)/i.test(a)){if(!inJamb)floor='';inJamb=true;}else{inJamb=false;floor='';}}
+     if(!inJamb)continue;
+     if(/Tầng chính|Main floor/i.test(b))floor='JD_MAIN';
+     else if(/Tầng khác|Other floors/i.test(b))floor='JD_OTHER';
+     if(floor&&c&&body){if(!groups.has(floor))groups.set(floor,[]);groups.get(floor).push({row,c,body});}
+   }
+   function append(entry,line,english){
+     const {row,c}=entry;let src=c.getAttribute('t')==='s'?shared[+child(c,'v')?.textContent]:child(c,'is');
+     if(!src)return;
+     let inline=child(c,'is');if(!inline){inline=make('is');for(const el of Array.from(src.children))inline.append(x.importNode(el,true));child(c,'v')?.remove();c.setAttribute('t','inlineStr');c.append(inline);}
+     if(!all(inline,'r').length){const t=child(inline,'t');if(t){const r=make('r');r.append(t);inline.append(r);}}
+     const r=make('r'),pr=make('rPr'),font=make('rFont');font.setAttribute('val','Arial');pr.append(font);
+     if(english)pr.append(make('i'));const color=make('color');color.setAttribute('rgb',english?'FF245A86':'FF000000');pr.append(color);r.append(pr);
+     const t=make('t');t.setAttribute('xml:space','preserve');t.textContent='\n'+line;r.append(t);inline.append(r);
+     row.setAttribute('ht',String(Math.min(409,Math.max(18,Number(row.getAttribute('ht'))||18)+16)));row.setAttribute('customHeight','1');
+   }
+   for(const f of doc.jambDepths){
+     const entries=groups.get(f.key)||[];
+     const vi=entries.find(e=>/[À-ỹ]/.test(e.body))||entries[0];
+     if(!vi||!Number.isFinite(f.jd))throw Error('Không tìm thấy dòng xuất JD: '+f.floorVi+' '+f.code);
+     const en=entries.find(e=>e!==vi&&!/[À-ỹ]/.test(e.body))||vi;
+     const label='JD='+f.jd+' mm';
+     if(!vi.body.includes(label))append(vi,'Chiều sâu khung bao '+label+'.',false);
+     if(!doc.onlyVi&&!entries.some(e=>e.body.includes('Jamb depth '+label)))append(en,'Jamb depth '+label+'.',true);
+   }
  }
  async function vietnameseSheet(zip,x,lastDataColumn){
    const styles=parse(await zip.file('xl/styles.xml').async('string'));
@@ -5110,7 +5134,29 @@ async function styleHoistwayPartitionNote(zip,x){
    {
      const rows=all(x,'row'),sd=all(x,'sheetData')[0],rn=Math.max(...rows.map(r=>Number(r.getAttribute('r'))))+1;
      const aCell=row=>Array.from(row.children).find(c=>c.localName==='c'&&c.getAttribute('r')==='A'+row.getAttribute('r'));
-     const origin=rows.find(row=>/Toàn bộ thiết bị thang máy được nhập khẩu/i.test(all(aCell(row),'t').map(t=>t.textContent).join('')));
+     const sf=zip.file('xl/sharedStrings.xml'),strings=sf?all(parse(await sf.async('string')),'si'):[];
+     const read=c=>!c?'':all(c.getAttribute('t')==='s'?strings[+child(c,'v')?.textContent]:child(c,'is'),'t').map(t=>t.textContent).join('');
+     const origin=rows.find(row=>/Toàn bộ thiết bị thang máy được nhập khẩu/i.test(read(aCell(row))));
+     if(origin){
+       const originCell=aCell(origin),body=read(originCell);
+       // The original origin note can contain an English sentence in an unstyled run.
+       if(doc.onlyVi&&/All main components are imported/i.test(body)){
+         updateCell(x,originCell,body.split(/\s*All main components are imported/i)[0].trimEnd());
+         origin.setAttribute('ht','65');origin.setAttribute('customHeight','1');
+       }
+       // Only compact the blank template tail, never the technical table or a real note.
+       const start=Number(origin.getAttribute('r'))+1;
+       const tail=rows.filter(r=>Number(r.getAttribute('r'))>=start);
+       const populated=r=>Array.from(r.children).some(c=>c.localName==='c'&&(read(c).trim()||child(c,'v')?.textContent?.trim()||child(c,'f')));
+       if(!tail.some(populated)){
+         const byNum=new Map(tail.map(r=>[Number(r.getAttribute('r')),r]));
+         for(let k=start;k<rn;k++){
+           let r=byNum.get(k);
+           if(!r){r=x.createElementNS(n,'row');r.setAttribute('r',String(k));const next=Array.from(sd.children).find(e=>e.localName==='row'&&Number(e.getAttribute('r'))>k);sd.insertBefore(r,next||null);}
+           r.setAttribute('hidden','1');r.setAttribute('ht','0');r.setAttribute('customHeight','1');
+         }
+       }
+     }
      const row=x.createElementNS(n,'row');row.setAttribute('r',String(rn));row.setAttribute('ht',doc.onlyVi?'105':'225');row.setAttribute('customHeight','1');
      const c=x.createElementNS(n,'c');c.setAttribute('r','A'+rn);c.setAttribute('s',aCell(origin||rows[rows.length-1])?.getAttribute('s')||'0');c.setAttribute('t','inlineStr');
      const styleDoc=parse(await zip.file('xl/styles.xml').async('string')),xfs=all(styleDoc,'cellXfs')[0];
@@ -5131,6 +5177,8 @@ async function styleHoistwayPartitionNote(zip,x){
      const print=all(workbook,'definedName').find(d=>d.getAttribute('name')==='_xlnm.Print_Area');if(print)print.textContent=print.textContent.replace(/\$C\$\d+$/, '$C$'+rn);
    }
    await completeSupplementalBilingualNotes(zip,x,doc.onlyVi===true);
+   await finalizeJambDepths(zip,x,doc);
+   await emphasizeExportCodes(zip,x);
    if(doc.compactHidden)doc.compacted=await compactHiddenExport(zip,x,finalpath,all(workbook,'definedName'));
    zip.file(finalpath,serial(x));zip.file('xl/workbook.xml',serial(workbook));zip.file('xl/_rels/workbook.xml.rels',serial(rels));
    // remove unused worksheets and their sheet relationships; keep style and drawing parts.
@@ -5274,5 +5322,5 @@ async function styleHoistwayPartitionNote(zip,x){
    @page{size:A4 portrait;margin:12mm 10mm 13mm}*{box-sizing:border-box}body{font-family:Arial,sans-serif;font-size:9pt;color:#1b1b1b;margin:0;padding:0}header{margin:0 0 12px;border-bottom:2px solid #b5161c;padding:7px 0 10px}header strong{font-size:13pt;color:#10345c}header small{display:block;margin-top:3px}table{border-collapse:collapse;width:100%;table-layout:fixed}td{border:1px solid #777;padding:4px 5px;vertical-align:top;white-space:pre-line;overflow-wrap:anywhere;line-height:1.33}td:nth-child(1){width:31%;font-weight:600}td:nth-child(2){width:21%}td:nth-child(3){width:48%}tr.section td{font-weight:700;background:#e9edf2;color:#132e4c;break-after:avoid}tr.subsection td{font-weight:700;background:#f3f4f5;break-after:avoid}tr.feature td:first-child{font-weight:500}tr{break-inside:avoid}.spec-english,em{color:#245A86;font-style:italic}.toolbar{position:sticky;top:0;padding:12px;background:#f7f8fa;border-bottom:1px solid #aaa;margin-bottom:12px;font-family:Arial,sans-serif}.toolbar button{padding:9px 16px;background:#ad1119;color:white;border:0;border-radius:5px;cursor:pointer}.toolbar small{margin-left:12px;color:#555}footer{color:#666;font-size:8pt;padding-top:8px} @media print{.toolbar{display:none}header{margin:0 0 10px}footer{display:none}} 
    </style></head><body><div class="toolbar"><button onclick="window.print()">In / Save as A4 PDF</button><small>Chọn máy in “Save as PDF” trong hộp thoại / Select Save as PDF.</small></div><header><strong>MITSUBISHI ELECTRIC VIETNAM — SPECIFICATION</strong><small>${escape(title)} | ${escape(v('B8'))} — ${escape(v('B9'))}</small></header><table><tbody>${rows.join('')}</tbody></table><footer>Source: SpecFormExport | A4 portrait | Excel Database</footer></body></html>`;
  }
- window.SPEC_EXPORT={ceilingMaterialGrade,powerFeederBySpec,powerText,motorText,SITE_REQUIREMENTS_VI,SITE_REQUIREMENTS_EN,plainTwoGateFloors,styleHoistwayPartitionNote,alignProjectItemExport,numericQuantityExport,plainRailExport,mrGuideRails,mrlGuideRails,normalizeReportTitle,automaticOperationFeatures,normalizeExportPunctuation,completeSupplementalBilingualNotes,compactHiddenExport,emphasizeExportCodes,exportCodePattern,vietnameseSheet,exportModel,xlsxFromModel,printHtml,attachMRMaterialThickness};
+ window.SPEC_EXPORT={ceilingMaterialGrade,powerFeederBySpec,powerText,motorText,SITE_REQUIREMENTS_VI,SITE_REQUIREMENTS_EN,plainTwoGateFloors,styleHoistwayPartitionNote,alignProjectItemExport,numericQuantityExport,plainRailExport,mrGuideRails,mrlGuideRails,normalizeReportTitle,automaticOperationFeatures,normalizeExportPunctuation,completeSupplementalBilingualNotes,finalizeJambDepths,compactHiddenExport,emphasizeExportCodes,exportCodePattern,vietnameseSheet,exportModel,xlsxFromModel,printHtml,attachMRMaterialThickness};
 })();
