@@ -330,15 +330,23 @@ window.SPEC_MRL_HBV_TOP=Object.freeze({
  },
  validate(model,get){
   if(model!=='MRL')return [];
-  const reg=get('D26'),top=get('E76'),lower=['E79','E82'].some(c=>this.isHBV(get(c)));
+  const reg=get('D26'),top=get('E76'),piv=get('E75');
   const issues=[];
+  for(const [pc,bc,ic,floor] of [['E75','E76','E77','Tầng trên cùng / Top floor'],['E78','E79','E80','Tầng chính / Main floor'],['E81','E82','E83','Tầng khác / Other floors']]){
+   const hasPIV=/^PIV\d+-/i.test(String(get(pc)||'').trim());
+   const hasIndicator=/^PI[HD][- ]/i.test(String(get(ic)||'').trim());
+   if(hasPIV&&hasIndicator)issues.push({id:'MRL!PIV_PIH_'+ic,cell:ic,message:floor+': PIV và PIH/PID không được sử dụng đồng thời / PIV and PIH/PID cannot be combined at the same floor.'});
+   if(hasPIV&&this.isHBV(get(bc)))issues.push({id:'MRL!PIV_HBV_'+bc,cell:bc,message:floor+': Chọn PIV hoặc HBV / Select either PIV or HBV.'});
+  }
   for(const [cell,floor] of [['E79','Tầng chính / Main floor'],['E82','Tầng khác / Other floors']]){
    const code=get(cell);
    if(this.isHBV(code)&&!this.ordinary(code))issues.push({id:'MRL!HBVOrdinaryFloor_'+cell,cell,message:'HBV '+floor+': '+code+' không áp dụng cho tầng này; chọn HBV thông thường (N/NTL). H2/E2 chỉ dành cho Top floor.'});
   }
-  if(!this.isHBV(top)&&!lower)return issues;
-  if(this.allowed(reg,top))return issues;
+  // PIV and HBV are independent choices at each landing. The top-floor
+  // suffix is checked only for the panel actually selected at that floor.
   const suffix=this.suffix(reg);
+  if(/^PIV\d+-/i.test(String(piv||'').trim())&&(!suffix||!new RegExp(suffix+'$','i').test(String(piv).trim())))issues.push({id:'MRL!PIVTopFloor',cell:'E75',message:'PIV tầng trên cùng / Top floor: '+(suffix?'chọn mã có hậu tố '+suffix+' theo Regulation.':'kiểm tra tiêu chuẩn Regulation (D26).')});
+  if(!this.isHBV(top)||this.allowed(reg,top))return issues;
   return [...issues,{id:'MRL!HBVTopFloor',cell:'E76',message:'HBV tầng trên cùng / Top floor: '+(suffix?'chọn HBV*-C710'+suffix+' hoặc HBV*-C720'+suffix+' theo '+(suffix==='E2'?'EN81-20/50 (ETP)':'Mitsubishi Standard (MELCO-HIP)'):'kiểm tra tiêu chuẩn Regulation (D26)')+'.'}];
  }
 });

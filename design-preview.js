@@ -137,7 +137,7 @@ async function open(values){
 let hallLoading;
 function loadHall(){
  if(window.R107_HALL_LIBRARY)return Promise.resolve(window.R107_HALL_LIBRARY);
- if(!hallLoading)hallLoading=new Promise((resolve,reject)=>{const s=document.createElement('script');s.src='design-hall-assets.js?v=R174M73';s.onload=()=>window.R107_HALL_LIBRARY?resolve(window.R107_HALL_LIBRARY):reject(Error('Invalid hall library'));s.onerror=()=>{s.remove();reject(Error('Không tải được thư viện cửa tầng.'))};document.head.append(s);}).catch(e=>{hallLoading=null;throw e});
+ if(!hallLoading)hallLoading=new Promise((resolve,reject)=>{const s=document.createElement('script');s.src='design-hall-assets.js?v=R174M75';s.onload=()=>window.R107_HALL_LIBRARY?resolve(window.R107_HALL_LIBRARY):reject(Error('Invalid hall library'));s.onerror=()=>{s.remove();reject(Error('Không tải được thư viện cửa tầng.'))};document.head.append(s);}).catch(e=>{hallLoading=null;throw e});
  return hallLoading;
 }
 const absent=v=>!norm(v)||none(norm(v));
@@ -163,7 +163,17 @@ function hbvImage(lib,name){return new Promise((resolve,reject)=>{const img=new 
 // Compose only rectangular crops of the original bitmap. Keep the original Down
 // button region at its original physical scale; extend blank steel above/below.
 function drawHBVBitmap(ctx,p,img,touchImg,touchBox){
- const {g,src}=p,[x,y,r,b]=src,sw=r-x,sh=b-y;
+ const {g,src}=p;let [x,y,r,b]=src;
+ // The stored alpha bounds include wide transparent shadows. Measure the actual
+ // solid metal face, otherwise 90 mm includes empty padding and looks too narrow.
+ const crop=document.createElement('canvas');crop.width=r-x;crop.height=b-y;
+ const cc=crop.getContext('2d');cc.drawImage(img,x,y,r-x,b-y,0,0,crop.width,crop.height);
+ const rgba=cc.getImageData(0,0,crop.width,crop.height).data,cols=new Array(crop.width).fill(0),rows=new Array(crop.height).fill(0);
+ for(let iy=0;iy<crop.height;iy++)for(let ix=0;ix<crop.width;ix++)if(rgba[(iy*crop.width+ix)*4+3]>=220){cols[ix]++;rows[iy]++;}
+ const span=a=>{const max=Math.max(...a);if(!max)return [0,a.length];const first=a.findIndex(v=>v>=max*.5),last=a.findLastIndex(v=>v>=max*.5);return [first,last+1];};
+ const [l,rr]=span(cols),[t,bb]=span(rows),ox=x,oy=y;
+ x=ox+l;r=ox+rr;if(!g.top){y=oy+t;b=oy+bb;}
+ const sw=r-x,sh=b-y;
  if(!g.top){ctx.drawImage(img,x,y,sw,sh,0,0,g.w,g.h);}
  else{
   // C710 source: upper blank, two original buttons, lower blank. Use only Down.
@@ -241,6 +251,7 @@ function hallSpec(v,lib,level='main'){
  if(doorWindow&&!(doorWindow.dsj?dsj1Rects(doorWindow.g):windowRects(doorWindow.size,doorWindow.g)).length)fail('Kích thước kính cửa tầng / Window dimensions',val('E'+d)+' · JJ/HH');else if(isDSGlassDoor(val('E'+d))&&key==='png_co')add('hall_dsj1_co','Cửa tầng / Landing door',val('E'+d));else if(doors&&key&&doors[key]){add(doors[key]+'_r','Cửa tầng / Landing door',df);add(doors[key]+'_l','Cửa tầng / Landing door',df);}else fail('Cửa tầng / Landing door',df);
  const {piv,hbv,conflict}=hallPanels(v,level),indicator=v._model==='MR'&&level!=='main'?'Not supplied':val('E'+(f+2)),lantern=val(level==='top'?'HL_TOP':main?'HL_MAIN':'HL_OTHER');
  if(conflict)fail('PIV / HBV', 'Kiểm tra lại hai hộp gọi đang cùng được chọn / Verify the two selected call panels');
+ if(v._model==='MRL'&&!absent(piv)&&!absent(indicator))fail('PIV / PIH/PID','Không dùng đồng thời PIV và PIH/PID tại cùng tầng / PIV and PIH/PID cannot be combined at the same floor');
  const occupied=[],hbvOverlays=[];
  function overlap(a,b){return a&&b&&a[0]<b[2]+2&&a[2]+2>b[0]&&a[1]<b[3]+2&&a[3]+2>b[1];}
  function place(prefix,text,label,value,touch=false){
@@ -958,10 +969,25 @@ async function adaptiveHall(layers,images,lib,v,hbvOverlays,doorWindow,reveal){
  }
  for(const p of hbvOverlays){
   const F=fixturePosition(p.box),w=p.g.w,hmm=p.g.h;
-  // HBV is composed in physical millimetres (90 x 220 / 115 x 525),
-  // not the previous arbitrary bitmap scale multiplied by the door scale.
-  ctx.save();affineAt((u,t)=>project([F.x+u-w/2,F.y+t-hmm/2],h.fromFace),w/2,hmm/2);
-  drawHBVBitmap(ctx,p,await hbvImage(lib,p.asset),p.touch?await hbvImage(lib,p.touch):null,lib.bounds?.[p.touch]);ctx.restore();
+  // Same physical plane as the landing facade. Compose original HBV at 3 px/mm,
+  // then project its four corners; do not apply another source-image scale.
+  const plate=document.createElement('canvas');plate.width=w*3;plate.height=hmm*3;
+  const pc=plate.getContext('2d');pc.scale(3,3);pc.imageSmoothingQuality='high';
+  drawHBVBitmap(pc,p,await hbvImage(lib,p.asset),p.touch?await hbvImage(lib,p.touch):null,lib.bounds?.[p.touch]);
+  const corners=[[-w/2,-hmm/2],[w/2,-hmm/2],[w/2,hmm/2],[-w/2,hmm/2]].map(([u,t])=>project([F.x+u,F.y+t],h.fromFace));
+  // Exact projective resampling in the output pixel grid, including transparency.
+  const unit=[[0,0],[1,0],[1,1],[0,1]],inv=projective(corners,unit);
+  const x0=Math.max(0,Math.floor(Math.min(...corners.map(q=>q[0]))*scale)),y0=Math.max(0,Math.floor(Math.min(...corners.map(q=>q[1]))*scale));
+  const x1=Math.min(W,Math.ceil(Math.max(...corners.map(q=>q[0]))*scale)),y1=Math.min(H,Math.ceil(Math.max(...corners.map(q=>q[1]))*scale));
+  if(x1<=x0||y1<=y0)continue;
+  const source=pc.getImageData(0,0,plate.width,plate.height).data,out=ctx.createImageData(x1-x0,y1-y0);
+  for(let y=y0;y<y1;y++)for(let x=x0;x<x1;x++){
+   const [u,t]=project([(x+.5)/scale,(y+.5)/scale],inv);if(u<0||u>=1||t<0||t>=1)continue;
+   const a=Math.min(plate.width-1,Math.floor(u*plate.width)),b=Math.min(plate.height-1,Math.floor(t*plate.height)),k=(b*plate.width+a)*4,j=((y-y0)*(x1-x0)+x-x0)*4;
+   for(let c=0;c<4;c++)out.data[j+c]=source[k+c];
+  }
+  const patch=document.createElement('canvas');patch.width=x1-x0;patch.height=y1-y0;patch.getContext('2d').putImageData(out,0,0);
+  ctx.save();ctx.setTransform(1,0,0,1,0,0);ctx.drawImage(patch,x0,y0);ctx.restore();
  }
  return canvas;
 }
@@ -1082,7 +1108,7 @@ async function openCombined(v){
 // same render interface and snapshot format. Honor their explicit request key
 // while exposing the actual build separately for diagnostics and new callers.
 const requestedRevision=new URLSearchParams(document.currentScript?.src?.split('?')[1]||'').get('v');
-const legacyRevision=['R174M69','R174M70'].includes(requestedRevision)?requestedRevision:'R174M73';
-window.R105_CABIN_PREVIEW={revision:legacyRevision,buildRevision:'R174M73',buildNumber:73,apiVersion:1,open:openCombined,resolveSpec,hallSpec,collectDesign,cabinImage,designMarkup,designCSS,designKey,adaptiveCabin,cabinGeometry,cabinMesh,hallGeometry,hallCOLeafMap,entranceMap,hallDepth,hallPanels,largeWindowSize,windowRects,ceilingLightProfile,needsSDEHardware,ny40RailSpans,ny40SidePanel,dsj1Rects,mrlHBVGeometry,hbvThumbnail};
+const legacyRevision=['R174M69','R174M70'].includes(requestedRevision)?requestedRevision:'R174M75';
+window.R105_CABIN_PREVIEW={revision:legacyRevision,buildRevision:'R174M75',buildNumber:75,apiVersion:1,open:openCombined,resolveSpec,hallSpec,collectDesign,cabinImage,designMarkup,designCSS,designKey,adaptiveCabin,cabinGeometry,cabinMesh,hallGeometry,hallCOLeafMap,entranceMap,hallDepth,hallPanels,largeWindowSize,windowRects,ceilingLightProfile,needsSDEHardware,ny40RailSpans,ny40SidePanel,dsj1Rects,mrlHBVGeometry,hbvThumbnail};
 
 })();

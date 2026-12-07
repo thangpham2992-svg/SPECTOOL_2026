@@ -1135,6 +1135,11 @@ function workbookChoices(field,engine=null){
    const model=$('model').value,group=String(currentValue(model==='MR'?'D21':'D22')??'').trim();
    list=list.filter(v=>!/^PIV/i.test(String(v).trim())||window.SPEC_PIV_RULES.allowed(model,group,v));
  }
+ if($('model').value==='MRL'&&/^K36_PIH_PID(?:TopFloor|MainFloor|OtherFloor)$/.test(field.name)){
+   const floor=field.name.slice('K36_PIH_PID'.length),piv=current.fields.find(f=>f.name==='K36_PIV'+floor);
+   if(piv&&hallCodeBody(currentValue(piv.cell)))list=['Not supplied'];
+ }
+ if($('model').value==='MRL'&&field.name==='K36_PIVTopFloor'){const suffix=window.SPEC_MRL_HBV_TOP.suffix(currentValue('D26'));list=list.filter(v=>!/^PIV\d+-/i.test(String(v).trim())||!!suffix&&String(v).trim().toUpperCase().endsWith(suffix));}
  if($('model').value==='MRL'&&/^K36_HBV(?:TopFloor|MainFloor|OtherFloor)$/.test(field.name))list=window.SPEC_MRL_HBV_TOP.choices(currentValue('D26'),list,field.name.slice('K36_HBV'.length));
  return [...new Set(list.map(v=>String(v??'').trim()).filter(Boolean))];
 }
@@ -1644,14 +1649,23 @@ function row(field,displayName='',compact=false){
    if($('model').value==='MRL'&&field.cell==='D26'){
     const next=window.SPEC_MRL_HBV_TOP.convert(input.value,currentValue('E76'));
     if(next&&next!==String(currentValue('E76')))applyValue('E76',next);
+    const suffix=window.SPEC_MRL_HBV_TOP.suffix(input.value),piv=String(currentValue('E75')||'');
+    if(suffix&&/^PIV\d+-[A-Z]\d{3,4}[EH]2$/i.test(piv)){
+     const candidate=piv.replace(/[EH]2$/i,suffix),field=current.fields.find(f=>f.cell==='E75');
+     if(field&&candidate!==piv&&workbookChoices(field).includes(candidate))applyValue('E75',candidate);
+    }
    }
    syncDropdownOptions();
    if(field.name==='K24_CarDoorFinish')syncLandingFinishFromCar();
    if(field.name==='K24_CarDoorFinish')mountLandingMaterialStandardNotes();
    if(/^K36_(?:PIV|HBV|PIH_PID)(?:TopFloor|MainFloor|OtherFloor)$/.test(field.name)){
     hallManualSelections.add(field.cell);hallAutoSelections.delete(field.cell);
-    clearUnrequestedHallPanel(field);
+    // An explicit MRL panel selection replaces the opposite type at this floor only.
+    // Suggestions must never replace a panel already selected at another floor.
+    clearUnrequestedHallPanel(field,$('model').value==='MRL');
+    if($('model').value==='MRL')clearHallIndicatorForPIV(field,true);
     autoFillHallSiblingFields(field);
+    if($('model').value==='MRL')syncDropdownOptions();
    }
    if(field.name==='K0_Qty')refreshHallQuantities();
    refreshNY40CopChoices();
@@ -2386,7 +2400,7 @@ function hallSiblingSuggestion(source,select,floor){
  const candidates=[...select.options].filter(o=>!o.disabled&&!o.dataset.invalid).map(o=>({value:o.value,code:hallCodeBody(o.value)}))
   .filter(o=>o.code&&o.code.body===parsed.body&&o.code.prefix.replace(/\d+/g,'')===parsed.prefix.replace(/\d+/g,''));
  if(!candidates.length)return '';
- const preferred=floor==='TopFloor'?['H2','H','HA','N','NA']:['N','NA','B','BA','H2','H'];
+ const preferred=floor==='TopFloor'?[$('model').value==='MRL'?window.SPEC_MRL_HBV_TOP.suffix(currentValue('D26')):'H2','H2','E2','H','HA','N','NA']:['N','NA','B','BA','H2','H'];
  candidates.sort((a,b)=>{
   const rank=o=>{
    const prefixPenalty=o.code.prefix===parsed.prefix?0:30;
@@ -2401,11 +2415,20 @@ function oppositeHallField(field){
  const m=String(field?.name||'').match(/^K36_(PIV|HBV)(TopFloor|MainFloor|OtherFloor)$/);
  return m?current.fields.find(f=>f.name==='K36_'+(m[1]==='PIV'?'HBV':'PIV')+m[2]):null;
 }
-function clearUnrequestedHallPanel(field){
+function clearUnrequestedHallPanel(field,explicit=false){
  const opposite=oppositeHallField(field),code=hallCodeBody(currentValue(field.cell));
- if(!opposite||!code||!hallCodeBody(currentValue(opposite.cell))||hallManualSelections.has(opposite.cell))return;
+ if(!opposite||!code||!hallCodeBody(currentValue(opposite.cell))||(!explicit&&hallManualSelections.has(opposite.cell)))return;
  const el=activeInput(opposite.cell),empty=[...(el?.options||[])].find(o=>/^(?:Not supplied|No|None)$/i.test(o.value.trim()));
- if(empty){applyValue(opposite.cell,empty.value);hallAutoSelections.delete(opposite.cell);}
+ if(empty){applyValue(opposite.cell,empty.value);hallAutoSelections.delete(opposite.cell);if(explicit){hallManualSelections.delete(opposite.cell);hallManualQuantities.delete(HALL_QTY_KEY(opposite.cell));}}
+}
+// PIH/PID is independent between floors, but cannot coexist with PIV at one floor.
+function clearHallIndicatorForPIV(field,explicit=false){
+ const m=/^K36_PIV(TopFloor|MainFloor|OtherFloor)$/.exec(field?.name||'');
+ if(!m||!hallCodeBody(currentValue(field.cell)))return;
+ const indicator=current.fields.find(f=>f.name==='K36_PIH_PID'+m[1]);
+ if(!indicator||!hallCodeBody(currentValue(indicator.cell))||(!explicit&&hallManualSelections.has(indicator.cell)))return;
+ applyValue(indicator.cell,'Not supplied');hallAutoSelections.delete(indicator.cell);
+ if(explicit)hallManualSelections.delete(indicator.cell);
 }
 function autoFillHallSiblingFields(sourceField){
  const sourceName=sourceField?.name||'';
@@ -2414,6 +2437,7 @@ function autoFillHallSiblingFields(sourceField){
  const kind=match[1],from=match[2],model=$('model').value;
  const sourceValue=String(currentValue(sourceField.cell)||'');
  if(!hallCodeBody(sourceValue))return;
+ if(model==='MRL'&&kind==='PIH_PID'){const piv=current.fields.find(f=>f.name==='K36_PIV'+from);if(piv&&hallCodeBody(currentValue(piv.cell)))return;}
  // NEXIEZ-MR: Main Floor (1) -> Other Floors (2), PIV/PIH only.
  // HBV (call-button box) and LCD PIV families C766/C776 are manually selected.
  // NEXIEZ-MRL Version02 retains its existing independent autofill behavior.
@@ -2428,8 +2452,17 @@ function autoFillHallSiblingFields(sourceField){
   if(model==='MRL'&&kind==='HBV'&&floor==='TopFloor')continue;
   const target=current.fields.find(f=>f.name==='K36_'+kind+floor);
   if(!target||target.cell===sourceField.cell||hallManualSelections.has(target.cell))continue;
+  if(model==='MRL'&&kind==='PIH_PID'){const piv=current.fields.find(f=>f.name==='K36_PIV'+floor);if(piv&&hallCodeBody(currentValue(piv.cell)))continue;}
+  if(model==='MRL'&&kind==='PIV'){const indicator=current.fields.find(f=>f.name==='K36_PIH_PID'+floor);if(indicator&&hallCodeBody(currentValue(indicator.cell))&&hallManualSelections.has(indicator.cell))continue;}
   const opposite=oppositeHallField(target);
   if(opposite&&hallManualSelections.has(opposite.cell)&&hallCodeBody(currentValue(opposite.cell)))continue;
+  if(model==='MRL'&&kind!=='PIH_PID'){
+   // Default may replace untouched factory defaults or earlier suggestions,
+   // never an explicitly selected/loaded panel. It is not a validation rule.
+   const configured=f=>f&&(hallManualSelections.has(f.cell)||
+    (Object.prototype.hasOwnProperty.call(changes,f.cell)&&!hallAutoSelections.has(f.cell)&&String(currentValue(f.cell))!==String(f.value??'')));
+   if(configured(target)||configured(opposite))continue;
+  }
   const el=activeInput(target.cell);
   const topHBV=model==='MRL'&&kind==='HBV'&&from==='TopFloor';
   const mapped=topHBV?window.SPEC_MRL_HBV_TOP.lowerSuggestion(currentValue('D26'),sourceValue):'';
@@ -2438,6 +2471,8 @@ function autoFillHallSiblingFields(sourceField){
   if(model==='MR'&&kind==='PIV'&&/C(?:766|776)(?!\d)/i.test(next))continue;
   applyValue(target.cell,next);
   clearUnrequestedHallPanel(target);
+  if(model==='MRL')clearHallIndicatorForPIV(target);
+  if(model==='MRL'&&opposite&&!hallManualSelections.has(opposite.cell)&&!hallCodeBody(currentValue(opposite.cell)))hallAutoSelections.add(opposite.cell);
   hallAutoSelections.add(target.cell);
   // A newly suggested single panel gets its project-quantity default.
   if(!topHBV)hallManualQuantities.delete(HALL_QTY_KEY(target.cell));
@@ -3614,13 +3649,13 @@ async function exportFinalExcel(){
 // R107: optional read-only graphics. Only loaded on explicit preview or single MRL PDF export.
 // Renderer compatibility is based on its public API, not exact release equality.
 // A newer compatible engine may be served during a GitHub Pages deployment.
-const DESIGN_ENGINE_REVISION='R174M73';
+const DESIGN_ENGINE_REVISION='R174M75';
 const DESIGN_ENGINE_API=1;
 let designPreviewLoading;
 function loadDesignPreview(){
  const valid=()=>{
   const e=window.R105_CABIN_PREVIEW;
-  return e?.apiVersion===DESIGN_ENGINE_API && Number(e.buildNumber)>=71 &&
+  return e?.apiVersion===DESIGN_ENGINE_API && Number(e.buildNumber)>=75 &&
    ['open','collectDesign','designMarkup','designKey','cabinImage'].every(k=>typeof e[k]==='function') && typeof e.designCSS==='string';
  };
  if(valid())return Promise.resolve(window.R105_CABIN_PREVIEW);
