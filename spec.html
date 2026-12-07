@@ -1538,6 +1538,19 @@ body .workspace .desktop-check-float{display:none!important}
 @media screen and (max-width:1099px){body .workspace .mobile-actions{grid-template-columns:repeat(4,minmax(0,1fr))}body .workspace .mobile-actions #m-cabin{background:#235680;color:white}body .workspace .mobile-actions button{font-size:11px;padding:6px 3px}}
 @media print{#quick-tools,body .workspace .mobile-actions{display:none!important}}
 </style>
+<style>
+/* R174.49: separate drawing advisory, NY-40 recommendation and actual grade. */
+#fields .spec-section[data-section="III"] .car-design-line[data-device="K22_SUSType"] .car-design-variants{
+ display:flex!important;flex-direction:column!important;align-items:stretch!important;justify-content:flex-start!important;gap:4px!important;min-width:0;overflow:visible!important;height:auto!important;
+}
+#fields .spec-section[data-section="III"] .car-design-line[data-device="K22_SUSType"] .ny40-sus304-note:not([hidden]){
+ flex:none!important;position:static!important;width:100%;box-sizing:border-box;min-width:0;margin:0!important;white-space:normal!important;overflow-wrap:anywhere;line-height:1.35;
+}
+#fields .spec-section[data-section="III"] .car-design-line[data-device="K22_SUSType"] .ny40-sus304-note[hidden]{display:none!important}
+#fields .spec-section[data-section="III"] .car-design-line[data-device="K22_SUSType"] .car-design-standard-note{
+ position:static!important;flex:none!important;align-self:flex-end!important;max-width:100%;white-space:normal;overflow-wrap:anywhere;
+}
+</style>
 </head>
 <body>
 <header class="site-header"><div class="brand"><i class="brand-bar" aria-hidden="true"></i><div class="brand-text">MITSUBISHI ELECTRIC <span class="brand-country">VIETNAM</span><span class="brand-sub">SALES ENGINEERING • TECHNICAL SPECIFICATION</span></div></div><span class="brand-side">SPEC ENGINEERING</span><button class="phone-fullscreen" type="button" aria-label="Toàn màn hình" title="Toàn màn hình" hidden>⛶</button></header>
@@ -1954,7 +1967,7 @@ window.SPEC_EVRC_C_RULE = Object.freeze({
  patchDatabase(window.SPEC_ENGINE_DATABASE?.MR);
 })();
 </script>
-<script src="spec-validation.bundle.js?v=R174M46InteriorPDF"></script>
+<script src="spec-validation.bundle.js?v=R174M50CityEmbedded"></script>
 <script src="g11l1-study.bundle.js?v=R150"></script>
 <script src="feature-v02.js?v=5.8.79"></script>
 <script>/* SpecWebTool v5.3: MR mirror allowance adjustments, AES13-006 Rev AM Table 11-C, physical PDF page 26.
@@ -2111,7 +2124,7 @@ window.SPEC_MIRROR_RULES={weights,source,models,allOptions,adjustment,fixDatabas
 })();
 </script>
 <script src="export-engine.js?v=R174M30SummaryITP"></script>
-<script src="print-layout.js?v=R174M46InteriorPDF"></script>
+<script src="print-layout.js?v=R174M50CityEmbedded"></script>
 <script src="design-reference.bundle.js?v=R150"></script>
 <script>/* v5.8.25 — material finish rules. User-approved per-model codes only. */
 (function(){'use strict';
@@ -2201,11 +2214,11 @@ patchDatabase(window.SPEC_ENGINE_DATABASE?.MRL);
 })();
 </script>
 <script src="mrl-dimensions.bundle.js?v=R174M11"></script>
-<script src="pdf-preview.js?v=R174M2"></script><script src="app.js?v=R174M46InteriorPDF"></script>
+<script src="pdf-preview.js?v=R174M2"></script><script src="app.js?v=R174M50CityEmbedded"></script>
 
 <script>
 const mobileCheck=document.getElementById("m-check"),mainCheck=document.getElementById("check");if(mobileCheck&&mainCheck)mobileCheck.addEventListener("click",()=>mainCheck.click());
 </script>
-<script src="pair.js?v=R174M30SummaryITP"></script><script src="multi-bridge.js?v=R174M46InteriorPDF"></script></body></html>
+<script src="pair.js?v=R174M30SummaryITP"></script><script src="multi-bridge.js?v=R174M50CityEmbedded"></script></body></html>
 
 <!-- 5.8.195: EN81-72 and BufferCap remain hidden until re-enabled. -->
