@@ -58,7 +58,7 @@ window.addEventListener('message',async e=>{
 function createFrame(name,frameModel){
  const frame=make('iframe');frame.title=name;frame.hidden=true;
  const ready=new Promise(resolve=>frame.addEventListener('load',resolve,{once:true}));
- frame.src='spec.html?v=R174M51CityEmbedded&model='+frameModel;document.querySelector('main').append(frame);
+ frame.src='spec.html?v=R174M53RailProfile&model='+frameModel;document.querySelector('main').append(frame);
  return {name,model:frameModel,frame,ready,location:{text:""},commercial:{},hoistwayPartition:false,ownerFlooring:false};
 }
 function add(){
@@ -352,7 +352,7 @@ function updateSummaryFit(){
  const matrix=document.querySelector('.matrix');
  if(!matrix||!matrix.clientWidth)return;
  const label=Math.min(300,Math.max(220,Math.round(matrix.clientWidth*.24)));
- const minimum=label+cars.length*150;
+ const minimum=label+cars.length*220;
  matrix.style.setProperty('--summary-label-width',label+'px');
  matrix.classList.toggle('wide-matrix',minimum>matrix.clientWidth);
 }
@@ -395,7 +395,7 @@ function draw(viewState){
  if(!el('carErrors').hidden)renderErrors();
  const from=0,to=cars.length,view=cars,matrix=document.querySelector('.matrix');
  matrix.replaceChildren();
- matrix.style.setProperty('--car-min-total',150*view.length+'px');
+ matrix.style.setProperty('--car-min-total',220*view.length+'px');
  updateSummaryFit();
  for(const id of Object.keys(sections)){
   if(!cache[id])continue;

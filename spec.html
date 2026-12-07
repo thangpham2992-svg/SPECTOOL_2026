@@ -1551,6 +1551,23 @@ body .workspace .desktop-check-float{display:none!important}
  position:static!important;flex:none!important;align-self:flex-end!important;max-width:100%;white-space:normal;overflow-wrap:anywhere;
 }
 </style>
+<style id="r17452-model-fit">
+/* Keep the complete model name visible, including the native dropdown arrow. */
+.workspace .flat-head>.flat-row:first-child:has(.model-control), .workspace>.intro:has(.model-control){flex-wrap:wrap}
+.workspace .model-control{flex:0 1 430px!important;max-width:100%!important;width:auto!important;min-width:0!important;flex-wrap:wrap;gap:6px 10px}
+.workspace .model-control .model-prompt{flex:1 1 120px;min-width:0;white-space:normal!important}
+html body .workspace .model-control select#model#model,html body .workspace .model-control select#summaryModel#summaryModel{box-sizing:border-box;flex:1 0 220px!important;min-width:min(220px,100%)!important;max-width:100%;width:auto!important;padding:5px 30px 5px 8px!important;text-overflow:clip!important}
+@media(max-width:850px){
+ .workspace .flat-head>.flat-row:first-child:has(.model-control){display:flex!important;flex-wrap:wrap!important;gap:5px 8px!important}
+ .workspace .flat-head>.flat-row:first-child>.flat-title{flex:1 1 100%;min-width:0}
+ .workspace>.intro:has(.model-control){display:grid!important;grid-template-columns:minmax(0,1fr)!important;gap:6px!important}
+ .workspace .model-control{flex:1 1 100%!important;width:100%!important;max-width:100%!important;gap:4px 8px!important}
+ .workspace .model-control .model-prompt{flex:1 1 92px;font-size:11px!important}
+ html body .workspace .model-control select#model#model,html body .workspace .model-control select#summaryModel#summaryModel{font-size:13px!important;flex:1 0 210px!important;min-width:min(210px,100%)!important;height:37px!important;min-height:37px!important}
+}
+/* Summary columns share a minimum width with the rest of the matrix. */
+html body .workspace .r123-model-row select.r123-model.r123-model{box-sizing:border-box;font-size:13px!important;padding:4px 26px 4px 6px!important;text-overflow:clip!important}
+</style>
 </head>
 <body>
 <header class="site-header"><div class="brand"><i class="brand-bar" aria-hidden="true"></i><div class="brand-text">MITSUBISHI ELECTRIC <span class="brand-country">VIETNAM</span><span class="brand-sub">SALES ENGINEERING • TECHNICAL SPECIFICATION</span></div></div><span class="brand-side">SPEC ENGINEERING</span><button class="phone-fullscreen" type="button" aria-label="Toàn màn hình" title="Toàn màn hình" hidden>⛶</button></header>
@@ -1967,7 +1984,7 @@ window.SPEC_EVRC_C_RULE = Object.freeze({
  patchDatabase(window.SPEC_ENGINE_DATABASE?.MR);
 })();
 </script>
-<script src="spec-validation.bundle.js?v=R174M51CityEmbedded"></script>
+<script src="spec-validation.bundle.js?v=R174M53RailProfile"></script>
 <script src="g11l1-study.bundle.js?v=R150"></script>
 <script src="feature-v02.js?v=5.8.79"></script>
 <script>/* SpecWebTool v5.3: MR mirror allowance adjustments, AES13-006 Rev AM Table 11-C, physical PDF page 26.
@@ -2124,7 +2141,7 @@ window.SPEC_MIRROR_RULES={weights,source,models,allOptions,adjustment,fixDatabas
 })();
 </script>
 <script src="export-engine.js?v=R174M30SummaryITP"></script>
-<script src="print-layout.js?v=R174M51CityEmbedded"></script>
+<script src="print-layout.js?v=R174M53RailProfile"></script>
 <script src="design-reference.bundle.js?v=R150"></script>
 <script>/* v5.8.25 — material finish rules. User-approved per-model codes only. */
 (function(){'use strict';
@@ -2214,11 +2231,11 @@ patchDatabase(window.SPEC_ENGINE_DATABASE?.MRL);
 })();
 </script>
 <script src="mrl-dimensions.bundle.js?v=R174M11"></script>
-<script src="pdf-preview.js?v=R174M2"></script><script src="app.js?v=R174M51CityEmbedded"></script>
+<script src="pdf-preview.js?v=R174M2"></script><script src="app.js?v=R174M53RailProfile"></script>
 
 <script>
 const mobileCheck=document.getElementById("m-check"),mainCheck=document.getElementById("check");if(mobileCheck&&mainCheck)mobileCheck.addEventListener("click",()=>mainCheck.click());
 </script>
-<script src="pair.js?v=R174M30SummaryITP"></script><script src="multi-bridge.js?v=R174M51CityEmbedded"></script></body></html>
+<script src="pair.js?v=R174M30SummaryITP"></script><script src="multi-bridge.js?v=R174M53RailProfile"></script></body></html>
 
 <!-- 5.8.195: EN81-72 and BufferCap remain hidden until re-enabled. -->

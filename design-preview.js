@@ -396,11 +396,39 @@ function drawSideRail(ctx,img,mesh,pair=0,ny=null){
   const originalStart=fixedWallPoint([cx+lo*u[0],cy+lo*u[1]],f,mesh),originalEnd=fixedWallPoint([cx+hi*u[0],cy+hi*u[1]],f,mesh);
   const middle=project([cx,cy],f.reference),off=project([cx+v[0],cy+v[1]],f.reference),z=Math.max(.55,Math.min(1.25,Math.hypot(off[0]-middle[0],off[1]-middle[1])))*mesh.fit,cap=Math.min(9,strip.width*.22);
   const ends=ny?ny40RailSpans(ny.g,ny.front,ny.copSide).map(([a,b])=>{
-   const map=u=>project(project([u,1-880/(ny.g.heightValid?ny.g.hl:2200)],f.fromWall),f.forward);
-   const A=map(a),B=map(b);return A[0]<B[0]?[A,B]:[B,A];
-  }):[[originalStart,originalEnd]];
-  for(const [start,end] of ends){
-  const dx=end[0]-start[0],dy=end[1]-start[1],L=Math.hypot(dx,dy),theta=Math.atan2(dy,dx),capNew=Math.min(cap*z,L*.24);
+   const short=ny.copSide&&(ny.front?a>=ny40SidePanel(ny.g,true)[1]:b<=ny40SidePanel(ny.g,false)[0]);
+   const height=1-880/(ny.g.heightValid?ny.g.hl:2200);
+   const map=u=>{
+    const wall=project(project([u,height],f.fromWall),f.forward);
+    if(!short)return wall;
+    // Move the short rail's body off the wall plane, using the opposite wall
+    // at the same depth. 18 mm is a visual axis offset, not a fabrication dimension.
+    const opposite=mesh.faces[i===1?3:1];
+    const other=project(project([u,height],opposite.fromWall),opposite.forward);
+    const d=Math.min(.10,18/ny.g.aa);
+    return [mix(wall[0],other[0],d),mix(wall[1],other[1],d)];
+   };
+   const A=map(a),B=map(b);return A[0]<B[0]?[A,B,short]:[B,A,short];
+  }):[[originalStart,originalEnd,false]];
+  for(const [start,end,short] of ends){
+  const dx=end[0]-start[0],dy=end[1]-start[1],L=Math.hypot(dx,dy),theta=Math.atan2(dy,dx);
+  if(short&&L>=1){
+   // Reuse both original end caps, without squeezing them into 24% of a short span.
+   // CAD spans locate mounting centres; the small artwork overhang retains the
+   // end profile. No recolouring or new rail geometry is introduced.
+   const sectionScale=z*(ny.front?.78:1);
+   const nearCap=Math.min(7,strip.width*.22),farCap=Math.min(4,strip.width*.16);
+   const leftCap=i===3?nearCap:farCap,rightCap=i===3?farCap:nearCap;
+   const leftWidth=leftCap*sectionScale,rightWidth=rightCap*sectionScale;
+   const body=Math.max(1,L-(leftWidth+rightWidth)*.5),total=leftWidth+rightWidth+body;
+   ctx.save();ctx.imageSmoothingQuality='high';ctx.translate(start[0],start[1]+pair*railBodyHeight(columns)*z*.49);ctx.rotate(theta);
+   const x=(L-total)/2;
+   ctx.drawImage(strip,0,0,leftCap,strip.height,x,bot*sectionScale,leftWidth,h*sectionScale);
+   ctx.drawImage(strip,leftCap,0,strip.width-leftCap-rightCap,strip.height,x+leftWidth,bot*sectionScale,body,h*sectionScale);
+   ctx.drawImage(strip,strip.width-rightCap,0,rightCap,strip.height,x+leftWidth+body,bot*sectionScale,rightWidth,h*sectionScale);
+   ctx.restore();continue;
+  }
+  const capNew=Math.min(cap*z,L*.24);
   if(L<1)continue;
   ctx.save();ctx.beginPath();ctx.moveTo(...f.b[0]);for(const p of f.b.slice(1))ctx.lineTo(...p);ctx.closePath();ctx.clip();const pitch=railBodyHeight(columns)*Math.abs(Math.cos(angle))*z/Math.max(.2,Math.abs(Math.cos(theta)));ctx.translate(start[0],start[1]+pair*pitch*.49);ctx.rotate(theta);
   ctx.drawImage(strip,0,0,cap,strip.height,0,bot*z,capNew,h*z);
@@ -720,6 +748,6 @@ async function openCombined(v){
  async function draw(){const g=++generation;selectedFloor=select.value;body.textContent='Đang render…';try{const items=await collectDesign({...v,_floor:selectedFloor});if(!d.isConnected||g!==generation)return;body.innerHTML='<style>'+designCSS+'</style><h2>Render Design · A4 Portrait</h2>'+designMarkup(items,v);const missing=items.filter(x=>!x.src&&x.missing.length);if(missing.length){const warning=node('details','','margin-top:10px;color:#77541c;font-size:12px');warning.append(node('summary','Chi tiết chưa có đồ họa / Missing artwork'));for(const item of missing)warning.append(node('p',item.title+': '+item.missing.map(m=>m.name+' · '+m.value).join('; ')));body.append(warning);}}catch(e){if(g===generation)body.textContent=e.message;}}
  select.onchange=draw;await draw();
 }
-window.R105_CABIN_PREVIEW={revision:'R174M51',open:openCombined,resolveSpec,hallSpec,collectDesign,cabinImage,designMarkup,designCSS,designKey,adaptiveCabin,cabinGeometry,largeWindowSize,windowRects,ceilingLightProfile,needsSDEHardware,ny40RailSpans,ny40SidePanel,dsj1Rects,mrlHBVGeometry,hbvThumbnail};
+window.R105_CABIN_PREVIEW={revision:'R174M53',open:openCombined,resolveSpec,hallSpec,collectDesign,cabinImage,designMarkup,designCSS,designKey,adaptiveCabin,cabinGeometry,largeWindowSize,windowRects,ceilingLightProfile,needsSDEHardware,ny40RailSpans,ny40SidePanel,dsj1Rects,mrlHBVGeometry,hbvThumbnail};
 
 })();
