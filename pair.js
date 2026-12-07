@@ -109,6 +109,49 @@ function ownerFlooringRows(car){
  else{r.value=vi+'\n'+en;r.englishParts=[en];}
  return rows;
 }
+// R177: only explicitly paired, one-lift columns with known service floor lists.
+function duplexFloorSet(car){
+ if(car.twoGate||!car.servedFloors)return null;
+ const result=new Set();
+ for(const raw of String(car.servedFloors).normalize('NFC').toUpperCase().split(/[,;\/\n\r]+/)){
+  const t=raw.trim();if(!t)continue;
+  const m=t.match(/^([A-Z]*)(\d+)\s*[-–—~]\s*([A-Z]*)(\d+)$/);
+  if(m&&m[1]===m[3]){const a=Number(m[2]),b=Number(m[4]);if(Math.abs(a-b)>200)return null;const step=a<=b?1:-1;for(let k=a;;k+=step){result.add(m[1]+k);if(k===b)break;}}
+  else if(/^[A-Z0-9]+(?:-[A-Z]+)?$/.test(t))result.add(t);
+  else return null;
+ }
+ return result.size&&result.size===car.stopCount?result:null;
+}
+function duplexExclusiveRows(rows,cars){
+ const pairs=new Map(),family={A1020:'A1010',A1040:'A1030',A1090:'A1080',C720:'C710',C740:'C730',C776:'C766',C790:'C780'};
+ cars.forEach((c,i)=>{if(c.groupId!=null&&c.operation==='2C-2BC'){if(!pairs.has(c.groupId))pairs.set(c.groupId,[]);pairs.get(c.groupId).push(i);}});
+ const out=[];
+ for(const row of rows){
+  out.push(row);
+  if(!/Hall indicators & buttons|Hiển thị (?:và|&) nút bấm/i.test(row.a+' '+row.key)||!/Other floors|Tầng khác/i.test(row.b)||row.lower)continue;
+  const values=cars.map(()=>null),parts=cars.map(()=>[]);
+  for(const pair of pairs.values()){
+   if(pair.length!==2||pair.some(i=>cars[i].liftCount!==1))continue;
+   const sets=pair.map(i=>duplexFloorSet(cars[i]));if(sets.some(x=>!x))continue;
+   const models=pair.map(i=>String(row.values[i]||'').match(/\bPIV\d*-([AC]\d{3,4})N(?:TL)?\b/i));
+   if(models.some(x=>!x||!family[x[1].toUpperCase()])||models[0][0].toUpperCase()!==models[1][0].toUpperCase())continue;
+   if(pair.some(i=>/\b(?:HBV|PIH|PID)\d*[- ]/i.test(row.values[i]||'')))continue;
+   const exclusive=sets.map((set,k)=>[...set].filter(f=>!sets[1-k].has(f)));
+   if(!exclusive.some(x=>x.length)||!([...sets[0]].some(f=>sets[1].has(f))))continue;
+   pair.forEach((i,k)=>{
+    if(!exclusive[k].length)return;
+    const old=models[k][0],code=old.replace(models[k][1],family[models[k][1].toUpperCase()]);
+    const floors=exclusive[k].join(', '),vi='Tại tầng '+floors+': '+code+'.',en='At floors '+floors+': '+code+'.';
+    values[i]=vi+'\n1 hộp / 1 thang / 1 tầng'+(cars[i].onlyVi?'':'\n'+en+'\n1 panel / 1 elevator / 1 floor.');
+    parts[i]=cars[i].onlyVi?[]:[en,'1 panel / 1 elevator / 1 floor.'];
+   });
+   // Shared description is explicitly restricted to the overlapping stops.
+   for(const i of pair){const note='Chỉ tại các tầng cả hai thang phục vụ.';const en='Only at floors served by both elevators.';row.values[i]+='\n'+note+(cars[i].onlyVi?'':'\n'+en);row.parts[i]=[...(row.parts[i]||[]),...(!cars[i].onlyVi?[en]:[])];}
+  }
+  if(values.some(Boolean))out.push({...row,key:row.key+'::exclusive',b:'Tầng phục vụ riêng'+(cars[0].onlyVi?'':'\nExclusive floors'),upper:false,lower:false,values,parts,itpTypes:cars.map(()=>null),exclusivePanel:true});
+ }
+ return out;
+}
 function alignedRows(cars){
  const order=[],rows=new Map(),isMixed=new Set(cars.map(c=>c.model)).size>1||cars.some(c=>c.mixedReport);
  const indices=cars.map((_,i)=>i);if(isMixed)indices.sort((a,b)=>Number(cars[b].model==='MRL')-Number(cars[a].model==='MRL'));
@@ -130,13 +173,13 @@ function alignedRows(cars){
    cursor=order.indexOf(r.key)+1;rows.get(r.key).itpTypes[i]=r.itpType??null;const normalized=canonicalSummaryValue(r,r.value);rows.get(r.key).values[i]=normalized;rows.get(r.key).parts[i]=normalized===r.value?(r.englishParts||[]):[];
   }
  });
- return order.map(key=>rows.get(key)).filter(r=>{
+ return duplexExclusiveRows(order.map(key=>rows.get(key)).filter(r=>{
   if(!/Wheelchair COP|Bảng điều khiển cho người khuyết tật/i.test(r.a))return true;
   const absent=v=>v==null||/^(?:[-—–]|Không cung cấp(?:[.\s]*(?:Not supplied)[.]?)?|Not supplied\.?|No)$/i.test(String(v).trim());
   if(r.values.every(absent))return false;
   r.values=r.values.map(v=>absent(v)?'Không cung cấp.\nNot supplied.':v);
   return true;
- });
+ }),cars);
 }
 const hasVN=text=>/[đĐ]|\p{Script=Latin}\p{M}/u.test(text.normalize('NFD'));
 function englishText(text){
@@ -331,7 +374,7 @@ function groupSheet(template,cars,featureNotes,wideExcel=false){
   const present=r.values.filter(v=>v!=null&&v.trim()&&!/^[-—–]$/.test(v.trim()));
   const common=inFeatures?[...new Map(present.map(v=>[summaryCompareKey(v),v])).values()]:[];
   const scopedCommon=Boolean(scope&&common.length===1);
-  const compare=scopedCommon?cars.map(()=>common[0]):hall?r.values.map(v=>v==null?v:hallPattern(v)):r.values;
+  const compare=scopedCommon?cars.map(()=>common[0]):hall&&!r.exclusivePanel?r.values.map(v=>v==null?v:hallPattern(v)):r.values;
   const allSame=compare.length>0&&compare[0]!=null&&compare.every(v=>summaryRowCompare(r,v)===summaryRowCompare(r,compare[0]));
   function sharedDoublePanel(i,j){
    return hall&&sameControlGroup(cars[i],cars[j])&&cars[i].operation==='2C-2BC'&&cars[j].operation==='2C-2BC'

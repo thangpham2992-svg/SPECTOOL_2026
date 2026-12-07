@@ -3651,13 +3651,13 @@ async function exportFinalExcel(){
 // R107: optional read-only graphics. Only loaded on explicit preview or single MRL PDF export.
 // Renderer compatibility is based on its public API, not exact release equality.
 // A newer compatible engine may be served during a GitHub Pages deployment.
-const DESIGN_ENGINE_REVISION='R174M76';
+const DESIGN_ENGINE_REVISION='R174M79';
 const DESIGN_ENGINE_API=1;
 let designPreviewLoading;
 function loadDesignPreview(){
  const valid=()=>{
   const e=window.R105_CABIN_PREVIEW;
-  return e?.apiVersion===DESIGN_ENGINE_API && Number(e.buildNumber)>=76 &&
+  return e?.apiVersion===DESIGN_ENGINE_API && Number(e.buildNumber)>=79 &&
    ['open','collectDesign','designMarkup','designKey','cabinImage'].every(k=>typeof e[k]==='function') && typeof e.designCSS==='string';
  };
  if(valid())return Promise.resolve(window.R105_CABIN_PREVIEW);

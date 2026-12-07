@@ -137,7 +137,7 @@ async function open(values){
 let hallLoading;
 function loadHall(){
  if(window.R107_HALL_LIBRARY)return Promise.resolve(window.R107_HALL_LIBRARY);
- if(!hallLoading)hallLoading=new Promise((resolve,reject)=>{const s=document.createElement('script');s.src='design-hall-assets.js?v=R174M76';s.onload=()=>window.R107_HALL_LIBRARY?resolve(window.R107_HALL_LIBRARY):reject(Error('Invalid hall library'));s.onerror=()=>{s.remove();reject(Error('Không tải được thư viện cửa tầng.'))};document.head.append(s);}).catch(e=>{hallLoading=null;throw e});
+ if(!hallLoading)hallLoading=new Promise((resolve,reject)=>{const s=document.createElement('script');s.src='design-hall-assets.js?v=R174M79';s.onload=()=>window.R107_HALL_LIBRARY?resolve(window.R107_HALL_LIBRARY):reject(Error('Invalid hall library'));s.onerror=()=>{s.remove();reject(Error('Không tải được thư viện cửa tầng.'))};document.head.append(s);}).catch(e=>{hallLoading=null;throw e});
  return hallLoading;
 }
 const absent=v=>!norm(v)||none(norm(v));
@@ -670,7 +670,7 @@ function ceilingLightProfile(v,g){
  const panel=[[.3,.3],[.5,.3],[.7,.3],[.3,.5],[.5,.5],[.7,.5],[.3,.7],[.5,.7],[.7,.7]];
  let sources=five,mode='spot';
  if(/^(CL2|L210S?)$/.test(base))sources=five;
- else if(base==='S00')sources=g.two?[[.5,.31],[.5,.76]]:[[.5,.57]];
+ else if(base==='S00')sources=s00Centers(g).map(z=>[.5,z]);
  else if(base==='CL1'){sources=[[.42,.42],[.58,.42],[.42,.58],[.58,.58]];mode='diffuse';}
  else if(/^(L310|FEVN10|FL1)$/.test(base)){sources=lines([.14,.86]);mode='diffuse';}
  else if(/^(N130|S200|S300|BN1)$/.test(base)){sources=panel;mode='diffuse';}
@@ -777,7 +777,41 @@ function shadeGranite(ctx,meshes,g,v,texture){
  }
  ctx.putImageData(frame,0,0);
 }
-function adaptiveCabin(layers,images,v,city=null,floorTexture=null){const g=cabinGeometry(v);if(g)g.ny40=ny40Code(v);if(!g)return null;let c=cabinCanvas(),ctx=c.getContext('2d');ctx.imageSmoothingQuality='high';ctx.fillStyle='#fff';ctx.fillRect(0,0,705,570);const meshes=cabinViews.map(view=>cabinMesh(view,g));const fixtures=[],hardware={};let lamp=null,mask=null;for(let j=0;j<layers.length;j++){const n=layers[j],base=baseLayerName(n),img=stainlessArtwork(base,images[j]);if(base.startsWith('sde_photo_')){hardware[base.split('_').at(-1)]=img;continue;}if(base==='mask_car'){mask=img;continue;}if(/cop|hand|mirr|touch/i.test(base)){fixtures.push({n,base,img});continue;}if(base==='mr_ceil_S00'){lamp=isolateS00(img);ctx.drawImage(lamp.c,0,0);continue;}ctx.drawImage(img,0,0,705,570);}const entrance=entranceMap(g,norm(v.D15));c=warpCabin(c,meshes,entrance);ctx=c.getContext('2d');ctx.imageSmoothingQuality='high';relightCabin(ctx,meshes,g,v);if(floorTexture)shadeGranite(ctx,meshes,g,v,floorTexture);ctx.scale(2,2);drawNY40Glazing(ctx,meshes,g,v,city);drawSDEHardware(ctx,meshes[0],g,v,hardware,entrance);for(const {n,base,img} of fixtures){const tag=layerTag(n),pair=(tag==='rail56-top'?-1:tag==='rail56-bottom'?1:0);if(/hand_f_/i.test(base)){drawRearRail(ctx,img,cabinViews[1],meshes[1],g,pair);}else if(/hand_[lr]_/i.test(base)){meshes.forEach((m,i)=>drawSideRail(ctx,img,m,pair,g.ny40?{g,front:i===0,copSide:norm(v.D60)==='Side'&&/hand_r_/i.test(base)}:null));}else cabinViews.forEach((view,i)=>{if(/^car_100_.*_cop_/i.test(base)&&norm(v.D60)==='Side'&&drawFullHeightSideCOP(ctx,img,meshes[i],g,i===0))return;drawFixture(ctx,img,view,meshes[i],g.scale,i===0&&/cop|touch/i.test(base)?entrance:null);});}if(lamp)cabinViews.forEach((view,i)=>{const m=meshes[i],p=lamp.patches[i],cx=(m.dst[0][0]+m.dst[1][0])/2;const top=m.dst[0][1],bottom=m.dst[4][1];const positions=g.two?[.31,.76]:[.57];ctx.save();const q=m.faces[0].b;ctx.beginPath();ctx.moveTo(...q[0]);for(const pt of q.slice(1))ctx.lineTo(...pt);ctx.closePath();ctx.clip();for(const t of positions){const z=g.two?mix(1.0,g.scale*.80,t):mix(1,g.scale,.57);const ww=p.width*z*m.fit,hh=p.height*z*m.fit;ctx.drawImage(p,cx-ww/2,mix(top,bottom,t)-hh/2,ww,hh);}ctx.restore();});ctx.save();ctx.beginPath();ctx.rect(0,0,705,570);for(const m of meshes){const p=m.dst;ctx.rect(p[0][0],p[0][1],p[1][0]-p[0][0],p[3][1]-p[0][1]);}ctx.clip('evenodd');ctx.fillStyle='#f4f4f4';ctx.fillRect(0,0,705,570);ctx.restore();return c;}
+// S00: physical lamp footprint, independent of cabin aspect ratio and output scale.
+function s00Size(g){return g.aa>=1600?{w:800,d:500}:{w:600,d:400};}
+function s00Centers(g){return g.two?[.31,.76]:[.5];}
+function s00Footprints(g,viewIndex){
+ const {w,d}=s00Size(g),a=w/(2*g.aa),b=d/(2*g.bb);
+ return s00Centers(g).map(z=>{const t=viewIndex===0?1-z:z;return [[.5-a,t-b],[.5+a,t-b],[.5+a,t+b],[.5-a,t+b]];});
+}
+function drawS00Lamps(ctx,meshes,g,lamp){
+ // Measured visual edges of the lamp in the existing 705x570 source artwork.
+ const sourceQuads=[[[143,60],[273,60],[264,99],[152,99]],[[512,211],[603,211],[596,238],[519,238]]];
+ const unit=[[0,0],[1,0],[1,1],[0,1]];
+ meshes.forEach((m,i)=>{
+  const p=lamp.patches[i],v=cabinViews[i],q=m.faces[0].b,ceiling=projective(unit,q);
+  const source=sourceQuads[i].map(([x,y])=>[x-v.lamp[0],y-v.lamp[1]]);
+  const pixels=p.getContext('2d').getImageData(0,0,p.width,p.height).data;
+  ctx.save();ctx.beginPath();ctx.moveTo(...q[0]);for(const pt of q.slice(1))ctx.lineTo(...pt);ctx.closePath();ctx.clip();
+  for(const footprint of s00Footprints(g,i)){
+   const dest=footprint.map(pt=>project(pt,ceiling)),forward=projective(source,dest),inverse=projective(dest,source);
+   const corners=[[0,0],[p.width,0],[p.width,p.height],[0,p.height]].map(pt=>project(pt,forward));
+   const x0=Math.floor(Math.max(0,Math.min(...corners.map(p=>p[0])))*2),y0=Math.floor(Math.max(0,Math.min(...corners.map(p=>p[1])))*2);
+   const x1=Math.ceil(Math.min(705,Math.max(...corners.map(p=>p[0])))*2),y1=Math.ceil(Math.min(570,Math.max(...corners.map(p=>p[1])))*2);
+   if(x1<=x0||y1<=y0)continue;
+   const overlay=document.createElement('canvas');overlay.width=x1-x0;overlay.height=y1-y0;const oc=overlay.getContext('2d'),im=oc.createImageData(overlay.width,overlay.height);
+   for(let y=0;y<overlay.height;y++)for(let x=0;x<overlay.width;x++){
+    const [u,v]=project([(x+x0+.5)/2,(y+y0+.5)/2],inverse);
+    if(!Number.isFinite(u)||!Number.isFinite(v)||u<0||v<0||u>=p.width-1||v>=p.height-1)continue;
+    const a=Math.floor(u),b=Math.floor(v),fx=u-a,fy=v-b,k=(b*p.width+a)*4,j=(y*overlay.width+x)*4;
+    for(let c=0;c<4;c++)im.data[j+c]=mix(mix(pixels[k+c],pixels[k+4+c],fx),mix(pixels[k+p.width*4+c],pixels[k+p.width*4+4+c],fx),fy);
+   }
+   oc.putImageData(im,0,0);ctx.drawImage(overlay,x0/2,y0/2,overlay.width/2,overlay.height/2);
+  }
+  ctx.restore();
+ });
+}
+function adaptiveCabin(layers,images,v,city=null,floorTexture=null){const g=cabinGeometry(v);if(g)g.ny40=ny40Code(v);if(!g)return null;let c=cabinCanvas(),ctx=c.getContext('2d');ctx.imageSmoothingQuality='high';ctx.fillStyle='#fff';ctx.fillRect(0,0,705,570);const meshes=cabinViews.map(view=>cabinMesh(view,g));const fixtures=[],hardware={};let lamp=null,mask=null;for(let j=0;j<layers.length;j++){const n=layers[j],base=baseLayerName(n),img=stainlessArtwork(base,images[j]);if(base.startsWith('sde_photo_')){hardware[base.split('_').at(-1)]=img;continue;}if(base==='mask_car'){mask=img;continue;}if(/cop|hand|mirr|touch/i.test(base)){fixtures.push({n,base,img});continue;}if(base==='mr_ceil_S00'){lamp=isolateS00(img);ctx.drawImage(lamp.c,0,0);continue;}ctx.drawImage(img,0,0,705,570);}const entrance=entranceMap(g,norm(v.D15));c=warpCabin(c,meshes,entrance);ctx=c.getContext('2d');ctx.imageSmoothingQuality='high';relightCabin(ctx,meshes,g,v);if(floorTexture)shadeGranite(ctx,meshes,g,v,floorTexture);ctx.scale(2,2);drawNY40Glazing(ctx,meshes,g,v,city);drawSDEHardware(ctx,meshes[0],g,v,hardware,entrance);for(const {n,base,img} of fixtures){const tag=layerTag(n),pair=(tag==='rail56-top'?-1:tag==='rail56-bottom'?1:0);if(/hand_f_/i.test(base)){drawRearRail(ctx,img,cabinViews[1],meshes[1],g,pair);}else if(/hand_[lr]_/i.test(base)){meshes.forEach((m,i)=>drawSideRail(ctx,img,m,pair,g.ny40?{g,front:i===0,copSide:norm(v.D60)==='Side'&&/hand_r_/i.test(base)}:null));}else cabinViews.forEach((view,i)=>{if(/^car_100_.*_cop_/i.test(base)&&norm(v.D60)==='Side'&&drawFullHeightSideCOP(ctx,img,meshes[i],g,i===0))return;drawFixture(ctx,img,view,meshes[i],g.scale,i===0&&/cop|touch/i.test(base)?entrance:null);});}if(lamp)drawS00Lamps(ctx,meshes,g,lamp);ctx.save();ctx.beginPath();ctx.rect(0,0,705,570);for(const m of meshes){const p=m.dst;ctx.rect(p[0][0],p[0][1],p[1][0]-p[0][0],p[3][1]-p[0][1]);}ctx.clip('evenodd');ctx.fillStyle='#f4f4f4';ctx.fillRect(0,0,705,570);ctx.restore();return c;}
 
 let cityLoading;
 function loadNY40City(){
@@ -1110,7 +1144,7 @@ async function openCombined(v){
 // same render interface and snapshot format. Honor their explicit request key
 // while exposing the actual build separately for diagnostics and new callers.
 const requestedRevision=new URLSearchParams(document.currentScript?.src?.split('?')[1]||'').get('v');
-const legacyRevision=['R174M69','R174M70'].includes(requestedRevision)?requestedRevision:'R174M76';
-window.R105_CABIN_PREVIEW={revision:legacyRevision,buildRevision:'R174M76',buildNumber:76,apiVersion:1,open:openCombined,resolveSpec,hallSpec,collectDesign,cabinImage,designMarkup,designCSS,designKey,adaptiveCabin,cabinGeometry,cabinMesh,hallGeometry,hallCOLeafMap,entranceMap,hallDepth,hallPanels,largeWindowSize,windowRects,ceilingLightProfile,needsSDEHardware,ny40RailSpans,ny40SidePanel,dsj1Rects,mrlHBVGeometry,hbvThumbnail};
+const legacyRevision=['R174M69','R174M70'].includes(requestedRevision)?requestedRevision:'R174M79';
+window.R105_CABIN_PREVIEW={revision:legacyRevision,buildRevision:'R174M79',buildNumber:79,apiVersion:1,open:openCombined,resolveSpec,hallSpec,collectDesign,cabinImage,designMarkup,designCSS,designKey,adaptiveCabin,cabinGeometry,cabinMesh,hallGeometry,hallCOLeafMap,entranceMap,hallDepth,hallPanels,largeWindowSize,windowRects,ceilingLightProfile,needsSDEHardware,ny40RailSpans,ny40SidePanel,dsj1Rects,s00Size,s00Footprints,mrlHBVGeometry,hbvThumbnail};
 
 })();
