@@ -1083,7 +1083,7 @@
  // R70: emphasize material and catalogue identifiers in the final workbook.
  // Preserve the original run text, font, language colour and italics.
  const exportCodePattern=()=>{
-   const codes=new Set(['SUS430','SUS430J1L','SUS304','430J1L','SUS-HL','SUS-M','SUS-HE','PPS','S00','S200','S300','N120','N130','N140','N300','N300S','L200','L200S','L210','L210S','L310','L400','L410','FEVN10','CL1','CL2','DL5','DL6','DL7','BN1','FL1','DS1','DSJ1','GHCL','E30','E120','CBH','CBVF','NSCR-H','SDE','SR','ITV','PIDM','PIDO','PIDT']);
+   const codes=new Set(['SUS430','SUS430J1L','SUS304','430J1L','SUS-HL','SUS-M','SUS-HE','PPS','S00','S200','S300','N120','N130','N140','N300','N300S','L200','L200S','L210','L210S','L310','L400','L410','FEVN10','CL1','CL2','DL5','DL6','DL7','BN1','FL1','DS1','DSJ1','GHCL','E30','E120','CBH','CBVF','NSCR-H','SDE','SR','ITV','PIDM','PIDO','PIDT','CFO-A','CLO-A']);
    for(const model of ['MR','MRL'])for(const f of window.SPEC_RULES?.[model]?.features||[])if(/^[A-Z0-9-]+$/.test(f.code))codes.add(f.code);
    for(const key of Object.keys(window.SPEC_V52_FEATURES?.catalog||{}))if(/^[A-Z0-9-]+$/.test(key))codes.add(key);
    const literal=[...codes].sort((a,b)=>b.length-a.length).map(v=>v.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')).join('|');
@@ -1158,7 +1158,7 @@
    })();
  }
 
- async function emphasizeExportCodes(zip,x){
+ async function emphasizeExportCodes(zip,x,onlyCells=null){
    const sd=parse(await zip.file('xl/styles.xml').async('string'));
    const fonts=all(child(sd.documentElement,'fonts'),'font');
    const xfs=all(child(sd.documentElement,'cellXfs'),'xf');
@@ -1174,7 +1174,7 @@
      return p;
    }
    for(const c of all(x,'c')){
-     if(child(c,'f'))continue;
+     if((onlyCells&&!onlyCells.has(c))||child(c,'f'))continue;
      const source=c.getAttribute('t')==='s'?shared[+child(c,'v')?.textContent]:child(c,'is');
      if(!source)continue;
      const existing=Array.from(source.children).filter(el=>el.localName==='r');
@@ -1440,7 +1440,7 @@ async function styleHoistwayPartitionNote(zip,x){
    const sf=zip.file('xl/sharedStrings.xml');
    const shared=sf?all(parse(await sf.async('string')),'si'):[];
    const styles=parse(await zip.file('xl/styles.xml').async('string'));
-   const xfs=all(styles,'cellXfs')[0],styleCache=new Map();
+   const xfs=all(styles,'cellXfs')[0],styleCache=new Map(),changedCells=new Set();
    const make=tag=>x.createElementNS(ns,tag);
    const viNote=/^\s*(Bề mặt inox sọc nhuyễn\s+(SUS(?:430|304))\.?|([0-9]+)\s*hộp\s*\/\s*([0-9]+)\s*thang\s*\/\s*1\s*tầng\.?)\s*$/iu;
    const enNote=/^\s*(?:Hairline stainless[- ]steel faceplate\s+SUS(?:430|304)\.?|\d+\s+panels?\s*\/\s*\d+\s+elevators?\s*\/\s*1\s+floor\.?)\s*$/i;
@@ -1477,7 +1477,7 @@ async function styleHoistwayPartitionNote(zip,x){
        }
        const inline=make('is');output.forEach((line,i)=>{if(i)inline.append(run('\n',null,null));for(const part of line)inline.append(run(part.part,part.en??null,part.props));});
        for(const el of Array.from(c.children))if(['v','f','is'].includes(el.localName))el.remove();
-       c.setAttribute('t','inlineStr');c.append(inline);
+       c.setAttribute('t','inlineStr');c.append(inline);changedCells.add(c);
        const old=c.getAttribute('s')||'0';
        if(!styleCache.has(old)){const xf=(all(xfs,'xf')[+old]||all(xfs,'xf')[0]).cloneNode(true);let a=child(xf,'alignment');if(!a){a=styles.createElementNS(ns,'alignment');xf.append(a);}a.setAttribute('wrapText','1');xf.setAttribute('applyAlignment','1');styleCache.set(old,all(xfs,'xf').length);xfs.append(xf);}
        c.setAttribute('s',String(styleCache.get(old)));added=Math.max(added,newEn-oldEn);
@@ -1485,6 +1485,7 @@ async function styleHoistwayPartitionNote(zip,x){
      if(added>0){row.setAttribute('ht',String(Math.min(409,Number(row.getAttribute('ht')||15)+added*15)));row.setAttribute('customHeight','1');}
    }
    if(styleCache.size){xfs.setAttribute('count',String(all(xfs,'xf').length));zip.file('xl/styles.xml',serial(styles));}
+   return changedCells;
  }
  // Preserve selected JD through the final layout pass, including collapsed bilingual rows.
  async function finalizeJambDepths(zip,x,doc){

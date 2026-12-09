@@ -185,11 +185,12 @@ const hasVN=text=>/[đĐ]|\p{Script=Latin}\p{M}/u.test(text.normalize('NFD'));
 function englishText(text){
  return text.trim().replace(/^\(\s*((?:[^()]|\([^()]*\))*)\s*\)([.:]?)$/,'$1$2').trim();
 }
+const fanLightCodeOnly=text=>/^\s*(?:\((?:CFO-A|CLO-A)\)|(?:CFO-A|CLO-A))\s*$/i.test(String(text));
 function labelParts(text){
  const blocks=text.trim().match(/^([^]*?)\s*\(((?:[^()]|\([^()]*\))+)\)\s*([.:]?)$/);
- if(blocks&&(hasVN(blocks[1])||/\bthang\b/i.test(blocks[1]))&&!hasVN(blocks[2])&&/[a-z]/i.test(blocks[2]))return [blocks[1].trim(),blocks[2].trim()+blocks[3]];
+ if(blocks&&!fanLightCodeOnly(blocks[2])&&(hasVN(blocks[1])||/\bthang\b/i.test(blocks[1]))&&!hasVN(blocks[2])&&/[a-z]/i.test(blocks[2]))return [blocks[1].trim(),blocks[2].trim()+blocks[3]];
  const slash=text.match(/^([^]*?)\s+\/\s+([^]+)$/);
- if(slash&&hasVN(slash[1])&&!hasVN(slash[2]))return [slash[1],slash[2]];
+ if(slash&&!fanLightCodeOnly(slash[2])&&hasVN(slash[1])&&!hasVN(slash[2]))return [slash[1],slash[2]];
  return null;
 }
 function displayRuns(value,english,mixed,hints){
@@ -208,6 +209,7 @@ function displayRuns(value,english,mixed,hints){
   for(const part of chunk.split(/\r?\n/)){
    if(/^Chỉ áp dụng cho thang |^Only apply for /i.test(part)){runs.push({text:(runs.length?'\n':'')+part.trim(),scope:true});continue}
    if(/\/\d+\s*thang$/i.test(part)){add(part,false);continue}
+   if(fanLightCodeOnly(part)){add(part,false);continue;}
    const pair=labelParts(part);
    if(pair){add(pair[0],false);add(pair[1],true)}
    else add(part,runs.length>0&&hasVN(source)&&!hasVN(part)&&/[a-z]{2}/i.test(part)&&!/^Mitsubishi Standard$/i.test(part.trim()));
@@ -606,7 +608,8 @@ async function buildPairBook(cars,compactHidden=true,splitForPrint=false){
   await window.SPEC_EXPORT.plainTwoGateFloors(zip,sheet);
   if(!splitForPrint)await fitSummaryNotes(zip,sheet);
   await alignSummaryFeatures(zip,sheet);
-  await window.SPEC_EXPORT.completeSupplementalBilingualNotes(zip,sheet,cars[0].onlyVi===true);
+  const supplementalCells=await window.SPEC_EXPORT.completeSupplementalBilingualNotes(zip,sheet,cars[0].onlyVi===true);
+  await window.SPEC_EXPORT.emphasizeExportCodes(zip,sheet,supplementalCells);
   sheetXml=new XMLSerializer().serializeToString(sheet);
   zip.file(path,sheetXml);
   sheets+='<sheet xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" name="'+name+'" sheetId="'+n+'" r:id="'+id+'"/>';
