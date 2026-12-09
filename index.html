@@ -1696,7 +1696,7 @@ window.SPEC_PROOFREAD = function(input){
 };
 </script>
 <script src="vendor/jszip.min.js?v=5.8.79"></script>
-<script src="spec-core.bundle.js?v=R174M94"></script>
+<script src="spec-core.bundle.js?v=R174M96"></script>
 
 
 
@@ -2011,7 +2011,7 @@ window.SPEC_EVRC_C_RULE = Object.freeze({
  patchDatabase(window.SPEC_ENGINE_DATABASE?.MR);
 })();
 </script>
-<script src="spec-validation.bundle.js?v=R174M94"></script>
+<script src="spec-validation.bundle.js?v=R174M96"></script>
 <script src="g11l1-study.bundle.js?v=R150"></script>
 <script src="feature-v02.js?v=5.8.79"></script>
 <script>/* SpecWebTool v5.3: MR mirror allowance adjustments, AES13-006 Rev AM Table 11-C, physical PDF page 26.
@@ -2167,8 +2167,8 @@ window.SPEC_MIRROR_RULES={weights,source,models,allOptions,adjustment,fixDatabas
   window.SPEC_JAMB_DEPTH=Object.freeze({floors:mrlFloors,floorsForModel,jambType,limits,validate,description});
 })();
 </script>
-<script src="export-engine.js?v=R174M94"></script>
-<script src="print-layout.js?v=R174M94"></script>
+<script src="export-engine.js?v=R174M96"></script>
+<script src="print-layout.js?v=R174M96"></script>
 <script src="design-reference.bundle.js?v=R150"></script>
 <script>/* v5.8.25 — material finish rules. User-approved per-model codes only. */
 (function(){'use strict';
@@ -2258,7 +2258,7 @@ patchDatabase(window.SPEC_ENGINE_DATABASE?.MRL);
 })();
 </script>
 <script src="mrl-dimensions.bundle.js?v=R174M11"></script>
-<script>if(new URLSearchParams(location.search).get('model')==='MRL')document.getElementById('model').value='MRL';</script><script src="granite-floor.js?v=R174M94"></script><script src="pdf-preview.js?v=R174M2"></script><script src="app.js?v=R174M94"></script>
+<script>if(new URLSearchParams(location.search).get('model')==='MRL')document.getElementById('model').value='MRL';</script><script src="granite-floor.js?v=R174M96"></script><script src="pdf-preview.js?v=R174M2"></script><script src="app.js?v=R174M96"></script>
 
 <script>
 const mobileCheck=document.getElementById("m-check"),mainCheck=document.getElementById("check");if(mobileCheck&&mainCheck)mobileCheck.addEventListener("click",()=>mainCheck.click());
@@ -2266,7 +2266,7 @@ const mobileCheck=document.getElementById("m-check"),mainCheck=document.getEleme
 <script>
 function openSpecMode(mode,model){
  const name='spec-R135-'+mode+'-'+model;
- const url=(mode==='summary'?'multi.html':'index.html')+'?v=R174M94&model='+model;
+ const url=(mode==='summary'?'multi.html':'index.html')+'?v=R174M96&model='+model;
  const w=window.open('',name);
  if(!w){location.href=url;return;}
  try{if(w.location.href==='about:blank')w.location.href=url;}catch(e){/* Existing local-file tab: keep its current draft. */}
@@ -2275,7 +2275,7 @@ function openSpecMode(mode,model){
 function updateModeLinks(model){
  for(const a of document.querySelectorAll('[data-spec-mode]')){
   const mode=a.dataset.specMode;
-  a.href=(mode==='summary'?'multi.html':'index.html')+'?v=R174M94&model='+model;
+  a.href=(mode==='summary'?'multi.html':'index.html')+'?v=R174M96&model='+model;
   a.target='spec-R135-'+mode+'-'+model;
   a.onclick=e=>{if(e.ctrlKey||e.metaKey||e.shiftKey||e.altKey)return;e.preventDefault();openSpecMode(mode,model)};
  }
