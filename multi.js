@@ -564,6 +564,7 @@ function drawSection(section,cache,matrix,from,to,view){
    if(section==='IV'&&/cửa chống cháy|fireproof\s*door|^GHCL/i.test(f.title))tr.classList.add('fireproof-door-row');
    const displayTitle=mixed()&&f.semantic==='K5_Capacity'?'Tải trọng / Capacity':mixed()&&f.semantic==='K18_CarHH'?'HH – Chiều cao cửa / Door height (mm)':summaryFieldTitle(f,section,owner);
    const label=tr.insertCell();label.textContent=displayTitle;
+   if(f.key==='MAIN_FLOOR_NAME'){const note=make('small','Thường trên cốt ±0.000, cao hơn mặt đường; tầng đặt điện thoại ITP, hộp FER…');note.style.cssText='display:block;color:#64748b;font-weight:400;font-size:11px;line-height:1.35';label.append(note);}
    const source=row[from];
    if(source&&!source.locked&&view.length>1&&source.key!==control(view[0])){const quick=make('button','»');quick.type='button';quick.className='quick-copy';quick.title='Copy '+view[0].name+' sang tất cả các cột bên phải';quick.setAttribute('aria-label',quick.title+' · '+displayTitle);quick.onclick=()=>copyRow(id,section,view);label.append(quick)}
    row.slice(from,to).forEach((item,j)=>{const car=view[j],partner=item?.key===control(car)&&car.group;
@@ -593,6 +594,7 @@ function drawSection(section,cache,matrix,from,to,view){
     if(!item){cell.textContent='—';cell.title='Không áp dụng hoặc không có trường tương ứng';cell.classList.add('empty-slot');return}
     const input=make(item.options?'select':'input');
     if(item.key==='D11'){input.type='number';input.min='1';input.step='1'}
+    if(item.key==='MAIN_FLOOR_NAME'){input.maxLength=16;input.placeholder='1, G, L1';input.style.width='104px';input.title='Thường trên cốt ±0.000, cao hơn mặt đường; tầng đặt điện thoại ITP, hộp FER…';}
     if(item.options){for(const [value,label] of item.options){if(partner&&parseInt(value,10)<partner.length)continue;input.add(new Option(item.key===control(car)?displayMode(value):label,value));}
      if(!item.options.some(o=>o[0]===item.value))input.add(new Option(item.value,item.value));}
     input.dataset.fieldKey=item.key;input.dataset.carIndex=String(from+j);input.value=item.value;input.disabled=item.locked;input.classList.toggle('inactive-value',inactiveValue(item,section));if(section==='V'&&!item.locked&&!inactiveValue(item,section))input.classList.add('feature-provided');input.setAttribute('aria-label',car.name+' · '+displayTitle);

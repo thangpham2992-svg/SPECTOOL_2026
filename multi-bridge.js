@@ -59,6 +59,7 @@ window.addEventListener('message',async event=>{
      const sourceCell=input.dataset.cell||input.closest('.field')?.querySelector('.mr-original-internal[data-cell]')?.dataset.cell||'';
      const fieldName=fieldsByCell.get(sourceCell)?.name||fieldsByCell.get(hall?.querySelector('select[data-cell]')?.dataset.cell)?.name||'';
      let semantic=section==='V'?'':fieldName?(fieldName+(input.classList.contains('hall-qty')?':qty':'')):'';
+     if(key==='MAIN_FLOOR_NAME'){semantic='common:main-floor-name';title='Tên tầng chính (Main floor)';}
      if(/^D19_(?:FRONT|REAR)$/.test(key)){semantic='common:'+key;title='Tầng phục vụ – '+(key.endsWith('FRONT')?'Front':'Rear');}
      if($('model').value==='MRL'&&key==='D30'&&String(currentValue('D41'))==='BN1'){semantic='common:BN1-HC';title='HC – Chiều cao trần thô / Canopy height (mm)';}
 

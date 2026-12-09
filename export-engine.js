@@ -786,6 +786,11 @@
    // R145: elevator quantity is a language-neutral integer, not a description.
    const quantity=Number(eng.safe('SpecForm','D11').value);
    if(Number.isSafeInteger(quantity)&&quantity>0)cells[model==='MR'?'C14':'C15']=quantity;
+   // Main floor is display metadata only, never a workbook formula input.
+   const mainFloor=String(changes.MAIN_FLOOR_NAME??'').trim().replace(/^(?:Tầng|Floor)\s+/i,'').trim().slice(0,16);
+   if(mainFloor)for(const [addr,value] of Object.entries(cells)){
+     if(/^[AB]\d+$/.test(addr)&&/Tầng chính/i.test(text(value)))cells[addr]=text(value).replace(/Tầng chính/gi,'Tầng chính (Tầng '+mainFloor+')');
+   }
    const fatal=unresolved.filter(e=>!hiddenRows.has(cellRow(e.addr))&&/^[ABC]/.test(e.addr));
    if(fatal.length)throw Error('Công thức Export chưa tính được / Cannot evaluate '+fatal.slice(0,5).map(x=>x.addr+' '+x.error).join(' | '));
    const twoGate=model==='MRL'&&String(eng.safe('SpecForm','D16').value)==='1D-2G'?window.SPEC_TWO_GATE_FLOORS.analyze(changes.D19_FRONT,changes.D19_REAR,changes.D19_ORDER,eng.safe('SpecForm','D18').value):null;

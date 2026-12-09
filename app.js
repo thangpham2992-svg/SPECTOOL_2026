@@ -619,7 +619,7 @@ function refreshLocks(){
    if(String(cwtSafety.value)!==fixedValue)changes[cwtSafety.cell]=fixedValue;
    else delete changes[cwtSafety.cell];
    el.disabled=true;
-   el.closest('.field')?.classList.add('locked');
+   if(el.type!=='hidden')el.closest('.field')?.classList.add('locked');
    el.title='Cố định theo tiêu chuẩn / Fixed factory standard';
   }
  }
@@ -1541,11 +1541,30 @@ function syncLandingFinishFromCar(){
  }
 }
 
+function mainFloorName(value){return String(value??'').trim().replace(/^(?:Tầng|Floor)\s+/i,'').trim().slice(0,16);}
+function refreshMainFloorLabels(){
+ const floor=mainFloorName(changes.MAIN_FLOOR_NAME), suffix=floor?' (Tầng '+floor+')':'';
+ const section=document.querySelector('.spec-section[data-section="IV"]');
+ if(!section)return;
+ for(const el of section.querySelectorAll('.spec-row-title,.hall-floor-title')){
+  const nodes=[...el.childNodes].filter(n=>n.nodeType===3);
+  for(const node of nodes){const base=node.textContent.replace(/Tầng chính \(Tầng [^)]*\)/gi,'Tầng chính');node.textContent=base.replace(/Tầng chính/gi,'Tầng chính'+suffix);}
+ }
+}
 function row(field,displayName='',compact=false){
  const box=document.createElement('div');box.className='field';
  box.dataset.sourceCell=field.cell;
  // Source identifiers remain as data-cell attributes for Check Spec, focus and Export.
  const name=document.createElement('label');name.className='nm';name.textContent=window.SPEC_PROOFREAD?.(displayName||xrules().labels[field.cell]||field.label||field.name.replace(/^K\d+_/,'').replaceAll('_',' '))??(displayName||xrules().labels[field.cell]||field.label||field.name.replace(/^K\d+_/,'').replaceAll('_',' '));
+ if(field.name==='K15_CWTSafety'){
+  name.textContent='Tên tầng chính (Main floor)';name.htmlFor='spec-MAIN_FLOOR_NAME';
+  const original=document.createElement('input');original.type='hidden';original.dataset.cell=field.cell;original.value='Không cung cấp (Not provided)';original.hidden=true;
+  const input=document.createElement('input');input.type='text';input.dataset.cell='MAIN_FLOOR_NAME';input.id='spec-MAIN_FLOOR_NAME';input.setAttribute('aria-label',name.textContent);input.placeholder='VD: 1, G, L1';input.maxLength=16;input.setAttribute('aria-required','true');input.value=mainFloorName(changes.MAIN_FLOOR_NAME);input.style.cssText='width:104px;max-width:100%;flex:0 0 104px;min-width:0';
+  const wrap=document.createElement('div');wrap.style.cssText='display:flex;align-items:center;gap:8px;flex-wrap:wrap;min-width:0';
+  const note=document.createElement('small');note.textContent='Thường trên cốt ±0.000, cao hơn mặt đường; tầng đặt điện thoại ITP, hộp FER…';note.style.cssText='font-size:11px;color:#64748b;flex:1 1 160px;line-height:1.35';
+  const save=()=>{changes.MAIN_FLOOR_NAME=mainFloorName(input.value);refreshMainFloorLabels();invalidateCheck();};input.addEventListener('input',save);input.addEventListener('change',()=>{save();input.value=changes.MAIN_FLOOR_NAME;});
+  wrap.append(input,note);box.append(name,original,wrap);return box;
+ }
  if(field.cell===window.SPEC_EMER_DOOR.cell($('model').value)){
   const rule=window.SPEC_EMER_DOOR,state=rule.decode(changes[field.cell]??field.value,changes[rule.floorKey]);
   const mode=document.createElement('select'),floor=document.createElement('input'),wrap=document.createElement('div');
@@ -2732,6 +2751,7 @@ function renderAllSpecRows(){
    tick.addEventListener('change',()=>{ownerFlooring=tick.checked;invalidateCheck();status('Đã cập nhật phạm vi cung cấp sàn thang.');});
    label.append('Chủ đầu tư thực hiện',tick);area.append(label);
   }
+  if(fields.some(f=>f.name==='K15_CWTSafety'))text.textContent='Tên tầng chính (Main floor)';
   sectionRow.append(text,area);sectionRows.append(sectionRow);
  }
   // Preserve original field node and bindings; move the CWT row just below Door Type.
@@ -2947,6 +2967,7 @@ function renderAllSpecRows(){
   }
  }
  mountJambDepthFields();
+ refreshMainFloorLabels();
  // Build a compact section navigator without changing any workbook inputs or source-cell bindings.
  const nav=$('spec-nav');if(nav){nav.replaceChildren();
   const headings=[...root.querySelectorAll('.spec-section')];
@@ -3400,8 +3421,8 @@ function check(){
   }
  }
  // R103: keep source validation; identify the exact field for required/locked errors.
- for(const [cell,label] of [['C7','Tên dự án / Project name'],['C8','Hạng mục / Item']]){
-  if(!String(currentValue(cell)??'').trim()&&!result.errors.some(e=>e.cell===cell&&/\/ Required$/.test(String(e.id)))){
+ for(const [cell,label] of [['C7','Tên dự án / Project name'],['C8','Hạng mục / Item'],['MAIN_FLOOR_NAME','Tên tầng chính / Main floor']]){
+  if(!(cell==='MAIN_FLOOR_NAME'?mainFloorName(currentValue(cell)):String(currentValue(cell)??'').trim())&&!result.errors.some(e=>e.cell===cell&&/\/ Required$/.test(String(e.id)))){
    result.errors.push({id:'SpecForm!'+cell+' / Required',cell,message:'',detail:label});
   }
  }
@@ -3416,6 +3437,7 @@ function check(){
    xrules().labels?.[cell]||field?.label||field?.name||cell||'Trường dữ liệu';
   err.message=required&&cell==='C7'?'Chưa nhập tên dự án / Project name is required.':
    required&&cell==='C8'?'Chưa nhập hạng mục / Item is required.':
+   required&&cell==='MAIN_FLOOR_NAME'?'Chưa nhập tên tầng chính / Main floor is required.':
    label+(required?' — Chưa nhập dữ liệu bắt buộc. / Required input is blank.':' — Trường không áp dụng cho cấu hình này, cần xóa dữ liệu. / Clear inapplicable input.');
  }
  if(result.errors.length)result.status='FAIL';
@@ -3531,6 +3553,7 @@ function renderSourceCheck(result){
   // MR: show an actionable COP position error for Front -> Side.
   if($('model').value==='MR'&&cell==='D64'&&String(currentValue('D64')).trim().toLowerCase()==='front')name='Lỗi vị trí bảng điều khiển, cần chuyển từ Front → Side';
   if($('model').value==='MRL'&&cell==='D65')name='Tay vịn – Số lượng / Vị trí';
+  if(cell==='MAIN_FLOOR_NAME')name='Tên tầng chính (Main floor)';
   if(String(err.id)==='ITP!Required')name='Vui lòng chọn loại ITP';
   if(String(err.id).startsWith('ITP!')&&String(err.id)!=='ITP!Required')name=String(err.message||'Loại ITP không hợp lệ');
   if(/^D19_(?:FRONT|REAR)$/.test(cell))name='Tầng phục vụ (Front / Rear)';
@@ -3680,13 +3703,13 @@ async function exportFinalExcel(){
 // R107: optional read-only graphics. Only loaded on explicit preview or single MRL PDF export.
 // Renderer compatibility is based on its public API, not exact release equality.
 // A newer compatible engine may be served during a GitHub Pages deployment.
-const DESIGN_ENGINE_REVISION='R174M90';
+const DESIGN_ENGINE_REVISION='R174M94';
 const DESIGN_ENGINE_API=1;
 let designPreviewLoading;
 function loadDesignPreview(){
  const valid=()=>{
   const e=window.R105_CABIN_PREVIEW;
-  return e?.apiVersion===DESIGN_ENGINE_API && Number(e.buildNumber)>=85 &&
+  return e?.apiVersion===DESIGN_ENGINE_API && Number(e.buildNumber)>=94 &&
    ['open','collectDesign','designMarkup','designKey','cabinImage'].every(k=>typeof e[k]==='function') && typeof e.designCSS==='string';
  };
  if(valid())return Promise.resolve(window.R105_CABIN_PREVIEW);
@@ -3701,7 +3724,7 @@ function loadDesignPreview(){
  }
  return designPreviewLoading;
 }
-function designSnapshot(){const features=sourceFeatureRows().filter(featureIsSelected);const values={_itp:features.some(f=>/^ITP$/i.test(f.code)),_fer:features.some(f=>/^FER$/i.test(f.code)),_fe:features.some(f=>/^(?:FE|FE[- ]C30|FE[- ]?HK)$/i.test(f.code)),_model:$('model').value,_floor:window.SPEC_GRANITE.get(),_hallManual:[...hallManualSelections],_hallAuto:[...hallAutoSelections],_sdeOne:sourceFeatureRows().some(f=>/^SDE - One Side$/i.test(f.code)&&featureIsSelected(f)),_sdeBoth:sourceFeatureRows().some(f=>/^SDE - Both Sides$/i.test(f.code)&&featureIsSelected(f))};for(const cell of ['C7','C8','HL_MAIN','HL_OTHER','HL_TOP','JD_MAIN','JD_OTHER',...Array.from({length:75},(_,i)=>'D'+(i+10)),...Array.from({length:15},(_,i)=>'E'+(i+70)),...Array.from({length:15},(_,i)=>'F'+(i+70))])values[cell]=activeInput(cell)?.value??currentValue(cell);for(const [key,value] of Object.entries(changes))if(/^HALL_QTY_/.test(key))values[key]=value;return values;}
+function designSnapshot(){const features=sourceFeatureRows().filter(featureIsSelected);const values={_mainFloor:mainFloorName(changes.MAIN_FLOOR_NAME),_itpType:String(currentValue(itpCell())),_itp:features.some(f=>/^ITP$/i.test(f.code)),_fer:features.some(f=>/^FER$/i.test(f.code)),_fe:features.some(f=>/^(?:FE|FE[- ]C30|FE[- ]?HK)$/i.test(f.code)),_model:$('model').value,_floor:window.SPEC_GRANITE.get(),_hallManual:[...hallManualSelections],_hallAuto:[...hallAutoSelections],_sdeOne:sourceFeatureRows().some(f=>/^SDE - One Side$/i.test(f.code)&&featureIsSelected(f)),_sdeBoth:sourceFeatureRows().some(f=>/^SDE - Both Sides$/i.test(f.code)&&featureIsSelected(f))};for(const cell of ['C7','C8','HL_MAIN','HL_OTHER','HL_TOP','JD_MAIN','JD_OTHER',...Array.from({length:75},(_,i)=>'D'+(i+10)),...Array.from({length:15},(_,i)=>'E'+(i+70)),...Array.from({length:15},(_,i)=>'F'+(i+70))])values[cell]=activeInput(cell)?.value??currentValue(cell);for(const [key,value] of Object.entries(changes))if(/^HALL_QTY_/.test(key))values[key]=value;return values;}
 async function exportInteriorPdf(){
  const buttons=['desktop-export-cabin','m-cabin'].map(id=>$(id)).filter(Boolean);
  if(buttons.some(b=>b.disabled))return;
