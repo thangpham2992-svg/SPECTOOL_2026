@@ -154,7 +154,7 @@
                const over=()=>Array.from(graphic.querySelectorAll('dl')).some(el=>el.getBoundingClientRect().bottom>el.parentElement.getBoundingClientRect().bottom+1);
                if(over())graphic.classList.add('compact-details');
                // Keep the text close to the actual visible image, not the unused grid space.
-               for(const body of graphic.querySelectorAll('.r107-halls.one .r107-hallbody')){
+               for(const body of graphic.querySelectorAll('.r107-halls.one .r107-hall:not(.paired) .r107-hallbody')){
                  const img=body.querySelector('img');
                  if(img){const rect=img.getBoundingClientRect();const imageWidth=Math.min(rect.width,rect.height*405/570);if(imageWidth>0)body.style.gridTemplateColumns=imageWidth+'px minmax(0,1fr)';}
                }

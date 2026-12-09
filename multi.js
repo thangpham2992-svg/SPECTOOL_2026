@@ -58,7 +58,7 @@ window.addEventListener('message',async e=>{
 function createFrame(name,frameModel){
  const frame=make('iframe');frame.title=name;frame.hidden=true;
  const ready=new Promise(resolve=>frame.addEventListener('load',resolve,{once:true}));
- frame.src='spec.html?v=R174M80&model='+frameModel;document.querySelector('main').append(frame);
+ frame.src='spec.html?v=R174M83&model='+frameModel;document.querySelector('main').append(frame);
  return {name,model:frameModel,frame,ready,location:{text:""},commercial:{},hoistwayPartition:false,ownerFlooring:false};
 }
 function add(){
@@ -1026,6 +1026,10 @@ async function exportInteriorPdf(){
  try{
   if(!host)throw Error('Thiếu module PDF Preview.');
   popup=host.reserve();const targets=[...cars],entries=[],onlyVi=el('only-vi').checked;
+  await syncProject(targets);
+  const failures=[];
+  for(const car of targets){status('Đang kiểm tra '+car.name+'…');const errors=await request(car,'validate');if(errors.length)failures.push({car,errors});}
+  if(failures.length){host.close(popup);popup=null;main.inert=false;await reportErrors(failures);await checkPopup('Check Spec · Cần sửa lỗi',failures);return;}
   const base=projectExportName(project.get('C7')||'Cabin')+'_Interior';
   for(const car of targets){
    status('Đang đọc nội thất '+car.name+'…');
