@@ -774,6 +774,15 @@
      cells.C50=text(cells.C50).replace(/^Cửa cabin\s*:?\s*(?=\S)/iu,'').replace(/^./u,c=>c.toUpperCase());
      cells.C51=text(cells.C51).replace(/^(\s*\(?)\s*Car door\s*:\s*(\S)/iu,(_,prefix,first)=>prefix+first.toUpperCase());
    }
+   // R174.80: Landing-door descriptions already have a dedicated row label.
+   // Normalize source MR rows (both floors, both languages), not final row
+   // numbers which change with compact-hidden and technical-details options.
+   if(model==='MR')for(const rn of [72,73,74,75]){
+     const key='C'+rn;
+     cells[key]=text(cells[key])
+       .replace(/^(\s*\(?)\s*Cửa tầng\s*:?\s*(\S)/iu,(_,prefix,first)=>prefix+first.toUpperCase())
+       .replace(/^(\s*\(?)\s*Landing door\s*:\s*(\S)/iu,(_,prefix,first)=>prefix+first.toUpperCase());
+   }
    // R145: elevator quantity is a language-neutral integer, not a description.
    const quantity=Number(eng.safe('SpecForm','D11').value);
    if(Number.isSafeInteger(quantity)&&quantity>0)cells[model==='MR'?'C14':'C15']=quantity;
@@ -1258,10 +1267,34 @@
    const path='xl/styles.xml',sd=parse(await zip.file(path).async('string'));
    const xfs=all(sd,'cellXfs')[0],cache=new Map();
    let merges=child(x.documentElement,'mergeCells');
-   const widths=[0,20.55,25.55,70.55];
-   for(const col of all(x,'col'))for(let i=+col.getAttribute('min');i<=Math.min(3,+col.getAttribute('max'));i++)widths[i]=+col.getAttribute('width')||widths[i];
+   const columns=all(x,'col');
+   const colNumber=letters=>Array.from(letters).reduce((sum,c)=>sum*26+c.charCodeAt(0)-64,0);
+   const colWidth=i=>Number(columns.find(c=>+c.getAttribute('min')<=i&&+c.getAttribute('max')>=i)?.getAttribute('width'))||[0,20.55,25.55,70.55][i]||9;
+   const spanPixels=(first,last)=>Math.max(30,Array.from({length:last-first+1},(_,i)=>Math.floor(colWidth(first+i)*7+5)).reduce((a,b)=>a+b,0)-18);
+   const fonts=all(sd,'font'),styles=all(xfs,'xf');
+   const painter=typeof document!=='undefined'?document.createElement('canvas').getContext('2d'):null;
    const sf=zip.file('xl/sharedStrings.xml'),shared=sf?all(parse(await sf.async('string')),'si'):[];
    const read=c=>!c?'':c.getAttribute('t')==='s'?all(shared[+child(c,'v')?.textContent],'t').map(t=>t.textContent).join(''):all(c,'t').map(t=>t.textContent).join('');
+   function fittedHeight(cell,pixels){
+     if(!cell)return 0;
+     const font=fonts[+(styles[+cell.getAttribute('s')||0]?.getAttribute('fontId')||0)];
+     const size=Number(child(font,'sz')?.getAttribute('val'))||11;
+     const face=child(font,'name')?.getAttribute('val')||'Arial';
+     const bold=child(font,'b')&&child(font,'b').getAttribute('val')!=='0';
+     if(painter)painter.font=(bold?'bold ':'')+size+'pt '+face;
+     const measure=v=>painter?painter.measureText(v).width:v.length*size*0.85;
+     let lines=0;
+     for(const paragraph of read(cell).split(/\r?\n/)){
+       let used=0;lines++;
+       for(const word of paragraph.trim().split(/\s+/).filter(Boolean)){
+         const w=measure(word),space=used?measure(' '):0;
+         if(used&&used+space+w>pixels){lines++;used=0;}
+         if(w>pixels){const wraps=Math.ceil(w/pixels);lines+=wraps-1;used=w%pixels||pixels;}
+         else used+=w+(used?measure(' '):0);
+       }
+     }
+     return Math.ceil(lines*size*1.35+6);
+   }
    for(const row of all(x,'row')){
      const cells=Array.from(row.children).filter(c=>c.localName==='c');
      const label=read(cells.find(c=>/^A\d+$/.test(c.getAttribute('r')||''))).trim().replace(/\s+/g,' ');
@@ -1278,11 +1311,16 @@
          if(!merges){merges=x.createElementNS(n,'mergeCells');const before=Array.from(x.documentElement.children).find(e=>['conditionalFormatting','dataValidations','hyperlinks','printOptions','pageMargins','pageSetup','headerFooter','drawing','extLst'].includes(e.localName));x.documentElement.insertBefore(merges,before||null);}
          const m=x.createElementNS(n,'mergeCell');m.setAttribute('ref',ref);merges.appendChild(m);merges.setAttribute('count',String(all(merges,'mergeCell').length));
        }
-       if(!conflicts.length||conflicts.some(m=>m.getAttribute('ref')===ref)){
-         const value=read(b),capacity=Math.max(1,Math.floor((widths[2]+widths[3])*0.85));
-         const lines=value.split(/\r?\n/).reduce((sum,t)=>sum+Math.max(1,Math.ceil(t.length/capacity)),0);
-         row.setAttribute('ht',String(Math.max(Number(row.getAttribute('ht'))||0,32,lines*17+5)));row.setAttribute('customHeight','1');
-       }
+     }
+     // Refit from actual merged width, allowing shrink as well as growth.
+     // Summary may already merge B through D (or beyond); never overwrite it.
+     if(b){
+       const ranges=all(merges,'mergeCell').map(m=>/^([A-Z]+)(\d+):([A-Z]+)(\d+)$/.exec(m.getAttribute('ref')||''));
+       const spanning=ranges.find(m=>m&&m[1]==='B'&&+m[2]===rn&&+m[4]===rn);
+       const end=spanning?colNumber(spanning[3]):2;
+       const labelCell=cells.find(c=>c.getAttribute('r')==='A'+rn);
+       const height=Math.max(22,fittedHeight(labelCell,spanPixels(1,1)),fittedHeight(b,spanPixels(2,end)));
+       row.setAttribute('ht',String(Math.min(409,height)));row.setAttribute('customHeight','1');
      }
      for(const c of cells){
        const id=Number(c.getAttribute('s'))||0;
