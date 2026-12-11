@@ -845,7 +845,46 @@ function drawS00Lamps(ctx,meshes,g,lamp){
   ctx.restore();
  });
 }
-function adaptiveCabin(layers,images,v,city=null,floorTexture=null){const g=cabinGeometry(v);if(g)g.ny40=ny40Code(v);if(!g)return null;let c=cabinCanvas(),ctx=c.getContext('2d');ctx.imageSmoothingQuality='high';ctx.fillStyle='#fff';ctx.fillRect(0,0,705,570);const meshes=cabinViews.map(view=>cabinMesh(view,g));const fixtures=[],hardware={};let lamp=null,mask=null;for(let j=0;j<layers.length;j++){const n=layers[j],base=baseLayerName(n),img=stainlessArtwork(base,images[j]);if(base.startsWith('sde_photo_')){hardware[base.split('_').at(-1)]=img;continue;}if(base==='mask_car'){mask=img;continue;}if(/cop|hand|mirr|touch/i.test(base)){fixtures.push({n,base,img});continue;}if(base==='mr_ceil_S00'){lamp=isolateS00(img);ctx.drawImage(lamp.c,0,0);continue;}ctx.drawImage(img,0,0,705,570);}const entrance=entranceMap(g,norm(v.D15));c=warpCabin(c,meshes,entrance);ctx=c.getContext('2d');ctx.imageSmoothingQuality='high';relightCabin(ctx,meshes,g,v);if(floorTexture)shadeGranite(ctx,meshes,g,v,floorTexture);ctx.scale(2,2);drawNY40Glazing(ctx,meshes,g,v,city);drawSDEHardware(ctx,meshes[0],g,v,hardware,entrance);for(const {n,base,img} of fixtures){const tag=layerTag(n),pair=(tag==='rail56-top'?-1:tag==='rail56-bottom'?1:0);if(/hand_f_/i.test(base)){drawRearRail(ctx,img,cabinViews[1],meshes[1],g,pair);}else if(/hand_[lr]_/i.test(base)){meshes.forEach((m,i)=>drawSideRail(ctx,img,m,pair,g.ny40?{g,front:i===0,copSide:norm(v.D60)==='Side'&&/hand_r_/i.test(base)}:null));}else cabinViews.forEach((view,i)=>{if(/^car_100_.*_cop_/i.test(base)&&norm(v.D60)==='Side'&&drawFullHeightSideCOP(ctx,img,meshes[i],g,i===0))return;const bounds=drawFixture(ctx,img,view,meshes[i],g.scale,i===0&&/cop|touch/i.test(base)?entrance:null);if(i===0&&bounds&&twoGateCabin(v)&&norm(v.D60)==='Front'&&/cop|touch/i.test(base))(c.reverseFixtures??=[]).push(bounds);});}if(lamp)drawS00Lamps(ctx,meshes,g,lamp);ctx.save();ctx.beginPath();ctx.rect(0,0,705,570);for(const m of meshes){const p=m.dst;ctx.rect(p[0][0],p[0][1],p[1][0]-p[0][0],p[3][1]-p[0][1]);}ctx.clip('evenodd');ctx.fillStyle='#f4f4f4';ctx.fillRect(0,0,705,570);ctx.restore();return c;}
+// R174.97: FL1/FEVN10 emergency-exit cover, Mitsubishi drawing L-30-C301.
+// Table 1 valid regions; Table 3 P-08 exception. Outside them retain legacy art.
+function emergencyExitPlan(g,v){
+ if(!g||!['FL1','FEVN10'].includes(norm(v.D41))||/2G/.test(norm(v.D16)))return null;
+ const {aa,bb}=g;
+ const vertical=(aa>=1100&&aa<1601&&bb>=1700&&bb<2101)||(aa>=1200&&aa<1401&&bb>=2300&&bb<2501)||(aa===1100&&bb===1400);
+ const horizontal=aa>=2000&&aa<2201&&bb>=1400&&bb<2000;
+ if(!vertical&&!horizontal)return null;
+ // Cover dimensions (FIG.1/2), not clear opening (Table 2).
+ return horizontal?{orientation:'horizontal',w:930,d:580,rear:150}:{orientation:'vertical',w:570,d:887,rear:150};
+}
+function cleanEmergencyExitArt(img){
+ const c=cabinCanvas(),ctx=c.getContext('2d');ctx.drawImage(img,0,0,705,570);
+ // Remove the baked hatch outline without touching the two lighting strips.
+ const data=ctx.getImageData(0,0,705,570),p=data.data;
+ for(const [x0,x1,y0,y1] of [[150,261,28,77],[525,595,219,247]]){
+  for(let y=y0;y<=y1;y++){
+   const l=(y*705+x0-2)*4,r=(y*705+x1+2)*4;
+   for(let x=x0;x<=x1;x++)for(let k=0;k<3;k++)p[(y*705+x)*4+k]=mix(p[l+k],p[r+k],(x-x0+2)/(x1-x0+4));
+  }
+ }
+ ctx.putImageData(data,0,0);return c;
+}
+function emergencyExitFootprint(g,plan,i){
+ const l=.5-plan.w/(2*g.aa),r=.5+plan.w/(2*g.aa);
+ // Front view looks toward entrance: near edge is rear of cabin.
+ const near=plan.rear/g.bb,far=(plan.rear+plan.d)/g.bb;
+ const a=i===0?near:1-far,b=i===0?far:1-near;
+ return [[l,a],[r,a],[r,b],[l,b]];
+}
+function drawEmergencyExit(ctx,meshes,g,plan){
+ const unit=[[0,0],[1,0],[1,1],[0,1]];
+ meshes.forEach((m,i)=>{
+  const q=m.faces[0].b,h=projective(unit,q),p=emergencyExitFootprint(g,plan,i).map(pt=>project(pt,h));
+  ctx.save();ctx.beginPath();ctx.moveTo(...q[0]);q.slice(1).forEach(pt=>ctx.lineTo(...pt));ctx.closePath();ctx.clip();
+  ctx.beginPath();ctx.moveTo(...p[0]);p.slice(1).forEach(pt=>ctx.lineTo(...pt));ctx.closePath();
+  ctx.strokeStyle='rgba(65,65,65,.62)';ctx.lineWidth=.65;ctx.stroke();ctx.restore();
+ });
+}
+function adaptiveCabin(layers,images,v,city=null,floorTexture=null){const g=cabinGeometry(v);if(g)g.ny40=ny40Code(v);if(!g)return null;let c=cabinCanvas(),ctx=c.getContext('2d');ctx.imageSmoothingQuality='high';ctx.fillStyle='#fff';ctx.fillRect(0,0,705,570);const meshes=cabinViews.map(view=>cabinMesh(view,g));const fixtures=[],hardware={};let lamp=null,mask=null;const exitPlan=emergencyExitPlan(g,v);for(let j=0;j<layers.length;j++){const n=layers[j],base=baseLayerName(n),img=stainlessArtwork(base,images[j]);if(base.startsWith('sde_photo_')){hardware[base.split('_').at(-1)]=img;continue;}if(base==='mask_car'){mask=img;continue;}if(/cop|hand|mirr|touch/i.test(base)){fixtures.push({n,base,img});continue;}if(base==='mr_ceil_S00'){lamp=isolateS00(img);ctx.drawImage(lamp.c,0,0);continue;}if(base==='mr_ceil_FEVN10'&&exitPlan){ctx.drawImage(cleanEmergencyExitArt(img),0,0);continue;}ctx.drawImage(img,0,0,705,570);}const entrance=entranceMap(g,norm(v.D15));c=warpCabin(c,meshes,entrance);ctx=c.getContext('2d');ctx.imageSmoothingQuality='high';relightCabin(ctx,meshes,g,v);if(floorTexture)shadeGranite(ctx,meshes,g,v,floorTexture);ctx.scale(2,2);drawNY40Glazing(ctx,meshes,g,v,city);drawSDEHardware(ctx,meshes[0],g,v,hardware,entrance);for(const {n,base,img} of fixtures){const tag=layerTag(n),pair=(tag==='rail56-top'?-1:tag==='rail56-bottom'?1:0);if(/hand_f_/i.test(base)){drawRearRail(ctx,img,cabinViews[1],meshes[1],g,pair);}else if(/hand_[lr]_/i.test(base)){meshes.forEach((m,i)=>drawSideRail(ctx,img,m,pair,g.ny40?{g,front:i===0,copSide:norm(v.D60)==='Side'&&/hand_r_/i.test(base)}:null));}else cabinViews.forEach((view,i)=>{if(/^car_100_.*_cop_/i.test(base)&&norm(v.D60)==='Side'&&drawFullHeightSideCOP(ctx,img,meshes[i],g,i===0))return;const bounds=drawFixture(ctx,img,view,meshes[i],g.scale,i===0&&/cop|touch/i.test(base)?entrance:null);if(i===0&&bounds&&twoGateCabin(v)&&norm(v.D60)==='Front'&&/cop|touch/i.test(base))(c.reverseFixtures??=[]).push(bounds);});}if(lamp)drawS00Lamps(ctx,meshes,g,lamp);if(exitPlan)drawEmergencyExit(ctx,meshes,g,exitPlan);ctx.save();ctx.beginPath();ctx.rect(0,0,705,570);for(const m of meshes){const p=m.dst;ctx.rect(p[0][0],p[0][1],p[1][0]-p[0][0],p[3][1]-p[0][1]);}ctx.clip('evenodd');ctx.fillStyle='#f4f4f4';ctx.fillRect(0,0,705,570);ctx.restore();return c;}
 
 let cityLoading;
 function loadNY40City(){
@@ -1245,7 +1284,7 @@ async function openCombined(v){
 // same render interface and snapshot format. Honor their explicit request key
 // while exposing the actual build separately for diagnostics and new callers.
 const requestedRevision=new URLSearchParams(document.currentScript?.src?.split('?')[1]||'').get('v');
-const legacyRevision=['R174M69','R174M70'].includes(requestedRevision)?requestedRevision:'R174M96';
-window.R105_CABIN_PREVIEW={revision:legacyRevision,buildRevision:'R174M96',buildNumber:96,apiVersion:1,open:openCombined,resolveSpec,hallSpec,collectDesign,cabinImage,designMarkup,designCSS,designKey,adaptiveCabin,cabinGeometry,cabinMesh,hallGeometry,hallCOLeafMap,entranceMap,hallDepth,hallPanels,hallPair,composite,largeWindowSize,windowRects,ceilingLightProfile,needsSDEHardware,ny40RailSpans,ny40SidePanel,dsj1Rects,s00Size,s00Footprints,mrlHBVGeometry,hbvThumbnail};
+const legacyRevision=['R174M69','R174M70'].includes(requestedRevision)?requestedRevision:'R174M101';
+window.R105_CABIN_PREVIEW={revision:legacyRevision,buildRevision:'R174M101',buildNumber:101,apiVersion:1,emergencyExitPlan,emergencyExitFootprint,open:openCombined,resolveSpec,hallSpec,collectDesign,cabinImage,designMarkup,designCSS,designKey,adaptiveCabin,cabinGeometry,cabinMesh,hallGeometry,hallCOLeafMap,entranceMap,hallDepth,hallPanels,hallPair,composite,largeWindowSize,windowRects,ceilingLightProfile,needsSDEHardware,ny40RailSpans,ny40SidePanel,dsj1Rects,s00Size,s00Footprints,mrlHBVGeometry,hbvThumbnail};
 
 })();

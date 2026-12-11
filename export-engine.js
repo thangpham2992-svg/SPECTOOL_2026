@@ -354,7 +354,7 @@
    const finishCell=model==='MR'?'D46':'D42',ceilingCell=model==='MR'?'D45':'D41';
    const ceilingName=text(eng.safe('SpecForm',ceilingCell).value).trim();
    if(window.SPEC_CEILING_EXIT.sized(model,ceilingName)){
-     cells.C64='Trên trần phòng thang kích thước 500x700mm (Provided on the ceiling 500x700mm)';
+     cells.C64='Trên trần phòng thang kích thước 500x700mm; Thang rút cung cấp trong nước. (Provided on the ceiling 500x700mm; Telescopic ladder supplied locally.)';
    }
    const ceilingFinish=text(eng.safe('SpecForm',finishCell).value).trim().toUpperCase();
    const ceilingOutputRow=model==='MR'?46:45;
@@ -1491,6 +1491,35 @@ async function styleHoistwayPartitionNote(zip,x){
    }
    if(styleCache.size){xfs.setAttribute('count',String(all(xfs,'xf').length));zip.file('xl/styles.xml',serial(styles));}
    return changedCells;
+ }
+ // R174.101: move the access requirement to the site notes, not the dimensions.
+ async function machineRoomAccessNote(zip,x,onlyVi=false){
+   const sf=zip.file('xl/sharedStrings.xml'), shared=sf?all(parse(await sf.async('string')),'si'):[];
+   const source=c=>c?.getAttribute('t')==='s'?shared[+child(c,'v')?.textContent]:child(c,'is');
+   const read=c=>all(source(c),'t').map(t=>t.textContent).join('');
+   const rows=all(x,'row').filter(row=>row.getAttribute('hidden')!=='1');
+   const cells=row=>Array.from(row.children).filter(c=>c.localName==='c');
+   const first=row=>cells(row).find(c=>/^A\d+$/.test(c.getAttribute('r')||''));
+   const applicable=rows.some(row=>/^(?:Kích thước phòng máy|Machine room size)(?:\s|$)/i.test(read(first(row)).trim())&&cells(row).some(c=>/^[C-Z]+\d+$/.test(c.getAttribute('r')||'')&&/^\d+(?:[.,]\d+)?\s*[×x*]\s*\d+(?:[.,]\d+)?\s*[×x*]\s*\d+(?:[.,]\d+)?\s*mm\.?$/i.test(read(c).trim())));
+   if(!applicable)return;
+   const vi='Khách hàng cung cấp lối lên buồng puli theo Mục 2.1.2.4 – QCVN 02:2019/BLĐTBXH.';
+   const en='Access to the pulley room by Customer, as per Clause 2.1.2.4 – QCVN 02:2019/BLĐTBXH.';
+   const rules=[['• Dao động điện áp phải nằm trong phạm vi +5% đến −10%.',vi,false],...(!onlyVi?[['• Voltage fluctuation shall be within a range of +5% to −10%.',en,true]]:[])];
+   const make=tag=>x.createElementNS(n,tag);
+   function run(value,english,bold){
+     const r=make('r'),pr=make('rPr'),font=make('rFont'),sz=make('sz'),color=make('color'),t=make('t');
+     font.setAttribute('val','Arial');pr.append(font);if(bold)pr.append(make('b'));if(english)pr.append(make('i'));sz.setAttribute('val','9');pr.append(sz);color.setAttribute('rgb',english?'FF245A86':'FF000000');pr.append(color);t.setAttribute('xml:space','preserve');t.textContent=value;r.append(pr,t);return r;
+   }
+   for(const row of rows){
+     const c=first(row),body=read(c);if(!/^(?:Yêu cầu điều kiện công trường thang máy|Elevator Site Requirements)/i.test(body.trim())||body.includes(vi)||body.includes(en))continue;
+     const matches=rules.map(([anchor,note,english])=>({anchor,note,english,index:body.indexOf(anchor)})).filter(a=>a.index>=0).sort((a,b)=>a.index-b.index);
+     if(!matches.length)continue;
+     const inline=make('is');let offset=0;
+     for(const m of matches){const end=m.index+m.anchor.length;inline.append(run(body.slice(offset,end),m.english,false),run('\n• '+m.note,m.english,true));offset=end;}
+     if(offset<body.length)inline.append(run(body.slice(offset),matches.at(-1).english,false));
+     for(const el of Array.from(c.children))if(['v','f','is'].includes(el.localName))el.remove();c.setAttribute('t','inlineStr');c.append(inline);
+     row.setAttribute('ht',String(Math.min(409,(Number(row.getAttribute('ht'))||15)+matches.length*30)));row.setAttribute('customHeight','1');
+   }
  }
  // Preserve selected JD through the final layout pass, including collapsed bilingual rows.
  async function finalizeJambDepths(zip,x,doc){
@@ -5223,6 +5252,7 @@ async function styleHoistwayPartitionNote(zip,x){
    await completeSupplementalBilingualNotes(zip,x,doc.onlyVi===true);
    await finalizeJambDepths(zip,x,doc);
    await emphasizeExportCodes(zip,x);
+   await machineRoomAccessNote(zip,x,doc.onlyVi===true);
    if(doc.compactHidden)doc.compacted=await compactHiddenExport(zip,x,finalpath,all(workbook,'definedName'));
    zip.file(finalpath,serial(x));zip.file('xl/workbook.xml',serial(workbook));zip.file('xl/_rels/workbook.xml.rels',serial(rels));
    // remove unused worksheets and their sheet relationships; keep style and drawing parts.
@@ -5366,5 +5396,5 @@ async function styleHoistwayPartitionNote(zip,x){
    @page{size:A4 portrait;margin:12mm 10mm 13mm}*{box-sizing:border-box}body{font-family:Arial,sans-serif;font-size:9pt;color:#1b1b1b;margin:0;padding:0}header{margin:0 0 12px;border-bottom:2px solid #b5161c;padding:7px 0 10px}header strong{font-size:13pt;color:#10345c}header small{display:block;margin-top:3px}table{border-collapse:collapse;width:100%;table-layout:fixed}td{border:1px solid #777;padding:4px 5px;vertical-align:top;white-space:pre-line;overflow-wrap:anywhere;line-height:1.33}td:nth-child(1){width:31%;font-weight:600}td:nth-child(2){width:21%}td:nth-child(3){width:48%}tr.section td{font-weight:700;background:#e9edf2;color:#132e4c;break-after:avoid}tr.subsection td{font-weight:700;background:#f3f4f5;break-after:avoid}tr.feature td:first-child{font-weight:500}tr{break-inside:avoid}.spec-english,em{color:#245A86;font-style:italic}.toolbar{position:sticky;top:0;padding:12px;background:#f7f8fa;border-bottom:1px solid #aaa;margin-bottom:12px;font-family:Arial,sans-serif}.toolbar button{padding:9px 16px;background:#ad1119;color:white;border:0;border-radius:5px;cursor:pointer}.toolbar small{margin-left:12px;color:#555}footer{color:#666;font-size:8pt;padding-top:8px} @media print{.toolbar{display:none}header{margin:0 0 10px}footer{display:none}} 
    </style></head><body><div class="toolbar"><button onclick="window.print()">In / Save as A4 PDF</button><small>Chọn máy in “Save as PDF” trong hộp thoại / Select Save as PDF.</small></div><header><strong>MITSUBISHI ELECTRIC VIETNAM — SPECIFICATION</strong><small>${escape(title)} | ${escape(v('B8'))} — ${escape(v('B9'))}</small></header><table><tbody>${rows.join('')}</tbody></table><footer>Source: SpecFormExport | A4 portrait | Excel Database</footer></body></html>`;
  }
- window.SPEC_EXPORT={ceilingMaterialGrade,powerFeederBySpec,powerText,motorText,SITE_REQUIREMENTS_VI,SITE_REQUIREMENTS_EN,plainTwoGateFloors,styleHoistwayPartitionNote,alignProjectItemExport,numericQuantityExport,plainRailExport,mrGuideRails,mrlGuideRails,normalizeReportTitle,automaticOperationFeatures,normalizeExportPunctuation,completeSupplementalBilingualNotes,finalizeJambDepths,compactHiddenExport,emphasizeExportCodes,exportCodePattern,vietnameseSheet,exportModel,xlsxFromModel,printHtml,attachMRMaterialThickness};
+ window.SPEC_EXPORT={ceilingMaterialGrade,powerFeederBySpec,powerText,motorText,SITE_REQUIREMENTS_VI,SITE_REQUIREMENTS_EN,plainTwoGateFloors,styleHoistwayPartitionNote,alignProjectItemExport,numericQuantityExport,plainRailExport,mrGuideRails,mrlGuideRails,normalizeReportTitle,automaticOperationFeatures,normalizeExportPunctuation,machineRoomAccessNote,completeSupplementalBilingualNotes,finalizeJambDepths,compactHiddenExport,emphasizeExportCodes,exportCodePattern,vietnameseSheet,exportModel,xlsxFromModel,printHtml,attachMRMaterialThickness};
 })();

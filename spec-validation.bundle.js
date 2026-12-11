@@ -106,8 +106,9 @@ window.SPEC_ALPHA_5865 = Object.freeze({
           if(!value(cell)||!Number.isFinite(actual)||actual<min||actual>max)add(cell,`${key} ${value(cell)} mm ngoài giới hạn ${min}–${max} mm (Table 7${fire?', EN81-58(II)':''}).`);
         }
         for(const [cell,key,shaft] of [['D36','AM','D34'],['D37','BM','D35']]){
-          const min=Math.max(Number(row[key]),Number(value(shaft)));const actual=Number(value(cell));
-          if(!value(cell)||!Number.isFinite(actual)||actual<min)add(cell,`${key} tối thiểu ${min} mm theo Table 7 và kích thước giếng thang.`);
+          const min=Number(value(shaft)),actual=Number(value(cell));
+          const shaftName=key==='AM'?'AH':'BH';
+          if(!value(cell)||!Number.isFinite(actual)||actual<=0||!value(shaft)||!Number.isFinite(min)||min<=0||actual<min)add(cell,`${key} phải ≥ ${shaftName} (${min} mm) / ${key} must be at least ${shaftName}.`);
         }
       }
     }

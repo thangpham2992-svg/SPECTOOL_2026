@@ -2016,8 +2016,7 @@ function syncMRMachineRoomFromShaft(shaftCell){
  if(!input||input.value.trim()===''||!Number.isFinite(v)||v<=0)return;
  const allowance=Number(mrRoomAllowance[allowanceKey]);
  if(!Number.isFinite(allowance))return;
- const row=selectedCapacity();
- const updated=Math.max(Math.round(v+allowance),v,Number(row[allowanceKey.toUpperCase()])||0);
+ const updated=Math.max(Math.round(v+allowance),v);
  applyValue(room,String(updated));
 }
 function capacityUpdate(capacity){
@@ -2036,7 +2035,7 @@ function capacityUpdate(capacity){
   // v5.8.157: capacity and counterweight are one source-backed configuration.
   if($('model').value==='MR'){
     for(const [room,shaft,key] of [['D36','D34','AM'],['D37','D35','BM']]){
-      const minimum=Math.max(Number(row[key]),Number(currentValue(shaft)));
+      const minimum=Number(currentValue(shaft));
       if(Number.isFinite(minimum)&&Number(currentValue(room))<minimum)applyValue(room,String(minimum));
     }
 
@@ -3273,20 +3272,6 @@ function check(){
  const engineData=workbookEngineData();
  const result=window.SPEC_SOURCE_CHECK?.(model,changes,engineData);
  if(!result)throw Error('Source Check Engine chưa được tải / Calculation engine not loaded');
- // MR machine-room dimensions may be entered freely but must cover the hoistway.
- if(model==='MR'){
-  for(const [roomCell,shaftCell,roomName,shaftName] of [
-   ['D36','D34','AM','AH'],['D37','D35','BM','BH']
-  ]){
-   const roomValue=Number(currentValue(roomCell));
-   const shaftValue=Number(currentValue(shaftCell));
-   if(Number.isFinite(roomValue)&&Number.isFinite(shaftValue)&&roomValue<shaftValue){
-    result.errors.push({id:'MR!'+roomName+'-Minimum',cell:roomCell,
-     message:roomName+' phải ≥ '+shaftName+' ('+shaftValue+' mm). Giá trị hiện tại: '+roomValue+' mm / '+roomName+' must be at least '+shaftName+'.'});
-    result.status='FAIL';
-   }
-  }
- }
  if(model==='MR'&&/^P6C3-CO\b/i.test(String(currentValue('D13')||''))){
   const expected=[['D14','CO','Loại cửa / Door Type'],['D29',1200,'AA'],['D30',1000,'BB'],['D32',700,'JJ']];
   for(const [cell,value,label] of expected){
@@ -3703,13 +3688,13 @@ async function exportFinalExcel(){
 // R107: optional read-only graphics. Only loaded on explicit preview or single MRL PDF export.
 // Renderer compatibility is based on its public API, not exact release equality.
 // A newer compatible engine may be served during a GitHub Pages deployment.
-const DESIGN_ENGINE_REVISION='R174M96';
+const DESIGN_ENGINE_REVISION='R174M101';
 const DESIGN_ENGINE_API=1;
 let designPreviewLoading;
 function loadDesignPreview(){
  const valid=()=>{
   const e=window.R105_CABIN_PREVIEW;
-  return e?.apiVersion===DESIGN_ENGINE_API && Number(e.buildNumber)>=96 &&
+  return e?.apiVersion===DESIGN_ENGINE_API && Number(e.buildNumber)>=101 &&
    ['open','collectDesign','designMarkup','designKey','cabinImage'].every(k=>typeof e[k]==='function') && typeof e.designCSS==='string';
  };
  if(valid())return Promise.resolve(window.R105_CABIN_PREVIEW);

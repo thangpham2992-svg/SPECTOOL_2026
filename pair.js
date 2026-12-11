@@ -610,6 +610,7 @@ async function buildPairBook(cars,compactHidden=true,splitForPrint=false){
   await alignSummaryFeatures(zip,sheet);
   const supplementalCells=await window.SPEC_EXPORT.completeSupplementalBilingualNotes(zip,sheet,cars[0].onlyVi===true);
   await window.SPEC_EXPORT.emphasizeExportCodes(zip,sheet,supplementalCells);
+  await window.SPEC_EXPORT.machineRoomAccessNote(zip,sheet,cars[0].onlyVi===true);
   sheetXml=new XMLSerializer().serializeToString(sheet);
   zip.file(path,sheetXml);
   sheets+='<sheet xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" name="'+name+'" sheetId="'+n+'" r:id="'+id+'"/>';
