@@ -48,7 +48,7 @@
    return '<span class="report-title-vi">'+esc(vi)+'</span>'+(english?'<span class="report-title-en">Main specifications</span>':'');
  }
  const reportTitleCss='.report-title-vi,.report-title-en{display:block;font-family:Arial,"Liberation Sans",sans-serif!important;font-synthesis:none;font-variant:normal;letter-spacing:normal;text-decoration:none!important;white-space:normal;overflow-wrap:normal;line-height:1.32}.report-title-vi{font-size:18pt!important;font-weight:700!important;font-style:normal!important;color:#17365d}.report-title-en{font-size:11pt!important;font-weight:400!important;font-style:italic!important;color:#245a86;margin-top:2px}';
- function readInlineRichHtml(c){
+ function readInlineRichHtml(c,summary=false){
    if(!c||attr(c,'t')!=='inlineStr')return '';
    const is=q(c,'is');if(!is)return '';
    const runs=Array.from(is.children).filter(el=>el.localName==='r');
@@ -62,7 +62,7 @@
      const b=q(pr,'b'),bold=b&&!['0','false'].includes(attr(b,'val','1'));
      const html=bold?'<strong>'+rawHtml+'</strong>':rawHtml;
      const explicitColor=/^(?:[0-9a-f]{2})?[0-9a-f]{6}$/i.test(rgb)?'#'+rgb.slice(-6):'';
-     if(italic||blue)return '<em class="spec-english" style="color:'+(explicitColor||'#245A86')+';font-style:italic">'+html+'</em>';
+     if(italic||blue){const smaller=summary&&blue&&Number(attr(q(pr,'sz'),'val',0))===10?';font-size:10pt':'';return '<em class="spec-english" style="color:'+(explicitColor||'#245A86')+';font-style:italic'+smaller+'">'+html+'</em>';}
      // A technical surface description may have its own Vietnamese color;
      // preserve it without converting it to English italics in the PDF.
      if(explicitColor&&explicitColor.toLowerCase()!=='#000000')return '<span style="color:'+explicitColor+';font-style:normal">'+html+'</span>';
@@ -74,8 +74,8 @@
  // Keep table rows and merged row groups together; repeat the summary column header.
  function numberedPrint(orientation,summary){
    const landscape=orientation==='landscape';
-   const w=landscape?297:210,h=landscape?210:297;
-   const css=`@page{size:A4 ${landscape?'landscape':'portrait'};margin:0}
+   const w=summary?420:landscape?297:210,h=summary?297:landscape?210:297;
+   const css=`@page{size:${summary?'A3':'A4'} ${landscape?'landscape':'portrait'};margin:0}
    .spec-print-page{position:relative;box-sizing:border-box;width:${w}mm;height:${h-.8}mm;margin:12px auto;background:#fff;padding:${summary?'9mm 9mm 12mm':'13mm 11mm 14mm'};box-shadow:0 2px 12px #14233720;}
    .spec-page-content{height:100%;display:flow-root;}
    .spec-print-page main.paper,.spec-print-page section{display:flow-root;width:100%;max-width:none;margin:0;padding:0;box-shadow:none;break-before:auto;page-break-before:auto;zoom:1;}
@@ -492,7 +492,7 @@
    '<main class="paper '+(model==='MRL'?'mrl-export':'')+'">'+masthead+'<table class="excel"><colgroup>'+colgroup+'</colgroup><tbody>'+printRows.join('')+'</tbody></table></main>'+(design?.markup?'<template class="r122-design-template" data-only-vi="'+Boolean(design.onlyVi)+'">'+design.markup+'</template>':'')+numbered.script+'</body></html>';
  }
  async function summaryFromXlsx(bytes,orientation,design=null){
-   const portrait=orientation!=='landscape',paper=portrait?'A4 dọc':'A4 ngang',numbered=numberedPrint(orientation,true);
+   const portrait=false,paper='A3 ngang',numbered=numberedPrint('landscape',true);
    const zip=await JSZip.loadAsync(bytes);
    const read=async path=>parse(await zip.file(path).async('string'));
    const styles=styleBook((await read('xl/styles.xml')).documentElement);
@@ -524,7 +524,7 @@
          const key=colAddr(col)+n;if(covered.has(key))continue;
          const cell=cells.get(key),[w,h]=spans.get(key)||[1,1];
          const raw=readText(cell,[]);
-         const content=n===5&&col===1?reportTitleHtml(raw):(readInlineRichHtml(cell)||esc(raw).replace(/\n/g,'<br>'));
+         const content=n===5&&col===1?reportTitleHtml(raw):(readInlineRichHtml(cell,true)||esc(raw).replace(/\n/g,'<br>'));
          tr+='<td colspan="'+w+'" rowspan="'+h+'" style="'+formatStyle(+attr(cell,'s',0),styles)+'">'+content+'</td>';
        }
        tr+='</tr>';if(n<9)pre+=tr;else if(n<=headerEnd)head+=tr;else body+=tr;
@@ -532,7 +532,7 @@
      pages.push('<section><img class="logo" alt="Mitsubishi Electric" src="'+FALLBACK_LOGO+'"><table>'+cols+'<tbody>'+pre+'</tbody></table><table>'+cols+'<thead>'+head+'</thead><tbody>'+body+'</tbody></table></section>');
    }
    const appendices=(design?.markups||[]).map(markup=>'<template class="r122-design-template" data-only-vi="'+Boolean(design.onlyVi)+'"><header class="spec-masthead"><div class="spec-company">'+esc(design.meta?.company||'MITSUBISHI ELECTRIC VIETNAM')+'<div class="spec-address">'+esc(design.meta?.address||'')+'</div></div><div class="spec-logo-row"><img class="spec-logo" src="'+FALLBACK_LOGO+'" alt="Mitsubishi Electric"></div><h1 class="spec-report-title"><span class="report-title-vi">PHỐI CẢNH THIẾT KẾ</span>'+(design.onlyVi?'':'<span class="report-title-en">Design illustration</span>')+'</h1></header>'+markup+'</template>').join('');
-   return '<!doctype html><html lang="vi"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Spec Summary · '+paper+'</title><style>@page{size:A4 '+(portrait?'portrait':'landscape')+';margin:0}*{box-sizing:border-box}body{font:10pt Arial,sans-serif;color:#17365d;background:#edf1f6;margin:0}section{background:white;max-width:'+(portrait?'192':'279')+'mm;margin:12px auto;padding:4mm;break-before:page}section:first-of-type{break-before:auto}.logo{display:block;width:20mm;margin:0 0 2mm}table{width:100%;border-collapse:collapse;table-layout:fixed}td{padding:'+(portrait?'2px 2px':'2px 4px')+';overflow-wrap:anywhere}thead{display:table-header-group}tr{break-inside:avoid}.title td{text-align:center!important;text-decoration:none!important;padding:5px 2px 8px;line-height:1.32}'+reportTitleCss+'nav{position:sticky;top:0;background:#fff;padding:10px;text-align:center}button{padding:8px 16px}@media print{nav{display:none}body{background:#fff;print-color-adjust:exact;-webkit-print-color-adjust:exact}section{padding:0;margin:0;max-width:none}}'+numbered.css+(design?.css||'')+' @page designPortrait{size:A4 portrait;margin:0}.spec-print-page.r107-design-page{page:designPortrait;width:210mm;height:296.2mm;padding:13mm 11mm 14mm}.spec-print-page.r107-design-page .spec-page-number{right:11mm}'+ '</style><body><nav>Spec Summary · '+paper+' &nbsp; <button disabled onclick="window.print()">In / Save as PDF</button></nav>'+pages.join('')+appendices+numbered.script+'</body></html>';
+   return '<!doctype html><html lang="vi"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Spec Summary · '+paper+'</title><style>@page{size:A3 landscape;margin:0}*{box-sizing:border-box}body{font:10pt Arial,sans-serif;color:#17365d;background:#edf1f6;margin:0}section{background:white;max-width:'+'402'+'mm;margin:12px auto;padding:4mm;break-before:page}section:first-of-type{break-before:auto}.logo{display:block;width:20mm;margin:0 0 2mm}table{width:100%;border-collapse:collapse;table-layout:fixed}td{padding:'+(portrait?'2px 2px':'2px 4px')+';overflow-wrap:anywhere}thead{display:table-header-group}tr{break-inside:avoid}.title td{text-align:center!important;text-decoration:none!important;padding:5px 2px 8px;line-height:1.32}'+reportTitleCss+'nav{position:sticky;top:0;background:#fff;padding:10px;text-align:center}button{padding:8px 16px}@media print{nav{display:none}body{background:#fff;print-color-adjust:exact;-webkit-print-color-adjust:exact}section{padding:0;margin:0;max-width:none}}'+numbered.css+(design?.css||'')+' @page designPortrait{size:A4 portrait;margin:0}.spec-print-page.r107-design-page{page:designPortrait;width:210mm;height:296.2mm;padding:13mm 11mm 14mm}.spec-print-page.r107-design-page .spec-page-number{right:11mm}'+ '</style><body><nav>Spec Summary · '+paper+' &nbsp; <button disabled onclick="window.print()">In / Save as PDF</button></nav>'+pages.join('')+appendices+numbered.script+'</body></html>';
  }
  function interiorFromDesign(markups,designCss,onlyVi=false,title='Interior'){
    if(!Array.isArray(markups)||!markups.length)throw Error('Không có dữ liệu nội thất.');

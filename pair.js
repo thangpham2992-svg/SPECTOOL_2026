@@ -225,21 +225,107 @@ function displayRuns(value,english,mixed,hints){
 }
 function sameControlGroup(a,b){return a?.groupId!=null&&a.groupId===b?.groupId}
 const summaryCommercialFields=[['tiNo','T/I no.'],['specialPrice','Special price list'],['nonStandard','Non-Standard list'],['alphaPackage','Alpha Package']];
+// Summary-only compact presentation. Source report rows are already filtered by
+// each elevator's actual selected features; never infer supply from lock status.
+// Compact Summary: put the feature name/code and a brief description in A:B,
+// keep supply states in separate elevator columns. ITP retains its actual configuration.
+const compactFeatureDescriptions={
+ ECL:['Tự động chiếu sáng cabin khi mất điện bằng nguồn dự phòng.','Automatically lights the car using backup power during a power failure.'],
+ FER:['Khi có báo cháy, hủy cuộc gọi và đưa thang về tầng chỉ định, mở cửa.','Cancels calls and returns the car to the designated floor with doors open on fire alarm.'],
+ MELD:['Khi mất điện, dùng ắc-quy dự phòng đưa thang đến tầng gần nhất và mở cửa.','Uses backup battery power to move the car to the nearest floor and open the doors.'],
+ DODA:['Tự kiểm tra cảm biến cửa; điều chỉnh thời gian và tốc độ đóng cửa khi có lỗi.','Diagnoses door sensor faults and adjusts closing time and speed.'],
+ DSAC:['Tự động điều chỉnh tốc độ cửa phù hợp với tải cửa tại từng tầng.','Automatically adjusts door speed to the door load at each floor.'],
+ DLD:['Tự đảo chiều khi phát hiện cửa quá tải trong lúc đóng hoặc mở.','Reverses the door when an overload is detected during opening or closing.'],
+ EDM:['Tối ưu thời gian mở cửa theo luồng hành khách qua cảm biến.','Optimizes door-open time based on passenger movement detected by sensors.'],
+ MBS:['Mành tia hồng ngoại phát hiện người hoặc vật cản khi đóng cửa.','Infrared beams detect passengers or obstructions during door closing.'],
+ NDG:['Phát chuông và đóng cửa chậm khi cửa bị giữ mở quá lâu.','Sounds a buzzer and closes the door slowly if held open too long.'],
+ RDC:['Đóng/mở cửa lặp lại cho đến khi vật cản được loại bỏ.','Repeats door closing and opening until the obstruction is removed.'],
+ ROHB:['Mở lại cửa đang đóng bằng nút gọi tầng cùng chiều vận hành.','Reopens a closing door using the hall button in the current travel direction.'],
+ ABP:['Bỏ qua cuộc gọi tầng khi cabin đầy tải.','Bypasses hall calls when the car is fully loaded.'],
+ CCC:['Xóa cuộc gọi ngược chiều sau khi đáp ứng cuộc gọi cuối cùng cùng chiều.','Cancels reverse-direction car calls after the last call in the current direction.'],
+ 'FCC-A':['Tự hủy các cuộc gọi cabin không phù hợp với tải trọng hiện tại.','Automatically cancels car calls inconsistent with the current car load.'],
+ 'FCC-P':['Nhấn nhanh hai lần nút cabin để hủy cuộc gọi sai.','Cancels a mistaken car call by pressing its button twice quickly.'],
+ 'FHC-P':['Nhấn nhanh hai lần nút gọi tầng để hủy cuộc gọi sai.','Cancels a mistaken hall call by pressing its button twice quickly.'],
+ FSAT:['Tự điều thêm thang khi một thang không phục vụ hết khách đang chờ.','Automatically assigns another car for remaining waiting passengers.'],
+ IND:['Tách thang khỏi điều khiển nhóm để phục vụ độc lập bằng cuộc gọi cabin.','Withdraws the car from group control for independent car-call operation.'],
+ NXL:['Nếu cửa không mở hết, thang đến tầng kế hoặc gần nhất có thể mở cửa.','Moves to the next or nearest floor where the doors can open fully.'],
+ OLH:['Báo quá tải, giữ cửa mở và không chạy đến khi giảm tải.','Sounds an overload buzzer and holds doors open until the load is reduced.'],
+ SFL:['Khi dừng giữa tầng do lỗi, đưa thang đến tầng gần nhất nếu an toàn.','Moves a car stopped between floors to the nearest floor if safe.'],
+ AECC:['Chuông báo khi thang sắp đến tầng.','Sounds before the car arrives at the floor.'],
+ ITP:['Liên lạc giữa hành khách trong cabin và nhân viên tòa nhà.','Allows communication between passengers in the car and building personnel.']
+};
+function compactSourceSentence(value){
+ const t=String(value||'').replace(/\s*\|\s*(?:Loại ITP|ITP type)\s*:.*$/iu,'').trim();
+ if(!t||/^(?:Cung cấp|Không cung cấp|Not supplied|Provided|Provide|Not provide|[-—–]+)\.?$/i.test(t))return '';
+ // Keep complete first sentences; do not cut words or invent specifications.
+ return t.split(/\r?\n/)[0].split(/(?<=[.!?])\s+(?=[\p{Lu}])/u)[0].trim();
+}
+function compactSummaryFeatureRows(rows,onlyVi,cars=[]){
+ const out=[];let active=false;
+ const supplied=v=>{const t=String(v??'').trim();return Boolean(t)&&!/^(?:[-—–]+|Không cung cấp(?:[.\s]*(?:\(?Not (?:provide[ds]?|supplied)\)?)[.]?)?|Không áp dụng|Not (?:provide[ds]?|supplied|applicable)\.?|No|N\/?A)$/iu.test(t);};
+ for(let i=0;i<rows.length;i++){
+  const r=rows[i];
+  if(r.heading){active=/^\s*(?:V|VI)\./i.test(r.a)&&/tính năng|features?/iu.test(r.a);out.push(r);continue;}
+  if(/^\s*[-–—_]\s*Tính năng/iu.test(r.a)){active=true;out.push(r);continue;}
+  if(r.fullWidth&&!r.b&&r.values.every(v=>!supplied(v))){out.push(r);continue;}
+  if(!active){out.push(r);continue;}
+  const lower=r.upper&&rows[i+1]?.lower&&!rows[i+1].heading?rows[++i]:null;
+  const present=r.values.map((v,j)=>supplied(v)||Boolean(lower&&supplied(lower.values[j])));
+  if(!present.some(Boolean))continue;
+  const english=lower?.a||'';
+  const code=english.match(/^\s*((?:\([A-Z0-9][A-Za-z0-9 /-]*\)\s*)+)/)?.[1]?.trim()||'';
+  const id=code.match(/^\(([^)]+)\)/)?.[1]||'';
+  const title=r.a.trim()+(code&&!r.a.includes(code)?' '+code:'');
+  const sourceVi=r.values.find(v=>supplied(v));const sourceEn=lower?.values.find(v=>supplied(v));
+  const desc=compactFeatureDescriptions[id];
+  let viDesc=desc?.[0]||compactSourceSentence(sourceVi),enDesc=desc?.[1]||compactSourceSentence(sourceEn);
+  // Keep explicit technical limits when the source report provides them.
+  if(id==='MELD'){
+   const limit=String(sourceVi||'').match(/Khoảng cách cho phép tối đa giữa 2 tầng là [^\n.]+\.?/i)?.[0];
+   const enLimit=String(sourceEn||'').match(/Maximum allowable floor-to-floor distance is [^.)]+/i)?.[0];
+   if(limit)viDesc+=' '+limit;
+   if(enLimit)enDesc+=' '+enLimit+'.';
+   if(/ắc quy cung cấp trong nước/i.test(sourceVi||''))viDesc=viDesc.replace('ắc-quy dự phòng','ắc-quy dự phòng (cung cấp trong nước)');
+   if(/battery supplied locally/i.test(sourceEn||''))enDesc=enDesc.replace('backup battery power','backup battery power (battery supplied locally)');
+  }
+  if(id==='MBS'){
+   const constraint=String(sourceVi||'').match(/Không thể sử dụng đồng thời[^\n.]*\.?/i)?.[0];
+   if(constraint)viDesc+=' '+constraint;
+   const enConstraint=String(sourceEn||'').match(/(?:Cannot|Not applicable|Not available|Not possible)[^.]*\bSR\b[^.]*\.?/i)?.[0];
+   if(enConstraint)enDesc+=' '+enConstraint;
+  }
+  const enTitle=english.replace(/^\s*(?:\([A-Z0-9][A-Za-z0-9 /-]*\)\s*)+/,'').trim();
+  const labelVi=[title,viDesc].filter(Boolean).join('\n');
+  const labelEn=onlyVi?'':[enTitle,enDesc].filter(Boolean).join('\n');
+  const label=[labelVi,labelEn].filter(Boolean).join('\n');
+  const values=present.map((v,j)=>{
+   if(!v)return onlyVi?'Không cung cấp':'Không cung cấp (Not provide)';
+   const type=r.itpTypes[j]||lower?.itpTypes[j];
+   if(type&&(id==='ITP'||/Hệ thống liên lạc nội bộ/i.test(r.a))){
+    const size=parseInt(cars[j]?.operation,10)||1;
+    return String(type).trim().replace(/\s*[–—]\s*/g,' - ').replace(/Master Stations?/gi,'Master station')+' / '+size+(onlyVi?' thang':size===1?' thang (elevator)':' thang (elevators)');
+   }
+   return onlyVi?'Cung cấp':'Cung cấp (Provide)';
+  });
+  out.push({...r,a:label,b:'',values,parts:values.map(()=>[]),itpTypes:values.map(()=>null),upper:false,lower:false,compactFeature:true,compactEnglish:labelEn});
+ }
+ return out;
+}
 function groupSheet(template,cars,featureNotes,wideExcel=false){
- const portrait=cars[0].orientation!=='landscape',labelA=portrait?20:25,labelB=portrait?12:15;
+ const compact=cars[0].noFeatureDescription===true,portrait=false,labelA=compact?32:portrait?20:25,labelB=compact?labelA:portrait?12:15;
  const columnLetter=n=>{let s="";for(;n>0;n=Math.floor((n-1)/26))s=String.fromCharCode(65+(n-1)%26)+s;return s};
- const last=columnLetter(2+cars.length),width=(portrait?76:108)/(wideExcel?Math.min(cars.length,4):cars.length),merges=[],lines=[],carry=new Map();
- function line(values,kind='value'){
+ const last=columnLetter(2+cars.length),width=108/Math.min(cars.length,4),merges=[],lines=[],carry=new Map();
+ function line(values,kind='value',compactFeature=false){
   const n=lines.length+1;const headingArea=n<=8;
-  let height=headingArea?([17,16,2,2,47,3,27,27][n-1]):21,cells=[];
+  let height=headingArea?([17,16,2,2,47,3,27,27][n-1]):compactFeature?18:21,cells=[];
   for(const [col,value,span=1,style=kind,depth=1,edges=15,englishLabel=false,hints=[],bold=false,scopeNote=''] of values){
    const letter=columnLetter(col+1);
    if(span>1||depth>1)merges.push('<mergeCell ref="'+letter+n+':'+columnLetter(col+span)+(n+depth-1)+'"/>');
-   const capacity=headingArea?Array.from({length:span},(_,offset)=>[labelA,labelB][col+offset]??width).reduce((a,b)=>a+b,0)-2:col<2?(span>1?labelA+labelB-2:labelA-1):width*span-2;
+   const capacity=headingArea?Array.from({length:span},(_,offset)=>[labelA,labelB][col+offset]??width).reduce((a,b)=>a+b,0)-2:col<2?(span>1?labelA+labelB-2:(col===1?labelB:labelA)-1):width*span-2;
    const english=englishLabel||style==='en'||style==='feature_en';
    const mixed=['label','title','section','feature_heading','project','value','feature_value'].includes(style)||(style==='header'&&col===0);
    const dims=style==='label'&&col===1&&/^R[^\n]*\nW[^\n]*$/.test(value);
-   const runs=dims?String(value).split('\n').map((text,i)=>({text:(i?'\n':'')+text,en:i===1})):displayRuns(value,english,mixed,hints);
+   const runs=compactFeature?(col>=2?[{text:String(value),en:false}]:[{text:hints[0]?String(value).slice(0,-hints[0].length-1):String(value),en:false},...(hints[0]?[{text:'\n'+hints[0],en:true}]:[])]):dims?String(value).split('\n').map((text,i)=>({text:(i?'\n':'')+text,en:i===1})):displayRuns(value,english,mixed,hints);
    if(scopeNote)runs.push({text:'\n'+scopeNote,scope:true});
    const t=text=>'<t xml:space="preserve">'+xmlText(text)+'</t>';
    const englishSize=style==='title'?'<sz val="16"/>':'';
@@ -247,7 +333,7 @@ function groupSheet(template,cars,featureNotes,wideExcel=false){
      const font=run.en?'<i/><color rgb="FF245A86"/><sz val="15"/>':'<b/><color rgb="FF17365D"/><sz val="24"/><u/>';
      return '<r><rPr><rFont val="Arial"/>'+font+'</rPr>'+t(run.text)+'</r>';
    }).join(''):bold?'<r><rPr><rFont val="Arial"/><b/></rPr>'+t(String(value))+'</r>':runs.some(run=>run.en||run.scope)?runs.map(run=>'<r>'+(run.scope?'<rPr><rFont val="Arial"/><b/><color rgb="FFCC0000"/></rPr>':run.en?'<rPr><rFont val="Arial"/><i/><color rgb="FF245A86"/>'+englishSize+'</rPr>':'<rPr><rFont val="Arial"/></rPr>')+t(run.text)+'</r>').join(''):t(runs.map(run=>run.text).join(''));
-   height=Math.max(height,(headingArea?13.5:16)*runs.map(run=>run.text).join('').split('\n').reduce((sum,t)=>sum+Math.max(1,Math.ceil(t.length/capacity)),0));
+   height=Math.max(height,(headingArea?13.5:compactFeature?14.5:16)*runs.map(run=>run.text).join('').split('\n').reduce((sum,t)=>sum+Math.max(1,Math.ceil(t.length/capacity)),0));
    for(let y=0;y<depth;y++)for(let x=0;x<span;x++){
     const mask=(x===0?1:0)|(x===span-1?2:0)|(y===0?4:0)|(y===depth-1?8:0);
     const anchor=x===0&&y===0;
@@ -264,7 +350,7 @@ function groupSheet(template,cars,featureNotes,wideExcel=false){
   carry.delete(n);
   lines.push('<row r="'+n+'" ht="'+Math.min(height,409)+'" customHeight="1">'+cells.join('')+'</row>');
  }
- const rows=alignedRows(cars),total=2+cars.length;
+ const rawRows=alignedRows(cars),rows=compact?compactSummaryFeatureRows(rawRows,cars[0].onlyVi,cars):rawRows,total=2+cars.length;
  const quantityRow=rows.find(row=>row.quantity&&row.a);
  const liftCounts=cars.map((car,i)=>parseInt(quantityRow?.values[i],10)||1);
  const preamble=rows.filter(r=>r.preamble);
@@ -306,7 +392,7 @@ function groupSheet(template,cars,featureNotes,wideExcel=false){
   if(r.quantity&&!r.a&&r.values.some(v=>/\bsets?\b/i.test(v||'')))r.lower=true;
   // R112: quantity stays on a single row in the Excel summary.
   if(r.quantity)return r.a?[{...r,upper:false,lower:false}]:[];
-  if(r.heading||r.upper||r.lower)return [r];
+  if(r.compactFeature||r.heading||r.upper||r.lower)return [r];
   const pairs=r.values.map(splitTranslation);
   if(!pairs.some(Boolean))return [r];
   return [{...r,upper:true,values:r.values.map((v,i)=>pairs[i]?.[0]??v)},
@@ -345,6 +431,10 @@ function groupSheet(template,cars,featureNotes,wideExcel=false){
   const headingCells=()=>[[0,r.a.trim(),total]];
   if(r.heading){line(headingCells(),'section');continue}
   if(featureHeading){line(headingCells(),'feature_heading');continue}
+  if(r.compactFeature){
+   line([[0,r.a,2,'label',1,15,false,r.compactEnglish?[r.compactEnglish]:[]],...r.values.map((v,i)=>[2+i,v,1,'feature_value'])],'value',true);
+   labelEnd=index;continue;
+  }
   if((r.fullWidth&&!r.b&&r.values.every(v=>!v))){line(headingCells(),'label');continue}
   const groupControl=basicSection&&/group control operation|điều khiển (vận hành )?nhóm/i.test(r.key);
   if(groupControl)r.values=r.values.map((v,i)=>v!=null&&cars[i].bankLabel?v+'\n'+cars[i].bankLabel:v);
@@ -542,10 +632,21 @@ async function fitSummaryNotes(zip,sheet){
  if(cache.size){xfs.setAttribute('count',String(xfs.children.length));zip.file('xl/styles.xml',new XMLSerializer().serializeToString(styles));}
 }
 // Apply the final alignment after all language/style transforms.
-async function alignSummaryFeatures(zip,sheet){
+async function alignSummaryFeatures(zip,sheet,compact=false,onlyVi=false){
  const ns=sheet.documentElement.namespaceURI,all=(x,t)=>Array.from(x.getElementsByTagNameNS(ns,t));
  const styles=new DOMParser().parseFromString(await zip.file('xl/styles.xml').async('string'),'application/xml');
- const xfs=all(styles,'cellXfs')[0],cache=new Map();let active=false;
+ const xfs=all(styles,'cellXfs')[0],fonts=all(styles,'fonts')[0],cache=new Map();let active=false;
+ const cols=all(sheet,'col'),ctx=document.createElement('canvas').getContext('2d');
+ const colWidth=i=>Number(cols.find(c=>+c.getAttribute('min')<=i&&+c.getAttribute('max')>=i)?.getAttribute('width'))||25;
+ const measureLines=(text,pixels,size,italic=false)=>{
+  if(ctx)ctx.font=`${italic?"italic ":""}${size*4/3}px Arial`;
+  const measure=t=>ctx?ctx.measureText(t).width:t.length*size*.76;
+  let lines=0;
+  for(const paragraph of text.split('\n')){let line='';lines++;
+   for(const word of paragraph.trim().split(/\s+/)){const next=line?line+' '+word:word;if(line&&measure(next)>pixels){lines++;line=word;}else line=next;
+    while(measure(line)>pixels&&line.length>1){let k=1;while(k<line.length&&measure(line.slice(0,k+1))<=pixels)k++;lines++;line=line.slice(k);}}
+  }return lines;
+ };
  for(const row of all(sheet,'row')){
   const cells=Array.from(row.children).filter(c=>c.localName==='c');
   const label=all(cells.find(c=>/^A\d+$/.test(c.getAttribute('r')||''))||row,'t').map(t=>t.textContent).join('').trim();
@@ -553,17 +654,45 @@ async function alignSummaryFeatures(zip,sheet){
   if(/^\s*[-–—_]\s*Tính năng/i.test(label)){active=true;continue;}
   if(/^(?:Toàn bộ thiết bị|Yêu cầu điều kiện công trường|Elevator Site Requirements)/i.test(label))active=false;
   if(!active)continue;
-  for(const c of cells){if(!/^(?:[C-Z]|[A-Z]{2,})\d+$/.test(c.getAttribute('r')||'')||!all(c,'t').length)continue;
-   const id=Number(c.getAttribute('s')||0);if(!cache.has(id)){
+  let height=16;
+  for(const c of cells){const addr=c.getAttribute('r')||'',labelCell=/^A\d+$/.test(addr),valueCell=/^(?:[C-Z]|[A-Z]{2,})\d+$/.test(addr),nodes=all(c,'t');
+   if(!nodes.length||(!valueCell&&!(compact&&labelCell)))continue;
+   let content=nodes.map(t=>t.textContent).join('');if(!content.trim())continue;
+   if(compact&&valueCell&&(/^(?:Cung cấp|Không cung cấp)(?: \(Not provide\)| \(Provide\))?\.$/i.test(content)||/^\d+\s*V\b[^\n]*\/\s*\d+\s*thang(?: \(elevators?\))?\.$/i.test(content))){const last=nodes[nodes.length-1];last.textContent=last.textContent.replace(/\.$/,'');content=content.replace(/\.$/,'');}
+   const id=Number(c.getAttribute('s')||0),key=id+':'+labelCell;if(!cache.has(key)){
     const xf=xfs.children[id].cloneNode(true);let a=all(xf,'alignment')[0];if(!a){a=styles.createElementNS(ns,'alignment');xf.appendChild(a);}
-    a.setAttribute('horizontal','left');a.setAttribute('wrapText','1');xf.setAttribute('applyAlignment','1');cache.set(id,xfs.children.length);xfs.appendChild(xf);
-   }c.setAttribute('s',String(cache.get(id)));
+    a.setAttribute('horizontal',compact&&valueCell?'center':'left');if(compact)a.setAttribute('vertical',labelCell?'top':'center');a.setAttribute('wrapText','1');xf.setAttribute('applyAlignment','1');cache.set(key,xfs.children.length);xfs.appendChild(xf);
+   }c.setAttribute('s',String(cache.get(key)));
+   if(compact){const font=fonts.children[Number(xfs.children[id].getAttribute('fontId')||0)],size=Number(all(font,'sz')[0]?.getAttribute('val')||11),descSize=Math.max(8,size-1);
+    const pixels=labelCell?7*(colWidth(1)+colWidth(2))+2:7*colWidth(addr.charCodeAt(0)-64)-3;
+    // Style the Vietnamese description after language and feature code formatting.
+    if(labelCell&&onlyVi&&content.includes('\n')){
+     const inline=all(c,'is')[0],firstBreak=content.indexOf('\n');
+     if(inline){let offset=0;const runs=[];
+      for(const child of Array.from(inline.children)){
+       const text=child.localName==='t'?child.textContent:all(child,'t').map(t=>t.textContent).join('');
+       const before=Math.max(0,Math.min(text.length,firstBreak-offset));
+       if(before){const copy=child.cloneNode(true);if(copy.localName==='t'){copy.textContent=text.slice(0,before);const r=sheet.createElementNS(ns,'r');r.append(copy);runs.push(r);}else{const t=all(copy,'t')[0];if(t)t.textContent=text.slice(0,before);runs.push(copy);}}
+       offset+=text.length;if(offset>=firstBreak)break;
+      }
+      const r=sheet.createElementNS(ns,'r'),pr=sheet.createElementNS(ns,'rPr');
+      for(const [tag,attr,value] of [['rFont','val','Arial'],['i','',''],['color','rgb','FF245A86'],['sz','val',String(descSize)]]){const el=sheet.createElementNS(ns,tag);if(attr)el.setAttribute(attr,value);pr.append(el);}
+      const t=sheet.createElementNS(ns,'t');t.setAttributeNS('http://www.w3.org/XML/1998/namespace','xml:space','preserve');t.textContent=content.slice(firstBreak);r.append(pr,t);runs.push(r);inline.replaceChildren(...runs);
+     }
+    }
+    const paragraphs=content.split('\n');let textHeight=0;
+    for(let i=0;i<paragraphs.length;i++){
+     const desc=labelCell&&onlyVi&&i>0,pt=desc?descSize:size;
+     textHeight+=measureLines(paragraphs[i],pixels,pt,desc)*pt*1.16;
+    }
+    height=Math.max(height,Math.ceil(textHeight+3));}
   }
+  if(compact){row.setAttribute('ht',String(Math.min(409,height)));row.setAttribute('customHeight','1');}
  }
  if(cache.size){xfs.setAttribute('count',String(xfs.children.length));zip.file('xl/styles.xml',new XMLSerializer().serializeToString(styles));}
 }
 async function buildPairBook(cars,compactHidden=true,splitForPrint=false){
- if(!cars.length||cars.length>16382)throw Error("Số cột thang không hợp lệ / Invalid elevator column count.");
+ if(!cars.length||cars.length>8)throw Error("Số cột thang không hợp lệ / Invalid elevator column count.");
  if(new Set(cars.map(c=>c.model)).size>1)cars=cars.map(c=>({...c,mixedReport:true}));
  const zip=await JSZip.loadAsync(pairTemplate,{base64:true}),read=p=>zip.file(p).async('string');
  const template=await read('xl/worksheets/sheet1.xml'),wb='xl/workbook.xml',rels='xl/_rels/workbook.xml.rels',types='[Content_Types].xml';
@@ -573,19 +702,18 @@ async function buildPairBook(cars,compactHidden=true,splitForPrint=false){
   const names=cars.filter((car,index)=>Boolean(row.values[index]?.trim()&&!/^[-—–]$/.test(row.values[index].trim()))).map(car=>car.name);
   if(names.length&&names.length<cars.length)featureNotes.set(row.key,names);
  }
- // Excel: one worksheet for every elevator column; PDF retains A4 pagination.
- const count=splitForPrint?Math.ceil(cars.length/4):1;
+ // A3 landscape: all elevator columns stay on the same sheet for Excel and PDF.
  for(let i=0;start<cars.length;i++){
-  let size=splitForPrint?Math.min(4,Math.ceil((cars.length-start)/Math.max(1,count-i))):cars.length;
-  if(splitForPrint&&sameControlGroup(cars[start+size-1],cars[start+size])){
-   let end=start+size;
-   while(sameControlGroup(cars[end-1],cars[end]))end++;
-   if(end-start<=4)size=end-start;
-   else while(sameControlGroup(cars[start+size-1],cars[start+size]))size--;
-  }
+  const size=cars.length;
   const group=cars.slice(start,start+size),n=i+1,id=i?'rIdCar'+n:'rId1',name=splitForPrint?'Spec '+(start+1)+'-'+(start+size):'Spec Summary',path='xl/worksheets/sheet'+n+'.xml';
   let sheetXml=groupSheet(template,group,featureNotes,!splitForPrint);
   const sheet=new DOMParser().parseFromString(sheetXml,'application/xml');
+  const ns=sheet.documentElement.namespaceURI;
+  const get=tag=>sheet.getElementsByTagNameNS(ns,tag)[0];
+  const setup=get('pageSetup');
+  if(setup){setup.setAttribute('paperSize','8');setup.setAttribute('orientation','landscape');setup.setAttribute('fitToWidth','1');setup.setAttribute('fitToHeight','0');setup.removeAttribute('scale');}
+  const pagePr=get('pageSetUpPr');if(pagePr)pagePr.setAttribute('fitToPage','1');
+
   await window.SPEC_EXPORT.plainRailExport(zip,sheet);
   if(cars[0].onlyVi)await window.SPEC_EXPORT.vietnameseSheet(zip,sheet,group.length+2);
   await window.SPEC_EXPORT.normalizeExportPunctuation(zip,sheet);
@@ -607,10 +735,11 @@ async function buildPairBook(cars,compactHidden=true,splitForPrint=false){
   styleItpGroups(sheet);
   await window.SPEC_EXPORT.plainTwoGateFloors(zip,sheet);
   if(!splitForPrint)await fitSummaryNotes(zip,sheet);
-  await alignSummaryFeatures(zip,sheet);
+  if(!cars[0].noFeatureDescription)await alignSummaryFeatures(zip,sheet);
   const supplementalCells=await window.SPEC_EXPORT.completeSupplementalBilingualNotes(zip,sheet,cars[0].onlyVi===true);
   await window.SPEC_EXPORT.emphasizeExportCodes(zip,sheet,supplementalCells);
   await window.SPEC_EXPORT.machineRoomAccessNote(zip,sheet,cars[0].onlyVi===true);
+  if(cars[0].noFeatureDescription)await alignSummaryFeatures(zip,sheet,true,cars[0].onlyVi===true);
   sheetXml=new XMLSerializer().serializeToString(sheet);
   zip.file(path,sheetXml);
   sheets+='<sheet xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" name="'+name+'" sheetId="'+n+'" r:id="'+id+'"/>';

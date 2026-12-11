@@ -286,7 +286,7 @@ function refreshMRLControlLabels(){
 }
 // Minimum Travel errors are shown only by Check Spec, not beside TR.
 function refreshMRLTravelMinimum(){refreshMRLControlLabels();}
-function currentValue(addr){return changes[addr]??current.fields.find(f=>f.cell===addr)?.value??''}
+function currentValue(addr){if(addr==='MAIN_FLOOR_NAME')return mainFloorName(changes[addr]);return changes[addr]??current.fields.find(f=>f.cell===addr)?.value??''}
 function activeInput(addr){return document.querySelector('[data-cell="'+addr+'"]')}
 // v5.8.68: Inline 11,000 mm warning for exactly two stops on BOTH models.
 // Read live DOM values for immediate feedback; never change SpecForm inputs or constraints.
@@ -1571,7 +1571,7 @@ function syncLandingFinishFromCar(){
  }
 }
 
-function mainFloorName(value){return String(value??'').trim().replace(/^(?:Tầng|Floor)\s+/i,'').trim().slice(0,16);}
+function mainFloorName(value){return String(value??'').trim().replace(/^(?:Tầng|Floor)\s+/i,'').trim().slice(0,16)||'1F';}
 function refreshMainFloorLabels(){
  const floor=mainFloorName(changes.MAIN_FLOOR_NAME), suffix=floor?' (Tầng '+floor+')':'';
  const section=document.querySelector('.spec-section[data-section="IV"]');
@@ -1589,7 +1589,7 @@ function row(field,displayName='',compact=false){
  if(field.name==='K15_CWTSafety'){
   name.textContent='Tên tầng chính (Main floor)';name.htmlFor='spec-MAIN_FLOOR_NAME';
   const original=document.createElement('input');original.type='hidden';original.dataset.cell=field.cell;original.value='Không cung cấp (Not provided)';original.hidden=true;
-  const input=document.createElement('input');input.type='text';input.dataset.cell='MAIN_FLOOR_NAME';input.id='spec-MAIN_FLOOR_NAME';input.setAttribute('aria-label',name.textContent);input.placeholder='VD: 1, G, L1';input.maxLength=16;input.setAttribute('aria-required','true');input.value=mainFloorName(changes.MAIN_FLOOR_NAME);input.style.cssText='width:104px;max-width:100%;flex:0 0 104px;min-width:0';
+  const input=document.createElement('input');input.type='text';input.dataset.cell='MAIN_FLOOR_NAME';input.id='spec-MAIN_FLOOR_NAME';input.setAttribute('aria-label',name.textContent);input.placeholder='VD: 1F, G, L1';input.maxLength=16;input.value=changes.MAIN_FLOOR_NAME=mainFloorName(changes.MAIN_FLOOR_NAME);input.style.cssText='width:104px;max-width:100%;flex:0 0 104px;min-width:0';
   const wrap=document.createElement('div');wrap.style.cssText='display:flex;align-items:center;gap:8px;flex-wrap:wrap;min-width:0';
   const note=document.createElement('small');note.textContent='Thường trên cốt ±0.000, cao hơn mặt đường; tầng đặt điện thoại ITP, hộp FER…';note.style.cssText='font-size:11px;color:#64748b;flex:1 1 160px;line-height:1.35';
   const save=()=>{changes.MAIN_FLOOR_NAME=mainFloorName(input.value);refreshMainFloorLabels();invalidateCheck();};input.addEventListener('input',save);input.addEventListener('change',()=>{save();input.value=changes.MAIN_FLOOR_NAME;});
@@ -3688,7 +3688,7 @@ function projectExportName(value){
  if(/^(?:CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])(?:\.|$)/i.test(name))name='_'+name;
  return name||'Specification';
 }
-async function buildFinalExport(includeTechDetails=Boolean($('export-tech-details')?.checked),onlyVi=Boolean($('only-vi')?.checked),compactHidden=false){
+async function buildFinalExport(includeTechDetails=Boolean($('export-tech-details')?.checked),onlyVi=!Boolean($('only-vi')?.checked),compactHidden=false){
   
   const model=$('model').value,db=workbookEngineData();
   ensureITPDefault(sourceFeatureRows());
@@ -3770,7 +3770,7 @@ async function exportInteriorPdf(){
  const buttons=['desktop-export-cabin','m-cabin'].map(id=>$(id)).filter(Boolean);
  if(buttons.some(b=>b.disabled))return;
  if(runCheckSpec().length)return;
- const v=designSnapshot(),onlyVi=Boolean($('only-vi')?.checked),host=window.SPEC_PDF_PREVIEW;
+ const v=designSnapshot(),onlyVi=!Boolean($('only-vi')?.checked),host=window.SPEC_PDF_PREVIEW;
  let popup=null;buttons.forEach(b=>b.disabled=true);
  try{
   if(!host)throw Error('Thiếu module PDF Preview.');
@@ -3789,7 +3789,7 @@ async function exportFinalPdf(){
  button.disabled=true;
  let popup=null,stage='Đọc thông số Spec';
  try{
-  const includeTechDetails=Boolean($('export-tech-details')?.checked),onlyVi=Boolean($('only-vi')?.checked);
+  const includeTechDetails=Boolean($('export-tech-details')?.checked),onlyVi=!Boolean($('only-vi')?.checked);
   const designValues=window.parent===window?designSnapshot():null;
   const previewHost=window.SPEC_PDF_PREVIEW;
   if(!previewHost)throw Error('Thiếu module PDF Preview. Vui lòng tải lại trang.');
@@ -3993,7 +3993,7 @@ function singleDraft(){
  return {format:'SpecWebTool.single',version:1,model:$('model').value,values:{...changes},
   featureTouched:[...featureTouched],hallManual:[...hallManualSelections],hallAuto:[...hallAutoSelections],hallQty:[...hallManualQuantities],
   featureTable:activeFeatureTable,flooringManual,ownerFlooring,travelEN8172:mrlTravelEN8172,bufferCap:mrlVerticalBufferCap,
-  roomAllowance:{...mrRoomAllowance},onlyVi:$('only-vi').checked,details:$('export-tech-details').checked};
+  roomAllowance:{...mrRoomAllowance},onlyVi:!$('only-vi').checked,details:$('export-tech-details').checked};
 }
 function checkSingleDraft(s){
  const validKey=k=>typeof k==='string'&&/^[A-Z][A-Z0-9_]*$/i.test(k)&&!Object.hasOwn(Object.prototype,k);
@@ -4020,7 +4020,7 @@ function restoreSingleDraft(s){
  refreshNY40CopChoices();refreshDesignHints();updateFinishPreviews();refreshMirrorWeightHint();
  refreshMRLOverheadMinimum(false);refreshMRLShaftMinimum();refreshMRLTravelMinimum();
  renderFeatures();refreshHallQuantities();refreshChildVisibility();refreshLeadTime();
- $('only-vi').checked=s.onlyVi;$('export-tech-details').checked=s.details;invalidateCheck();
+ $('only-vi').checked=!s.onlyVi;$('qt-vi').checked=$('only-vi').checked;$('export-tech-details').checked=s.details;invalidateCheck();
 }
 if($('save-single-draft')){
  const feedback=text=>{$('draft-feedback').textContent=text};

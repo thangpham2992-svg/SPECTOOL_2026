@@ -804,7 +804,7 @@
    const quantity=Number(eng.safe('SpecForm','D11').value);
    if(Number.isSafeInteger(quantity)&&quantity>0)cells[model==='MR'?'C14':'C15']=quantity;
    // Main floor is display metadata only, never a workbook formula input.
-   const mainFloor=String(changes.MAIN_FLOOR_NAME??'').trim().replace(/^(?:Tầng|Floor)\s+/i,'').trim().slice(0,16);
+   const mainFloor=String(changes.MAIN_FLOOR_NAME??'').trim().replace(/^(?:Tầng|Floor)\s+/i,'').trim().slice(0,16)||'1F';
    if(mainFloor)for(const [addr,value] of Object.entries(cells)){
      if(/^[AB]\d+$/.test(addr)&&/Tầng chính/i.test(text(value)))cells[addr]=text(value).replace(/Tầng chính/gi,'Tầng chính (Tầng '+mainFloor+')');
    }
