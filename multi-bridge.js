@@ -19,7 +19,12 @@ window.addEventListener('message',async event=>{
   }else if(data.action==='restore'){
    mrlVerticalBufferCap=data.payload.bufferCap==='Yes'?'Yes':'No';changes={...data.payload.values};featureTouched=new Set(data.payload.touched);
    hallManualSelections=new Set(data.payload.hallManual);hallAutoSelections=new Set(data.payload.hallAuto);hallManualQuantities=new Set(data.payload.hallQty);
-   renderAllSpecRows();renderFeatures();refreshLocks();refreshHallQuantities();refreshChildVisibility();invalidateCheck();reply.result=true;
+   renderAllSpecRows();if(nonAlphaActive())setupSpecialOptions();renderFeatures();refreshLocks();refreshHallQuantities();refreshChildVisibility();invalidateCheck();reply.result=true;
+  }else if(data.action==='nonAlpha'){
+   if(Boolean(data.payload)!==nonAlphaActive())($('model').value==='MR'?mrSpecialSwitch:specialSwitch)(Boolean(data.payload));
+   window.__summaryNonAlphaBank=0;reply.result=nonAlphaActive();
+  }else if(data.action==='bankContext'){
+   window.__summaryNonAlphaBank=nonAlphaActive()&&Number.isInteger(data.payload)&&data.payload>=2&&data.payload<=8?data.payload:0;reply.result=true;
   }else if(data.action==='fields'){
    const result=[];
    const section=data.payload.section;
@@ -59,6 +64,7 @@ window.addEventListener('message',async event=>{
      const sourceCell=input.dataset.cell||input.closest('.field')?.querySelector('.mr-original-internal[data-cell]')?.dataset.cell||'';
      const fieldName=fieldsByCell.get(sourceCell)?.name||fieldsByCell.get(hall?.querySelector('select[data-cell]')?.dataset.cell)?.name||'';
      let semantic=section==='V'?'':fieldName?(fieldName+(input.classList.contains('hall-qty')?':qty':'')):'';
+     if(/^MR_NA_/.test(key))semantic='MR_NA:'+key;
      if(key==='MAIN_FLOOR_NAME'){semantic='common:main-floor-name';title='Tên tầng chính (Main floor)';}
      if(/^D19_(?:FRONT|REAR)$/.test(key)){semantic='common:'+key;title='Tầng phục vụ – '+(key.endsWith('FRONT')?'Front':'Rear');}
      if($('model').value==='MRL'&&key==='D30'&&String(currentValue('D41'))==='BN1'){semantic='common:BN1-HC';title='HC – Chiều cao trần thô / Canopy height (mm)';}
@@ -78,6 +84,7 @@ window.addEventListener('message',async event=>{
     activeFeatureTable=previous;renderFeatures();
    }else readControls(section==='P'?$('project-fields'):document.querySelector('.spec-section[data-section="'+section+'"]'));
    if(section==='I'){
+    result.push({key:'ui:summary-package',title:'Non Alpha Package',group:'Thông số',value:nonAlphaActive()?'1':'0',locked:true});
     if($('model').value==='MRL'&&String(currentValue('D16'))==='1D-2G'){const a=window.SPEC_TWO_GATE_FLOORS.analyze(changes.D19_FRONT,changes.D19_REAR,changes.D19_ORDER,currentValue('D18'));for(const f of result)if(/^D19_(?:FRONT|REAR)$/.test(f.key))f.topFloor=a.top;}
     const mr=$('model').value==='MR';
     const entrance=result.find(f=>f.key===(mr?'D20':'D16'));

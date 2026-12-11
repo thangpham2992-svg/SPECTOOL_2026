@@ -297,7 +297,7 @@ window.SPEC_MRL_GLASS_CONTROL=Object.freeze({
  glass(finish){return /DSJ1|\bDS1\b|Large[\s-]*Window/i.test(String(finish??''));},
  validate(model,get){
   if(!this.blocked(model,get('D22')))return [];
-  return this.fields.filter(([cell])=>this.glass(get(cell))).map(([cell,label])=>({id:'MRL!GlassDoorSAI2200C!'+cell,cell,message:label+': '+get(cell)+' không áp dụng cho hệ điều khiển SAI-2200C. Chọn cửa không kính hoặc hệ điều khiển phù hợp. / Large Window, DSJ1 and DS1 are not applicable to SAI-2200C.'}));
+  return this.fields.filter(([cell])=>this.glass(get(cell))).map(([cell,label])=>({id:'MRL!GlassDoorSAI2200C!'+cell,cell,message:label+': '+get(cell)+' không áp dụng cho hệ điều khiển ΣAI-2200C. Chọn cửa không kính hoặc hệ điều khiển phù hợp. / Large Window, DSJ1 and DS1 are not applicable to ΣAI-2200C.'}));
  }
 });
 // R174.30: a fire-service car requires three interphone master stations.
@@ -787,7 +787,7 @@ window.SPEC_SOURCE_CHECK=function(model,changes,db){
    if(aecc.on&&aech.on)issue('Feature!AECC+AECH',aech.cell||'A166','AECC và AECH không được sử dụng đồng thời / Cannot combine car and hall arrival chimes.');
    if(aech.on&&ail.on)issue('Feature!AECH+AIL',ail.cell||'A168','AECH và AIL không được sử dụng đồng thời / AECH cannot be combined with AIL.');
    if(ail.on&&(!supplied||!group.ok||String(group.value).trim()!=='SAI-2200C'))
-     issue('Feature!AIL',ail.cell||'A168','AIL chỉ áp dụng với SAI-2200C khi có Hall Lantern / AIL requires SAI-2200C with Hall Lantern.');
+     issue('Feature!AIL',ail.cell||'A168','AIL chỉ áp dụng với ΣAI-2200C khi có Hall Lantern / AIL requires ΣAI-2200C with Hall Lantern.');
    if(supplied&&!fhl.on)issue('Feature!FHL',fhl.cell||'A176','Đã chọn Hall Lantern nên phải bật FHL / Selected hall lanterns require FHL.');
    if(!supplied&&fhl.on)issue('Feature!FHL-NoLantern',fhl.cell||'A176','FHL yêu cầu phải chọn Hall Lantern / FHL requires Hall Lantern equipment.');
    verified.push('MRL Version02: AECC/AECH, AECH/AIL, AIL control + Hall Lantern, FHL/Hall Lantern');

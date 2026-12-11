@@ -163,9 +163,19 @@ root.G11L1_MACHINE_SOURCE={run:doRun,round:banker};
    const int=(T[`CageMass_INTERCEPT_${typ}`]||[]).find(r=>aa>=+r['AA min.']&&aa<+r['AA Max.']&&bb>=+r['BB min.']&&bb<+r['BB Max.']);
    if(slo&&int)mass=aa*bb*Number(slo[typ])+Number(int[typ]);
   }
+  // Special cabin sizes >1000 kg: high-capacity slope/intercept rows
+  // verified in the supplied v2.2.0.0 source tables (1200..2350 / 1350..2500).
+  // Do not select an overlapping low-capacity row or an unrelated P code.
+  if(mass==null&&cap>1000&&i.special===true){
+   const inHigh=r=>+r['AA min.']===1200&&+r['AA Max.']===2350&&+r['BB min.']===1350&&+r['BB Max.']===2500;
+   const slo=(T[`CageMass_SLOPE_${typ}`]||[]).find(inHigh);
+   const int=(T[`CageMass_INTERCEPT_${typ}`]||[]).find(inHigh);
+   const supported=aa>=1200&&aa<=2350&&bb>=1400&&bb<2500&&(['CL2','BN1'].includes(typ)||typ==='DL5'&&aa<2100||typ==='FL1'&&aa<2200&&ent==='1D-1G');
+   if(supported&&slo&&int)mass=aa*bb*Number(slo[typ])+Number(int[typ]);
+  }
   if(mass==null&&cap>1000){
    let dt2=dt==='CO'?'CO':(dt==='2S'||dt==='2S-L'||dt==='2S-R')?'2S':null;
-   let gate=ent==='1D-1G'?'1G':ent==='1D-2G'?'2G':null;
+   let gate=ent==='1D-1G'?'1G':/2G$/.test(ent)?'2G':null;
    const rows=T[`Extended_${typ}_${dt2}_${gate}`]||[];
    const line=rows.find(r=>+r.AA===aa&&+r.BB===bb);
    if(line&&good(+line.Mass))mass=+line.Mass;
@@ -186,7 +196,7 @@ root.G11L1_MACHINE_SOURCE={run:doRun,round:banker};
   if(f==='SUS-HL')f=heavy||HH+KUP>=2401?'SUS-HL t1.5':'SUS-HL t1.2';
   else if(f==='Painted')f=heavy||HH+KUP>=2401?'Painted t1.6':'Painted t1.2';
   else if(f==='SUS-HE')f=heavy?'SUS-HE t1.5':'SUS-HE t1.2';
-  const rows=T[dt==='CO'?'CageMassCarDoorCO':'CageMassCarDoor2S']||[];
+  const rows=[...(T[dt==='CO'?'CageMassCarDoorCO':'CageMassCarDoor2S']||[]),...(window.G11_SPECIAL_SOURCE?.massTables?.doors?.[dt==='CO'?'CO':'2S']||[])];
   const sel=rows.find(r=>(r.finish||r.Finish)===f&&+r.HH===HH&&+r.KUP===KUP);
   if(!sel||!good(+sel[String(jj)]))throw Error('Car door table missing '+JSON.stringify({dt,f,HH,KUP,jj}));
   return +sel[String(jj)] + (dt==='CO'?3.5:1.6);
@@ -278,7 +288,7 @@ root.G11L1_MACHINE_SOURCE={run:doRun,round:banker};
  const has=(t,str)=>String(t).includes(String(str));
  const req=(r,name)=>{if(!r)throw Error(`Source selector missing: ${name}`);return r;};
  function balance(d){
- const table=(T.BalanceWeight1||[]);
+ if(d.CodeNumber==='Special'&&Number.isFinite(d.SpecialBalance)){d.BalanceWeightNum=d.SpecialBalance;return;}const table=(T.BalanceWeight1||[]);
  const row=table.find(r=>c(r.CapacityRange,v=>has(v,d.CapacityRange))&&c(r.Entrance,v=>has(v,d.Entrance))&&c(r['Rated speed [m/s]'],v=>has(v,d.Speed))&&c(r['Code number'],v=>has(v,d.CodeNumber))&&c(r['Lower AA [mm]'],v=>N(v)<=d.AAxx)&&c(r['Upper AA [mm]'],v=>d.AAxx<=N(v))&&c(r['Lower BB [mm]'],v=>N(v)<=d.BBxx)&&c(r['Upper BB [mm]'],v=>d.BBxx<=N(v))&&c(r['Lower TR [mm]'],v=>N(v)<=d.TRxm)&&c(r['Upper TR [mm]'],v=>d.TRxm<=N(v))&&c(r['Cwt. Location'],v=>has(v,d.CwtLocation)));
  req(row,'BalanceWeight1');d.BalanceWeightNum=N(row.Total);return row;
  }
@@ -294,7 +304,7 @@ root.G11L1_MACHINE_SOURCE={run:doRun,round:banker};
  d.MaxCwtBufferLoad=max[d.CwtBuffer]*d.CwtBufferNum;
  }
  function selectA(d){
- const cols=T.CarSling1||[];
+ const cols=d.CodeNumber==='Special'?(window.G11_SPECIAL_SOURCE?.massTables?.sling||[]):T.CarSling1||[];
  const row=cols.find(r=>c(r['Code number'],v=>has(v,d.CodeNumber))&&c(r['Upper CAP [kg]'],v=>d.Capacity<=N(v))&&c(r['Lower TR [mm]'],v=>N(v)<=d.TRxm)&&c(r['Upper TR [mm]'],v=>d.TRxm<=N(v))&&c(r['Upper AS [mm]'],v=>d.ASxx<=N(v)));
  req(row,'CarSling1');d.UprightSize=row['Upright size'];d.UprightReinforcement=row['Upright reinforcement'];
  const old=d.CapacityRange;
@@ -319,7 +329,7 @@ root.G11L1_MACHINE_SOURCE={run:doRun,round:banker};
  d.CornerPostR=isG1?'Without':req(a.find(r=>c(r['Lower EE'],v=>N(v)<=d.BSxx-d.EExx)&&c(r['Upper EE'],v=>d.BSxx-d.EExx<=N(v))),'CornerPost rear').CornerPost;
  d.CarPlatform=d.BBxx>1510?'KWR-100HD':'KWR-100D';
  d.VPRubberNum=isG1?(d.CarPlatform==='KWR-100D'?4:6):(/P08|P11/.test(d.CodeNumber)?4:6);
- const lb=T.LinkBeam1||[],bal=d.BalanceWeightNum>0?'With':'Without';
+ const lb=d.CodeNumber==='Special'?(window.G11_SPECIAL_SOURCE?.massTables?.link||[]):T.LinkBeam1||[],bal=d.BalanceWeightNum>0?'With':'Without';
  const link=lb.find(r=>c(r.Entrance,v=>has(v,d.Entrance))&&c(r['Code number'],v=>has(v,d.CodeNumber))&&c(r['Car platform'],v=>has(v,d.CarPlatform))&&c(r['Rubber number'],v=>has(v,d.VPRubberNum))&&c(r['Balance weight'],v=>has(v,bal))&&c(r['Comp. chain'],v=>has(v,'With'))&&c(r['Lower TR [mm]'],v=>N(v)<=d.TRxm)&&c(r['Upper TR [mm]'],v=>d.TRxm<=N(v)));
  req(link,'LinkBeam1');d.LinkBeamCenter=link['Link beam (center)'];d.LinkBeamRear=link['Link beam (rear)'];
  return {sling:row,front,link,key};
@@ -347,7 +357,7 @@ root.G11L1_MACHINE_SOURCE={run:doRun,round:banker};
  */
 (function(root){
 const CE=root.G11L1_CAGE_SOURCE,ME=root.G11L1_MACHINE_SOURCE,TRA=root.G11L1_TRACTION_SOURCE,DUT=root.G11L1_DUTY_SOURCE;
-const allowedCwt=new Set(['620D','620E','720F','720G']);
+const allowedCwt=new Set(['620D','620E','720F','720G','620DS','620FS','720FS','720GS']);
 const capacityRange=cap=>cap<=450?"A0'":cap<=630?"A1'":cap<=1000?"A2'":cap<=1600?"B1'":cap<=1800?"B2'":null;
 const number=v=>{if(v===null||v===undefined||String(v).trim()==='')return null;const n=+v;return Number.isFinite(n)?n:null;};
 const assert=(test,message)=>{if(!test)throw Error(message);};
@@ -363,7 +373,7 @@ function single(i,side,opening){
  assert(travel>=0&&floor>=0&&pd>=0&&aa>0&&bb>0&&jj>0,'Technical Study: invalid input dimension/weight');
  assert(allowedCwt.has(i.cwt),'Technical Study: unsupported CWT');
  assert(['MELCO std.','EN81-20'].includes(i.regulation),'Technical Study: unsupported regulation');
- const cwtName={'620D':'650X240','620E':'650X300','720F':'750X345','720G':'750X375'}[i.cwt];
+ const cwtName={'620D':'650X240','620E':'650X300','720F':'750X345','720G':'750X375','620DS':'650X240','620FS':'650X335','720FS':'750X345','720GS':'750X375'}[i.cwt];
  const d={
   ModelGroup:'G11L1',Regulation:i.regulation,RegPtn:i.regulation==='EN81-20'?'EN':'MELCO',
   FireproofDoor:i.fireproofDoor||'No',PowerSupplyVoltage:400,
@@ -379,8 +389,8 @@ function single(i,side,opening){
   CarSill:'Aluminum',Handrails:i.handrails,HandrailsLocation:i.handrailsLocation,
   Mirror:i.mirror,MainCop:i.mainCop,AuxCop:i.auxCop||'No',Pcnv:i.pcnv||'No',
   BalustradeHeight:i.regulation==='EN81-20'?'Fixed type 1100mm':'Fixed type 700mm',
-  CwtLocation:side,CwtSafetyReqd:'No',CwtType:`BWH-${i.cwt} (${cwtName})`,
-  TRxm:travel,PDxx:pd,ShortOHMode:'No',BracketSpan:0,
+  CwtLocation:side,CwtSafetyReqd:i.code==='Special'?(i.safety||'No'):'No',CwtType:`BWH-${i.cwt} (${cwtName})`,
+  TRxm:travel,PDxx:pd,ShortOHMode:'No',BracketSpan:0,SpecialBalance:i.specialBalance,
  };
  assert(Number.isFinite(d.Stops)&&d.Stops>0,'Technical Study: missing stops');
  const stage={};let phase='dimensions';
@@ -391,7 +401,7 @@ function single(i,side,opening){
   d.EExx=ME.run(520,[d.CapacityRange,d.Entrance,d.DoorType,d.BBxx]);
   assert([d.KKxx,d.KUPx,d.ASxx,d.BSxx,d.BGxx,d.HBxx,d.EExx].every(within),'Technical Study: unsupported cabin geometry');
   phase='cage mass';
-  const cage=CE.calculate({aa,bb,jj,hh,hl,kk:d.KKxx,kup:d.KUPx,capacity:cap,speed,ceiling:i.ceiling,
+  const cage=CE.calculate({aa,bb,jj,hh,hl,kk:d.KKxx,kup:d.KUPx,capacity:cap,speed,ceiling:i.ceiling,special:i.code==='Special',
     rearWall:i.rearWall,sideWall:i.sideWall,frontPanel:i.frontPanel,transom:i.transom,
     carDoor:i.carDoor,mainCop:i.mainCop,auxCop:i.auxCop||'No',stops:d.Stops,
     handrails:i.handrails,handrailsLocation:i.handrailsLocation,mirror:i.mirror,
@@ -413,7 +423,7 @@ function single(i,side,opening){
   phase='machine mass';
   ME.run(46,[d]);ME.run(45,[d]);
   phase='maximum';
-  const active=[...range];if(d.CapacityRange.includes('A'))active.push('MaxSafetyFrameMoment','BGxx');
+  const active=[...range];if(d.CwtSafetyReqd==='Yes')active.push('MaxCwtSafetyLoad');if(d.CapacityRange.includes('A'))active.push('MaxSafetyFrameMoment','BGxx');
   const missing=active.filter(k=>!within(d[k]));
   if(missing.length)throw Error('Technical Study: unresolved mechanical limits '+missing.join(', '));
   assert(d.Counterweight==='BWH-'+i.cwt,'Technical Study: selected CWT mismatch');
@@ -439,7 +449,7 @@ function evaluate(i){
   assert(i&&typeof i==='object','Technical Study missing input');
   const variants=[];const doors=i.doorType==='2S'?['2S-L','2S-R']:i.doorType==='CO'?['CO']:[];
   assert(doors.length,'Unsupported door type');
-  for(const orientation of ['LB','RB'])for(const door of doors){
+  for(const orientation of i.code==='Special'?['LB']:['LB','RB'])for(const door of i.code==='Special'?(i.doorType==='CO'?['CO']:['2S-L']):doors){
    const x=single(i,orientation,door);
    if(x.state!=='ready')return {...x,orientation,door};
    variants.push(x);
@@ -475,7 +485,7 @@ root.G11L1_SOURCE_DECOR={evaluate,groups:['CageMass','CarDoorMass','MachineMass'
  const capOf=v=>num(txt(v).match(/\((\d{3,4})\s*KG\)/i)?.[1]);
  const material=v=>{
   const s=txt(v);
-  if(/^SUS-HL$/i.test(s))return 'SUS-HL';
+  if(/^Colored SUS-HE/i.test(s))return 'Colored SUS-HE';if(/^Colored SUS-HL/i.test(s))return 'Colored SUS-HL';if(/^SUS-HE/i.test(s))return 'SUS-HE';if(/^SUS-M(?:$|\s)/i.test(s))return 'SUS-M';if(/^SUS-shiny vibration/i.test(s))return 'SUS-Shiny vibration';if(/^SUS-HL$/i.test(s))return 'SUS-HL';
   if(/^PAINTED$/i.test(s)||/Painted steel sheet/i.test(s))return 'Painted';
   if(/^Pattern-printed/i.test(s)||/\bPPS\b/i.test(s))return 'Pattern-printed';
   if(/^Laminated steel sheet$/i.test(s)||/Laminated.*(?:CP|LA|ML)/i.test(s))return /ML/i.test(s)?'Laminated(MLxx)':'Laminated(CPxx/LAxx)';
@@ -490,9 +500,9 @@ root.G11L1_SOURCE_DECOR={evaluate,groups:['CageMass','CarDoorMass','MachineMass'
   if(/DS1/i.test(s))return base+' with See through (DS1)';
   return material(s);
  };
- const nameCwt=v=>txt(v).match(/BWH[- ]*(620D|620E|720F|720G)\b/i)?.[1]?.toUpperCase()||'';
+ const nameCwt=v=>txt(v).match(/BWH[- ]*(620DS|620FS|720FS|720GS|620D|620E|720F|720G)\b/i)?.[1]?.toUpperCase()||'';
  const handrail=v=>{
-  if(/^YH-100SL/i.test(txt(v)))return 'YH-100SL';
+  if(/^YH-100(?:SL|GL|SM)/i.test(txt(v)))return txt(v).slice(0,8).toUpperCase();
   if(/^YH-57S/i.test(txt(v)))return 'YH-57S';
   if(/not supplied|^no$|không/i.test(txt(v)))return 'No';
   return '';
@@ -515,11 +525,11 @@ root.G11L1_SOURCE_DECOR={evaluate,groups:['CageMass','CarDoorMass','MachineMass'
  const emExit=v=>/provided|cung cấp|standard/i.test(txt(v))?'Standard size':'No';
  const fan=v=>/Plasma Quad/i.test(txt(v))?'Plasma Quad':/axial flow fan/i.test(txt(v))?'DC axial flow fan':'No';
  function input(get,has){
-  const v=k=>get(k),cap=codeOf(v('D13')),capacity=capOf(v('D13'));
+  const v=k=>get(k),cap=/^Special\b/i.test(txt(v('D13')))?'Special':codeOf(v('D13')),capacity=capOf(v('D13'));
   const mreg=/EN81[-\s]*20/i.test(txt(v('D26')))?'EN81-20':/MITSUBISHI|MELCO/i.test(txt(v('D26')))?'MELCO std.':'';
   const obs=normalizeObs(v('D14'));
   const rawMirror=txt(v('D66'));
-  const mirror=/not supplied|^no$|^none$|không/i.test(rawMirror)?'No':/^YZ-52A\b/i.test(rawMirror)?'YZ-52A full set':/^YZ-53A\b/i.test(rawMirror)?'YZ-53A full set':/^YZ-55SN\b/i.test(rawMirror)?'YZ-55SN mirror wall':'';
+  const mirror=/not supplied|^no$|^none$|không/i.test(rawMirror)?'No':/^YZ-52A\b/i.test(rawMirror)?'YZ-52A full set':/^YZ-53A\b/i.test(rawMirror)?'YZ-53A full set':/^YZ-55SN\b/i.test(rawMirror)?'YZ-55SN mirror wall':/^YZ-100S\b/i.test(rawMirror)?'YZ-100S':'';
   const mHandrail=handrail(v('D64'));
   const rawCop=txt(v('D61'));
   const rawAux=txt(v('D62'));
@@ -531,30 +541,30 @@ root.G11L1_SOURCE_DECOR={evaluate,groups:['CageMass','CarDoorMass','MachineMass'
   const aux=auxiliaryAbsent?'No':pcnv==='Yes'?'CB**-N10**E (Full height)':cop(rawAux);
   return {code:cap,capacity,doorType:txt(v('D15')).toUpperCase(),entrance:txt(v('D16')).toUpperCase(),
    speed:num(v('D17')),stops:num(v('D18')),
-   cwt:nameCwt(v('D23')),regulation:mreg,
+   cwt:nameCwt(v('D23')),safety:/^(?:Yes|Có cung cấp|Provided)/i.test(txt(v('D24')))?'Yes':'No',regulation:mreg,
    aa:num(v('D28')),bb:num(v('D29')),hl:num(v('D30')),jj:num(v('D31')),hh:num(v('D32')),
    travel:num(v('D35')),pd:num(v('D36')),
    observation:obs,ceiling:txt(v('D41')).match(/^(CL1|CL2|DL5|DL6|DL7|BN1|FL1)/i)?.[1]?.toUpperCase()||'',
    rearWall:material(v('D43')),sideWall:material(v('D43')),
    carDoor:doorFinish(v('D46')),transom:material(v('D49')),frontPanel:material(v('D52')),
-   flooring:floorType(v('D55')),flooringThickness:num(txt(v('D55')).match(/(\d+(?:\.\d+)?)\s*mm/i)?.[1])||2,
+   flooring:floorType(v('D55')),flooringThickness:txt(v('D55'))==='Special flooring'?num(v('SPECIAL_FLOOR_MM')):num(txt(v('D55')).match(/(\d+(?:\.\d+)?)\s*mm/i)?.[1])||2,
    flooringMass:num(v('D56')),
    mainCop:cop(rawCop),auxCop:aux,pcnv,rawAux,rawCop,
    handrails:mHandrail,handrailsLocation:mHandrail==='No'?'No':railPos(v('D65')),
    mirror,rawMirror,
    ventilation:fan(v('D68')),emergencyExit:emExit(v('D67')),
-   setsL:has('SETS-L')?'Yes':'No',fireproofDoor:/EN81-58/i.test(txt(v('D84')))?'EN81-58(II) E120':'No',
+   setsL:has('SETS-L')?'Yes':'No',fireproofDoor:/EN81-58/i.test(txt(v('D84')))?(txt(v('D84'))==='EN81-58(II)'?'EN81-58(II) E120':txt(v('D84'))):'No',
    observationRaw:txt(v('D14')),codeRaw:txt(v('D13'))
   };
  }
  function evaluate(get,has){
   const i=input(get,has),errors=[];
   const err=(cell,message)=>errors.push({id:'MRL_V02_DECOR!Input',cell,message});
-  if(!CODES.has(i.code))err('D13','Car size không thuộc danh mục Alpha Version02.');
+  if(i.code==='Special'){const r=typeof specialResult==='function'?specialResult():null;if(!r?.ok||r.notes?.some(n=>/Balance weight chưa/.test(n)))err('D13','Chưa xác minh Balance Weight Special.');else i.specialBalance=r.details.BalanceWeightNum;}else if(!CODES.has(i.code))err('D13','Car size không thuộc danh mục Alpha Version02.');
   if(!['MELCO std.','EN81-20'].includes(i.regulation))err('D26','Regulation chỉ áp dụng Mitsubishi Standard hoặc EN81-20.');
-  if(!['620D','620E','720F','720G'].includes(i.cwt))err('D23','CWT chỉ áp dụng 620D/E hoặc 720F/G, không có Safety Gear.');
+  if(!(i.code==='Special'?(i.safety==='Yes'?['620DS','620FS','720FS','720GS']:['620D','620E','720F','720G']):['620D','620E','720F','720G']).includes(i.cwt))err('D23','CWT không phù hợp Safety Gear.');
   if(!['CO','2S'].includes(i.doorType))err('D15','Door type không được hỗ trợ.');
-  if(!['1D-1G','1D-2G'].includes(i.entrance))err('D16','Entrance không được hỗ trợ.');
+  if(!['1D-1G','1D-2G',...(i.code==='Special'?['2D-2G']:[])].includes(i.entrance))err('D16','Entrance không được hỗ trợ.');
   if(!KNOWN_OBS.has(i.observation))err('D14','Observation chỉ áp dụng No hoặc NY-40A/B/C/D/E.');
   if(!i.ceiling)err('D41','Không xác định được mã trần Alpha.');
   for(let [cell,k] of [['D43','rearWall'],['D46','carDoor'],['D49','transom'],['D52','frontPanel']])if(!i[k])err(cell,'Vật liệu không có ánh xạ khối lượng trong Technical Study.');
@@ -581,7 +591,7 @@ root.G11L1_SOURCE_DECOR={evaluate,groups:['CageMass','CarDoorMass','MachineMass'
    // combined allowance (flooring + additional decoration), never a dash or 0.
    // Otherwise preserve the existing 5% reserve on decoration excluding flooring.
    const max=floorOverLimit?calc.includingFloor:safeMax(calc.max);
-   return {state:'ready',max,sourceMaximum:calc.max,rawMaximum:calc.rawMax,technicalStudyMaximum:calc.includingFloor,overweightFlooring:floorOverLimit,safetyFactor:SAFETY_FACTOR,errors:[],reason:floorOverLimit?'Technical Study: flooring exceeds the maximum combined allowance':'Technical Study G11L1 v2.5.0.0; COP mass normalized to N-series for all types; Maximum excluding flooring with 5% safety margin',info:{source:'Technical Study G11L1 2.5.0.0',inputs:i,detail:calc}};
+   return {state:'ready',max,sourceMaximum:calc.max,rawMaximum:calc.rawMax,technicalStudyMaximum:calc.includingFloor,overweightFlooring:floorOverLimit,safetyFactor:SAFETY_FACTOR,errors:[],reason:floorOverLimit?'Technical Study: flooring exceeds the maximum combined allowance':(i.code==='Special'?'G11L1 v2.5 mass engine + Special tables v2.2; 5% reserve excluding flooring; COP reference N-series':'Technical Study G11L1 v2.5.0.0; COP mass normalized to N-series for all types; Maximum excluding flooring with 5% safety margin'),info:{source:'Technical Study G11L1 2.5.0.0',inputs:i,detail:calc}};
   }
   return {state:'unavailable',max:null,errors:[],reason:calc.reason||'Cannot verify Technical Study source logic',info:{source:'Technical Study G11L1 2.5.0.0',inputs:i,detail:calc}};
  }

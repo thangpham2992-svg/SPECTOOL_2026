@@ -19,6 +19,13 @@ function artworkFinish(value,model){
  if(model!=='MR')return code;
  return ({Y033:'Y033D',Y002:'Y002B',Y014:'Y014B',Y116:'Y116B'})[code]||code;
 }
+function specialArtworkFinish(f){const s=norm(f),epa=s.match(/EPA-[1-6]/i)?.[0].toUpperCase(),color=/Champagne gold/i.test(s)?'Champagne gold':/Bronze/i.test(s)?'Bronze':'';
+ if(/^Colored SUS-(?:HE|HL)/i.test(s)&&color)return 'SUS-HL '+color+(epa?' '+epa:'');
+ if(/^SUS-HE/i.test(s)&&epa)return 'Hairline stainless-steel '+epa;
+ if(/^SUS-M(?:\s|$)/i.test(s))return 'Mirror stainless-steel';
+ if(/^SUS-HL(?:\s|$)/i.test(s))return 'Hairline stainless-steel';
+ return s;
+}
 const none=v=>/^(?:No|None|Not supplied|Without)$/i.test(v);
 
 const granite=()=>window.SPEC_GRANITE;
@@ -29,8 +36,8 @@ function normalizeDesign(v){
  if(v._model!=='MR')return o;
  const map={D15:'D14',D16:'D20',D18:'D16',D41:'D45',D42:'D46',D43:'D47',D44:'D48',D45:'D49',D46:'D50',D47:'D51',D48:'D52',D49:'D53',D50:'D54',D51:'D55',D52:'D56',D53:'D57',D54:'D58',D55:'D59',D59:'D63',D60:'D64',D61:'D65',D64:'D67',D65:'D68',D66:'D69',D71:'D74',E71:'E74',F71:'F74',D72:'D75',E72:'E75',F72:'F75',E73:'E76',F73:'F76',E74:'E77',F74:'F77'};
  for(const [k,x] of Object.entries(map))o[k]=v[x];
- o.D14='No';o.D62='Not supplied';o.E83='Not supplied';
- o.D61=(norm(v.D64)==='Side'?'N':'C')+norm(v.D65).replace(/^[CN]/,'');
+ o.D14='No';o.D62=v._nonAlpha?norm(v.MR_NA_AUX_COP)||'Not supplied':'Not supplied';o.E83=v._nonAlpha?norm(v.MR_NA_PIH_OTHER)||'Not supplied':'Not supplied';
+ o.D61=v._nonAlpha&&/^F(?:660|670)E$/.test(norm(v.D65))?norm(v.D65):(norm(v.D64)==='Side'?'N':v._nonAlpha&&/^(740|750)$/.test(norm(v.D65))?'D':'C')+norm(v.D65).replace(/^[CN]/,'');
  return o;
 }
 const copMap={C710:'C1010',C720:'C1030',C730:'C1050',C760:'C1010',C770:'C1030',C780:'C1050',N710:'N1010',N720:'N1030',N730:'N1050',C1015:'C1010',C1035:'C1030',C1045:'C1040',N1015:'N1010',N1035:'N1030',N1045:'N1040'};
@@ -80,7 +87,7 @@ function resolveSpec(v,lib){
  function add(file,name,value){const base=baseLayerName(file);if(base&&Object.hasOwn(images,base))layers.push(file);else fail(name,value);}
  function entry(group,text){return db[group]?.find(r=>r.text===text)}
  function layer(group,text,name,value=text){const row=entry(group,text);if(!row||!key||!row[key])fail(name,value);else add(row[key],name,value);}
- function finish(cell,paint,pattern){const f=val(cell);if(f==='SUS-HL')return 'Hairline stainless-steel';if(f==='SUS-M')return 'Mirror stainless-steel';if(f==='SUS-Shiny vibration')return 'Shiny vibration';if(f==='Painted')return artworkFinish(val(paint),v._model);if(/^(?:Laminated steel sheet|Pattern-printed steel sheet PPS)$/.test(f))return val(pattern);return f;}
+ function finish(cell,paint,pattern){const f=val(cell);if(f==='SUS-HL')return 'Hairline stainless-steel';if(f==='SUS-M')return 'Mirror stainless-steel';if(f==='SUS-Shiny vibration')return 'Shiny vibration';if(f==='Painted')return artworkFinish(val(paint),v._model);if(/^(?:Laminated steel sheet|Pattern-printed steel sheet PPS)$/.test(f)||v._nonAlpha&&f==='PPS')return val(pattern);return v._nonAlpha?specialArtworkFinish(f):f;}
  function surface(group,cell,paint,pattern,name){layer(group,finish(cell,paint,pattern),name,[val(cell),val(cell)==='Painted'?val(paint):/Laminated|Pattern-printed/.test(val(cell))?val(pattern):''].filter(Boolean).join(' · '));}
  add('car_00_base','Nền cabin','Base');
  // The floor is deliberately independent of the selected specification.
@@ -90,20 +97,20 @@ function resolveSpec(v,lib){
  if(needsSDEHardware(v)){if(door==='CO')add('sde_photo_left','SDE','Both Sides');add('sde_photo_right','SDE',door==='CO'?'Both Sides':'One Side');}
  surface('CarFrontreturnpanel','D52','D53','','Vách trước / Front return');
  surface('CarWalls','D43','D44','D45','Vách cabin / Car walls');
- const kick=val('D54');layer('CarKickplate',kick==='SUS-HL'?'Hairline stainless-steel':kick,'Viền chân vách / Kickplate',kick);
+ const kick=val('D54');layer('CarKickplate',kick==='SUS-HL'?'Hairline stainless-steel':v._nonAlpha?specialArtworkFinish(kick):kick,'Viền chân vách / Kickplate',kick);
  if(!none(val('D66')))layer('CarMirrors',val('D66'),'Gương / Mirror');
  const cop=val('D61'),loc=val('D60'),button=val('D59'),copFull=[button,cop,loc].join(' · ');
  const cp=/^([CMPND]\d{3,4})(?:E)?(TL)?$/.exec(cop),pos=loc==='Front'?'[For front return panel]':loc==='Side'?'[For side wall]':'';
  let copRow=cp&&pos&&/^CBV[1-6]$/.test(button)?entry('CarCop',`${pos} CBVx-${copMap[cp[1]]||cp[1]}`):null;
- if(!copRow||!key||!copRow[key])fail('COP chính / Main COP',copFull);else add(copRow[key]+'a'+(shortCop.has(cp[1])?'_short':''),'COP chính / Main COP',copFull);
+ if(v._model==='MR'&&v._nonAlpha&&/^F(?:660|670)E$/.test(cop)){/* wheelchair fixture drawn by adaptiveCabin */}else if(!copRow||!key||!copRow[key])fail('COP chính / Main COP',copFull);else add(copRow[key]+'a'+(shortCop.has(cp[1])?'_short':''),'COP chính / Main COP',copFull);
  const aux=val('D62');
  // The original library only provides an auxiliary image corresponding to the main COP.
- if(aux&&!none(aux)){
+ if(aux&&!none(aux)&&!wheelchairAux(v)){
   const am=aux.match(/(?:^|[-\s])([CMPND]\d{3,4})E(TL)?(?:$|\s)/);
   if(!copRow||!key||!copRow[key]||!am||am[1]!==cp?.[1]||Boolean(am[2])!==Boolean(cp?.[2]))fail('COP phụ / Auxiliary COP',aux);
   else add(copRow[key]+'b','COP phụ / Auxiliary COP',aux);
  }
- if(cp?.[2]&&copRow&&key){const touch=copRow['png_t_less_'+(key==='png_co'?'co':'2s')];add(touch?touch+'_main':'','COP Touchless',cop);if(aux&&!none(aux))add(touch?touch+'_aux':'','COP phụ Touchless',aux);}
+ if(cp?.[2]&&copRow&&key){const touch=copRow['png_t_less_'+(key==='png_co'?'co':'2s')];add(touch?touch+'_main':'','COP Touchless',cop);if(aux&&!none(aux)&&!wheelchairAux(v))add(touch?touch+'_aux':'','COP phụ Touchless',aux);}
  const rail=val('D64'),position=val('D65');
  if(!none(rail)){
   const railCode=/^(YH-\d+[A-Z]+)(?:\s|$)/.exec(rail)?.[1]||rail;
@@ -273,17 +280,17 @@ function hallSpec(v,lib,level='main'){
  function add(name,label,value){if(name&&Object.hasOwn(lib.images,name))layers.push(name);else fail(label,value);}
  function row(group,text){return lib.db[group]?.find(r=>r.text===text);}
  function layer(group,text,label,value=text){const r=row(group,text);if(r&&key)add(r[key],label,value);else fail(label,value);}
- const finish=(a,b)=>val(a)==='SUS-HL'?'Hairline stainless-steel':val(a)==='SUS-M'?'Mirror stainless-steel':val(a)==='Painted'?val(b):val(a);
+ const finish=(a,b)=>val(a)==='SUS-HL'?'Hairline stainless-steel':val(a)==='SUS-M'?'Mirror stainless-steel':val(a)==='Painted'?val(b):v._nonAlpha?specialArtworkFinish(val(a)):val(a);
  if(!key)fail('Loại cửa / Door type',val('D15'));
  add('hall_00_base','Nền / Base','Base');layer('HallWall','White 1','Building wall');layer('HallFloor','Gray','Building floor');
  const jamb=val('D'+j),jf=finish('E'+j,'F'+j),df=finish('E'+d,'F'+d);
  layer('HallJumb',jamb.replace('-','')+':'+artworkFinish(jf,v._model),'Khung bao / Jamb',jamb+' · '+jf);
  // E312 requires a separate transom selection in the original tool, absent from Spec.
- if(jamb==='E-312')fail('Đố cửa tầng / Hall transom','E-312: chưa có lựa chọn trong Spec');
+ if(jamb==='E-312'&&!(v._model==='MR'&&v._nonAlpha&&val('MR_NA_TRANSOM_'+(main?'MAIN':'OTHER'))==='SUS-HL'&&jf==='Hairline stainless-steel'))fail('Đố cửa tầng / Hall transom','E-312: chưa có artwork đố cửa đúng vật liệu.');
  const windowSize=largeWindowSize(val('E'+d)),dsj2s=is2S(val('D15'))&&isDSGlassDoor(val('E'+d)),doorWindow=key&&(windowSize||dsj2s)?{size:windowSize,g:cabinGeometry(v),type:val('D15'),dsj:dsj2s}:null;
  const doors=row('HallDoors',doorWindow?(/^Painted/i.test(val('E'+d))?artworkFinish(val('F'+d),v._model):'Hairline stainless-steel'):artworkFinish(df,v._model));
  if(doorWindow&&!(doorWindow.dsj?dsj1Rects(doorWindow.g):windowRects(doorWindow.size,doorWindow.g)).length)fail('Kích thước kính cửa tầng / Window dimensions',val('E'+d)+' · JJ/HH');else if(isDSGlassDoor(val('E'+d))&&key==='png_co')add('hall_dsj1_co','Cửa tầng / Landing door',val('E'+d));else if(doors&&key&&doors[key]){add(doors[key]+'_r','Cửa tầng / Landing door',df);add(doors[key]+'_l','Cửa tầng / Landing door',df);}else fail('Cửa tầng / Landing door',df);
- const {piv,hbv,conflict}=hallPanels(v,level),indicator=v._model==='MR'&&level!=='main'?'Not supplied':val('E'+(f+2)),lantern=val(level==='top'?'HL_TOP':main?'HL_MAIN':'HL_OTHER');
+ const {piv,hbv,conflict}=hallPanels(v,level),indicator=v._model==='MR'&&level!=='main'&&!v._nonAlpha?'Not supplied':val('E'+(f+2)),lantern=v._model==='MR'&&v._nonAlpha?val('MR_NA_LANTERN_'+(main?'MAIN':'OTHER')):val(level==='top'?'HL_TOP':main?'HL_MAIN':'HL_OTHER');
  if(conflict)fail('PIV / HBV', 'Kiểm tra lại hai hộp gọi đang cùng được chọn / Verify the two selected call panels');
  if(v._model==='MRL'&&!absent(piv)&&!absent(indicator))fail('PIV / PIH/PID','Không dùng đồng thời PIV và PIH/PID tại cùng tầng / PIV and PIH/PID cannot be combined at the same floor');
  const occupied=[],hbvOverlays=[];
@@ -308,8 +315,8 @@ function hallSpec(v,lib,level='main'){
   }
   if(!placed)fail('Hộp gọi tầng / Hall button',hbv);
  }else panel(hbv);
- fixture(indicator);fixture(lantern);
- return {layers,missing,hbvOverlays,doorWindow,hallDepth:{...hallDepth(v,level),pair:hallPair(v,level),fireSwitches:fireSwitches(v,level)},details:[['Jamb',jamb+' · '+jf+ ((jamb==='E-202'||jamb==='E-302')&&hallDepth(v,level).selected?' · JD='+hallDepth(v,level).metal+' mm':'')],['Doors',df+' · '+val('D15')],['PIV',piv],['HBV',hbv],['PIH / PID',indicator],['Hall Lantern',lantern]]};
+ fixture(indicator);fixture(lantern);if(v._model==='MR'&&v._nonAlpha){const suf=main?'MAIN':'OTHER',wh=val('MR_NA_WHEEL_'+suf);if(!absent(wh))panel(wh);fixture(val('MR_NA_PIE_'+suf));fixture(val('MR_NA_SN_'+suf));}
+ return {layers,missing,hbvOverlays,doorWindow,hallDepth:{...hallDepth(v,level),pair:hallPair(v,level),fireSwitches:fireSwitches(v,level)},details:[['Jamb',jamb+' · '+jf+ ((jamb==='E-202'||jamb==='E-302')&&hallDepth(v,level).selected?' · JD='+hallDepth(v,level).metal+' mm':'')],['Doors',df+' · '+val('D15')],['PIV',piv],['HBV',hbv],['PIH / PID',indicator],['Hall Lantern',lantern],...(v._model==='MR'&&v._nonAlpha?[['Wheelchair hall button',val('MR_NA_WHEEL_'+(main?'MAIN':'OTHER'))],['PIE',val('MR_NA_PIE_'+(main?'MAIN':'OTHER'))],['No-entry indicator',val('MR_NA_SN_'+(main?'MAIN':'OTHER'))]]:[])]};
 }
 // Adaptive cabin rendering: MR S00 and MRL Version2 original artwork. Equipment layers remain independent.
 // Source quadrilaterals correspond to the two views of the original 705 x 570 image.
@@ -367,7 +374,11 @@ function entranceMap(g,door){
  return {from:[x0,a,b,x1],to:[x0,l,r,x1],heightFrom:[top,doorTop-lip,doorTop,floor],heightTo:[top,targetTop-lipTo,targetTop,floor]};
 }
 function remapX(x,from,to){for(let i=0;i<from.length-1;i++)if(x<=from[i+1]||i===from.length-2)return mix(to[i],to[i+1],(x-from[i])/(from[i+1]-from[i]));return x;}
-function warpCabin(canvas,meshes,entrance,scale=2){
+// Preserve source edge detail during the single geometric reprojection. Bounded
+// Catmull-Rom interpolation avoids overshoot/halos on stainless seams.
+function cabinCubicWeights(t){const t2=t*t,t3=t2*t;return [-.5*t+t2-.5*t3,1-2.5*t2+1.5*t3,.5*t+2*t2-1.5*t3,-.5*t2+.5*t3];}
+function detailedCabinRender(v){return !!v._nonAlpha||wheelchairAux(v)||wheelchairMain(v);}
+function warpCabin(canvas,meshes,entrance,scale=2,detailed=false){
  const W=705*scale,H=570*scale,a=canvas.getContext('2d').getImageData(0,0,705,570),out=document.createElement('canvas');out.width=W;out.height=H;
  const ctx=out.getContext('2d');ctx.imageSmoothingEnabled=true;ctx.imageSmoothingQuality='high';ctx.fillStyle='#f4f4f4';ctx.fillRect(0,0,W,H);
  // Background is intentionally blank: old fixed-aspect silhouettes must not remain.
@@ -377,7 +388,11 @@ function warpCabin(canvas,meshes,entrance,scale=2){
  for(let y=y0;y<y1;y++)for(let x=x0;x<x1;x++){const pt=[(x+.5)/scale,(y+.5)/scale];if(!inside(pt,d))continue;const p=project(pt,face.inverse);
  if(entrance&&m===meshes[0]&&face===m.faces[4]){p[0]=remapX(p[0],entrance.to,entrance.from);p[1]=remapX(p[1],entrance.heightTo,entrance.heightFrom);}
  const sx=p[0]-.5,sy=p[1]-.5,u=Math.max(0,Math.min(703,Math.floor(sx))),v=Math.max(0,Math.min(568,Math.floor(sy))),fx=Math.max(0,Math.min(1,sx-u)),fy=Math.max(0,Math.min(1,sy-v)),pos=(y*W+x)*4,t=(v*705+u)*4;
- for(let k=0;k<4;k++)b.data[pos+k]=mix(mix(a.data[t+k],a.data[t+4+k],fx),mix(a.data[t+2820+k],a.data[t+2824+k],fx),fy);
+ if(detailed&&u>=1&&u<=702&&v>=1&&v<=567){
+ const wx=cabinCubicWeights(fx),wy=cabinCubicWeights(fy),src=a.data,dst=b.data;
+ for(let k=0;k<3;k++){let z=0;for(let j=0;j<4;j++){const q=t+(j-1)*2820+k;z+=wy[j]*(wx[0]*src[q-4]+wx[1]*src[q]+wx[2]*src[q+4]+wx[3]*src[q+8]);}
+ const l=Math.min(src[t+k],src[t+4+k],src[t+2820+k],src[t+2824+k]),h=Math.max(src[t+k],src[t+4+k],src[t+2820+k],src[t+2824+k]);dst[pos+k]=Math.max(l,Math.min(h,z));}dst[pos+3]=255;
+ }else for(let k=0;k<4;k++)b.data[pos+k]=mix(mix(a.data[t+k],a.data[t+4+k],fx),mix(a.data[t+2820+k],a.data[t+2824+k],fx),fy);
  }}ctx.putImageData(b,0,0);return out;
 }
 // Lamp is part of the S00 original layer: clone the surrounding ceiling and retain the original lamp patch.
@@ -530,11 +545,11 @@ const stainlessCOP=/^car_100_(?:co|l)_cop_/;
 const stainlessRail=/^car_110_hand_[flr]_yh(?:100(?:sl|ml)s?|57ss?)$/;
 const smoothTone=(a,b,x)=>{const t=Math.max(0,Math.min(1,(x-a)/(b-a)));return t*t*(3-2*t);};
 const susToneCache=new WeakMap();
-function stainlessArtwork(name,img){
+function stainlessArtwork(name,img,detail=false){
  name=baseLayerName(name);
  const cop=stainlessCOP.test(name),rail=stainlessRail.test(name);
  if(!plainSUS.test(name)&&!cop&&!rail)return img;
- if(susToneCache.has(img))return susToneCache.get(img);
+ if(susToneCache.has(img)&&!detail)return susToneCache.get(img);
  const c=cabinCanvas(),ctx=c.getContext('2d');ctx.drawImage(img,0,0,705,570);
  const data=ctx.getImageData(0,0,705,570),d=data.data;
  for(let i=0;i<d.length;i+=4){
@@ -544,10 +559,10 @@ function stainlessArtwork(name,img){
   const t=max/255;
   // Smooth masks keep dark glass, colored indicators and translucent shadows intact.
   const weight=cop?smoothTone(32,60,min)*(1-smoothTone(8,30,max-min)):rail?smoothTone(40,200,d[i+3])*(1-smoothTone(8,30,max-min)):1;
-  const lift=10*4*t*(1-t)*weight;
+  const lift=(cop&&detail?26:10)*4*t*(1-t)*weight;
   for(let k=0;k<3;k++)d[i+k]=Math.min(255,d[i+k]+lift);
  }
- ctx.putImageData(data,0,0);susToneCache.set(img,c);return c;
+ ctx.putImageData(data,0,0);if(!detail)susToneCache.set(img,c);return c;
 }
 // Glass is projected onto each original wall before the original COP/handrail layers.
 // NY-40 observation glazing: projected aluminum molding with recessed glass seat.
@@ -848,6 +863,10 @@ function drawS00Lamps(ctx,meshes,g,lamp){
 // R174.97: FL1/FEVN10 emergency-exit cover, Mitsubishi drawing L-30-C301.
 // Table 1 valid regions; Table 3 P-08 exception. Outside them retain legacy art.
 function emergencyExitPlan(g,v){
+ if(g&&v._model==='MR'&&v._nonAlpha&&norm(v.D41)==='FEVN10'){
+   const o=globalThis.MRStudy?.fevn10Layout({aa:g.aa,bb:g.bb,cwt:/Rear/i.test(norm(v.D22))?'Rear':'Side',entrance:norm(v.D16)});
+   return o==='vertical'?{orientation:'vertical',w:570,d:887,rear:150}:o==='horizontal'?{orientation:'horizontal',w:930,d:580,rear:150}:null;
+ }
  if(!g||!['FL1','FEVN10'].includes(norm(v.D41))||/2G/.test(norm(v.D16)))return null;
  const {aa,bb}=g;
  const vertical=(aa>=1100&&aa<1601&&bb>=1700&&bb<2101)||(aa>=1200&&aa<1401&&bb>=2300&&bb<2501)||(aa===1100&&bb===1400);
@@ -884,7 +903,39 @@ function drawEmergencyExit(ctx,meshes,g,plan){
   ctx.strokeStyle='rgba(65,65,65,.62)';ctx.lineWidth=.65;ctx.stroke();ctx.restore();
  });
 }
-function adaptiveCabin(layers,images,v,city=null,floorTexture=null){const g=cabinGeometry(v);if(g)g.ny40=ny40Code(v);if(!g)return null;let c=cabinCanvas(),ctx=c.getContext('2d');ctx.imageSmoothingQuality='high';ctx.fillStyle='#fff';ctx.fillRect(0,0,705,570);const meshes=cabinViews.map(view=>cabinMesh(view,g));const fixtures=[],hardware={};let lamp=null,mask=null;const exitPlan=emergencyExitPlan(g,v);for(let j=0;j<layers.length;j++){const n=layers[j],base=baseLayerName(n),img=stainlessArtwork(base,images[j]);if(base.startsWith('sde_photo_')){hardware[base.split('_').at(-1)]=img;continue;}if(base==='mask_car'){mask=img;continue;}if(/cop|hand|mirr|touch/i.test(base)){fixtures.push({n,base,img});continue;}if(base==='mr_ceil_S00'){lamp=isolateS00(img);ctx.drawImage(lamp.c,0,0);continue;}if(base==='mr_ceil_FEVN10'&&exitPlan){ctx.drawImage(cleanEmergencyExitArt(img),0,0);continue;}ctx.drawImage(img,0,0,705,570);}const entrance=entranceMap(g,norm(v.D15));c=warpCabin(c,meshes,entrance);ctx=c.getContext('2d');ctx.imageSmoothingQuality='high';relightCabin(ctx,meshes,g,v);if(floorTexture)shadeGranite(ctx,meshes,g,v,floorTexture);ctx.scale(2,2);drawNY40Glazing(ctx,meshes,g,v,city);drawSDEHardware(ctx,meshes[0],g,v,hardware,entrance);for(const {n,base,img} of fixtures){const tag=layerTag(n),pair=(tag==='rail56-top'?-1:tag==='rail56-bottom'?1:0);if(/hand_f_/i.test(base)){drawRearRail(ctx,img,cabinViews[1],meshes[1],g,pair);}else if(/hand_[lr]_/i.test(base)){meshes.forEach((m,i)=>drawSideRail(ctx,img,m,pair,g.ny40?{g,front:i===0,copSide:norm(v.D60)==='Side'&&/hand_r_/i.test(base)}:null));}else cabinViews.forEach((view,i)=>{if(/^car_100_.*_cop_/i.test(base)&&norm(v.D60)==='Side'&&drawFullHeightSideCOP(ctx,img,meshes[i],g,i===0))return;const bounds=drawFixture(ctx,img,view,meshes[i],g.scale,i===0&&/cop|touch/i.test(base)?entrance:null);if(i===0&&bounds&&twoGateCabin(v)&&norm(v.D60)==='Front'&&/cop|touch/i.test(base))(c.reverseFixtures??=[]).push(bounds);});}if(lamp)drawS00Lamps(ctx,meshes,g,lamp);if(exitPlan)drawEmergencyExit(ctx,meshes,g,exitPlan);ctx.save();ctx.beginPath();ctx.rect(0,0,705,570);for(const m of meshes){const p=m.dst;ctx.rect(p[0][0],p[0][1],p[1][0]-p[0][0],p[3][1]-p[0][1]);}ctx.clip('evenodd');ctx.fillStyle='#f4f4f4';ctx.fillRect(0,0,705,570);ctx.restore();return c;}
+// Original user-provided wheelchair COP photograph, no synthetic fixture artwork.
+const MR_WHEEL_PHOTO='data:image/webp;base64,UklGRmgOAABXRUJQVlA4IFwOAABwTACdASqFAPMAPm0ylUkkIqIqo9Hp0VANiWVtXzBpIY6uPKU1985YTlgxZ6+P2HSw8wDnMeYD9kfVy/s3qQ/WT8ZvdV6zb0Cf1s9N32TP3U9Kis79FjWr9N65e1f5QZN99rAH3RPz/mxwZHiPec+wB+ivRy0j6h/TNS5AWylHR3gyHFRQ7vKGjDPhySM1nBjHMR20S+J95/bSg9DBYgA+ujNOFZoPCNk+YGPJo/iRELuwMxjkOt61A5oouqY+IXAYi0iKcSsdLllMxmbaiACVV4+hfx5Ns37nw3opRW9aX2JAW71eoDJ/mT6b0Qu3hy+ildvzdxvWDRBrq8VbLJPiIzQU0ViCsuzsOnPfoWhIuMsQuj03rHZCv97gq4M3IvQaVQXhyvFw9G1lxBNDXJNtLHJxRwoItJUeQDbBdRx9RLlv8StG8FEw2Q52klLvuhBDBE3Y3+eb1AOEk0B9SiWglyMRh8qowIWaSfmdXsjhuo64D4JvGtoIr1evfokIWAquaIfWi6ZLvMG5pE7iZSUYTFE4fZClW836MbW71+t01aq3e0ZWl1z3aSkIA1bcRN9kmbAl4LZMH3L0FIQ5drbMK2SC5lIe/bInZ/1LleCzV4VBLO7+mC/pC3zlZOkQqv7QpJCg+8FTgVSp2o8oW9HxuX4wkoE11iPYXUriqwBbSipN2is3tVx9zImicCHucJT5evQ555G9I38MDQGmZv8q4BkSg5KbBj4SXHSupboO2EaUlFW5KKtMqRKO2OQRvJyXjn0OoKYThxOGyrCC3fyhPfY4L/N/A8LI2BPBOsn/BUKCXNg8kUVDTw+UAAD+5v1zGL/td/wnlz//F1kTnmxKqspracwrIUzyvNkbmFKPZM6lLQNJOgAIr8ClFsGxqKe02E4qF3PxmEHbNSiMqw74t4l0xUD4pPnFkfrKCrGYHqrwNkIAfRKgcs8q7HfyyOmiquwAnswBAF0cdSKp2Y6I8knrfuN3idivG0nSR56e+nRHrdEqW/UoLvEAAFokTGz+rcJyMfNiaeRjpupAIB+0FeFoHNRk8UWjDzLZ+/nCS1t4CwPPVogekZDPCAUccg669Wn9Yr+wzw2KYF+Rap/kgvyVLuFWSQenix+XdrK53qXfmTfDug+096jIMpUkoxp2uOzrCESumxXI4kv8D9+ly//D9VuvrDFknNWwP7rPRENotiFc7mqJIlO5OIiCEqDQTgzZbgbGll09GYmsH/3L0/1D9x8qN/aP9yn6an0/P33ZY/sKIBq/MI0VPbWcLhE5zbYrQTmja0w116oq5vnldUyjljdI9Q8bTwR3BuFB7q6PbpZj4PPQASOyniZIZp7GGC3fA7dQQJi5l00VBSHJqUbMZScCpPwwtCn1uT4G+dBF0ZCp6B0iIlkCIoRD2L5cbvCPC7dfDMEZsU6d7Y2RDZRiyuiTNTuJ5pPvsI7+J7OCAKhBNa3I37eEPkDoHjImAX9sU/C0apb/co/xYLFi3yi9dk1u7orm7a+vFH7PXEXi+G//5FfFtJ0TtB+cP//hXs0d8HyI4YSFL/7GD9YjzvRT7UWCs7IY6GwlQvxhj8Z3J5873urP8bqgWlf9H9jOhRCnKmLt36E467AV2Q11kwF0nYhLyZrxNHBoGYj3Zqcvd9lgbhPMzl/0wJTkXrnzF9ZBXLMIg7P5og70bnSpcIP3rIv1tg0ZP3+zbpma+PkC1FB0hqDJY7p/FAP540VeHi9Z+tX9ohOXP/d71PfWCW8lLBsP4j7D0n6Pl8jF5htZdyJskWKLeX38Xl+54DExwrGh0uxq5GP3Geh/wh/2v0EZvCcTS5BKQI+69i8MR1lvnzs4179ihhwXMyOJp4lh1lP+M84eqT8a7BOWYpZW838RfbFx2e9NSxC5LV4xwP+Uh64MacOLCs4lqKuCdl4zAx3WSdfNcvwPjnE29Ib05hlFy8WMaC+tBAb1dKjdtwBKe5e5U3uk34nxSMzVJJuaGfXSsVOr7VovlhYhOexJYBlUr59SN8ZWq2R211lPO6+dUlVO/FeXPRQ8kr2craoid9dbvsYsGlnf1PNg/gdfFWZJkT3e+hCi/yGHI7GpVyPoQWfzH6anDZ+HWNuIz1ZAd44Y6k/WI3izeslXxf0LA644VCePBXnkMe/DG7f6YtVLS6eO7V7+l2ZggjkOSnaMPYz8aaBLScxdmkFHiCZP5LaAYQ/O1r/sR2IpChFw5oc3SVP4n+HglJY3s8LfVa29yRhsgw0wxspBPlJbVHJWTQ8h2ahjeUWq73v8BbXAXMViEj1e+L398OtPsqo7Tp9nMt2vl0DQx+FOj0Fipgwrk8vVHO0E48U4IMlMyvy+083b+AUIxnOKhr9DG2Le0zmqU/gEXOMg5ARCSHJOveW5JrOzPafR3fnIw22qDVkH+KwoZz8A1noxFLcl1nbUAD+Ruc+24g+iw5kcmVQSOX6yeaocNZgvMI7RsIuYuuWjJgkeaspgUVyv9Kox8mdWm7nMymQQ8jHX9GQxP5ICgJJT6GQr189XYh1FZ6wsnsoZ93/p0PCn9GXTcCCMhDgpV0knmtHQn2ifEvwpbR2zqW/tOGxyyNpqB/9QOPzQa9B3UbPcK9xVr81fCGrvt3mQCZ8V4N55ImiNenwBgz3S7cuY5bPmx/wmqyva+Hj1Q3mMmX2u2yvcA8JHuRjZkG8HuW8wC4eeUVh5s5I0vYrdVDAwEOd0cbtyEdlleqiKxPvV1W/vhQpnOoSx2HlVqK+Fzs4Bchr8L4tlJp7QFW+VRsiqMTpURH3qEGYCDMt+3J97byYwXCJdDYSnQndK/auge34PlckIvQ1bv4XVxxsmeQR/xZXuU7BUx1P+I3FhcgIOjT0jD4nqXq5Bl2advFeCfujl4YanwO9xYbDKMEhh07cqur7tUskbI0NQ5bMRlzvcV773psl/sRLoi9shfb7EBPlCmtTdVlWH08c9ZLpHG4AUQnICF459nSft2e5n+pM/tOKipPQNSujq4X7Dn6NLfmoXI/z9a+FdWIj0VEvSfyB9askhJNyl+7sSDC2JRg6IElcAArwFiU8Rf4SV6Ip/T6eEWppZ+YE0ySEKDR9vqSPTRvuFfaCxc862EZc3qZPULDiwnouq0bj4a0EDsbkd2pUVkrkJiHsvRQKmW2mG56KD+r0wWE+ntD7s6PCfMsp4miC+Sg/le3eIKpv0FRvrxHGM1AQnjO63Mh1vIfkIdEF5RxBUpkoF9+dRxtD1lGU6AsyA0CsOEq8N5M2/EGeORLAh1gq1tdn2wKOyXP21ACrvEsuip4c2h1JNzHpRFLoQI3Q9e4u+aPocob4ELPaTVw0zR1mt7xKm9XbeR2De3AaUuMIlcR+ZRND46jD6+gTexI/tHZ2Qt0ReIR2HIDMIE/VczuOaMNoxA3at62GPFguGU+P1GofdFhkUilSWIWLqWuuT/NkLsD3USuXahZQ7g4I8+xn1Kx88JChTAafBU8TI5iS6cmG+MDrSflUYLQCg2eb8c592zBSehhZnstlTaI0qWxpgAIjgSkwWSg8/NHF7iAm0z4BuxBnKIUaGDe5wjFm5GBLjlJKajuQJfw6WpdslKSGaudFKvZ/LJn5CDFVVj4CB+pYLmDC0uNc1nQoVBxNgUefCarFdFjRtr4+QlLsUGZqcdfTRxflXtpD9zh2f17O9Qh70/00uMqgL34JHpjMgi5xqWQI4fLHKvYbDFMfgsI2w9GP6HYqX46mbmVVHqBIb/ZzrhurvIM78tC+jqyNEUmBrG/avQ1wRmLW1ZsYiFvoEntMiFuKTn9mN2ca5ZF9qaknKFNOL3pvvK96V/fp7D+F59uIEetduft8kf1Qhfk66ZTpJ2uNz3SlREWBsRM0X8MBp3n9atpSusbUJwwRphl061ZMCcyn4frGoYxjKGOWdRUC6fU0captbc6g+Kg+TZicIQSuqRJiYUgNQnYqRo70GwqaoqvnbLrVeSJ1iRhlE2evhyDsVvcEGxCAMeByu604xXp3h/CJGrogo9o8olt4L75OQtskGXFZTDZoq+X94Pwid4k51WSxrhkTFV+5lHkJRIXWg8bKUlRcTnS633GTacubaou/SZNBEHohuNX7dzFlXWMMKyUdftk2oaEmXqI6Y6Pp3jgEVh50D0Vxz6WRBqB8Qqm/DNHXIyIdCou0xUNiBtVYxyPYr9p0mIqek6GMCAD6BKmgyw5KxdDudeGfeE7/g4dx2Yysg7oBEb/Yt7ir1Ajpn+1kSVc/hqc7XiluSsDYb0JuJuH9V8L9sSuPDWN8D0KSvKwmjM4lcDDtTV1van3F4re0kWMbM/8st5CZ/jAQ/ZHh5Gbb1KH+x/FosYonMvOZxELIFyvRwyP2zr7bUXlPGYfEsnUPQeDcKuAkUzRK6kdgVuYs0XZ5nDCAy3TLucnTxmGNWDzwktxXmJbrP+1T5Q/lpwYsK2MuUqU7Jr2+wBvP2MpC0WDHUhyRWkkfUK1sFsmagrEK83zaI0yG6DB6sVpZCPMGQ/T76ss+r2UNGO5GOKPlyJ79uq4NB4JS0kFk1dNTlnWzoB0f0PPHVkFQs3NvtrVhsONg8f49xfA2eivYT0PBsZ9zeocI5TufFTkqOUGldv9N3JhxjNzQDyj9ttQEp2Ak46r+Zxrv3cjqx2SNZOkOnYz8UrtkXLiKXrLq25Z0Oq16XuaKqWEfvO0EQ7bHWmCQ3bvZ3y1GVlk1qO5ewh0mJJLdMcOV3kOS3ZyKeLSYzSTW94q/j01uu+dgSnRUQM77a0e/h1Jo1PeiMO3z9EcwXWkaDGH0XW4rxIsKP9PsTWzeAa8TggPDDLu4CBOFsGiBUKV0gQYh5VgcCC4jFVWtxmF/NTL1aE1fpktwip03a5LCIZ/Qe0BEhpxHPwnUqwZHl0TlKP7U1nCgDQAAA';
+function wheelchairAux(v){return (v._model==='MRL'||v._model==='MR'&&v._nonAlpha)&&/^(?:CBV[1-6]-)?F(?:660|670)E$/.test(norm(v.D62));}
+function wheelchairMain(v){return v._model==='MR'&&v._nonAlpha&&/^F(?:660|670)E$/.test(norm(v.D61));}
+function mrWheelPhoto(v){if(!wheelchairAux(v)&&!wheelchairMain(v))return Promise.resolve(null);return new Promise((resolve,reject)=>{const img=new Image();img.onload=()=>resolve(img);img.onerror=()=>reject(Error('Không đọc được ảnh COP xe lăn gốc'));img.src=MR_WHEEL_PHOTO;});}
+function mrWheelDimensions(stops){const n=Number(stops);return n>=2&&n<=30?{width:340,A1:n<=12?520:670,A2:n<=12?260:410,A3:n<=12?1161.5:1311.5,bottom:960}:null;}
+// Original photo: tone only neutral metal; keep the indicator, accessibility
+// symbol and button legends. Project directly into the final-resolution image.
+function wheelPhotoPixels(img){
+ const c=document.createElement('canvas');c.width=img.naturalWidth||img.width;c.height=img.naturalHeight||img.height;
+ const ctx=c.getContext('2d');ctx.drawImage(img,0,0);const a=ctx.getImageData(0,0,c.width,c.height),d=a.data;
+ for(let i=0;i<d.length;i+=4){const hi=Math.max(d[i],d[i+1],d[i+2]),lo=Math.min(d[i],d[i+1],d[i+2]);
+ const w=smoothTone(65,115,lo)*(1-smoothTone(9,35,hi-lo));const y=Math.floor(i/4/c.width)/c.height;
+ // The dark display and colored wheelchair icon remain untouched.
+ const tone= y>.20&&y<.46?0: -19*w;for(let k=0;k<3;k++)d[i+k]=Math.max(0,d[i+k]+tone);}
+ return a;
+}
+function drawMRWheelchairCOP(ctx,meshes,g,v,img){
+ if(!img)return;
+ const aux=wheelchairAux(v),main=wheelchairMain(v);if(!aux&&!main)return;
+ const d=mrWheelDimensions(v.D18);if(!d)throw Error('COP F660/F670: bản vẽ chỉ có kích thước 2–30 stops.');
+ const src=wheelPhotoPixels(img),sw=src.width,sh=src.height,S=ctx.canvas.width/705;
+ const panel=(mesh,i,left)=>{const f=mesh.faces[(i===0)===left?3:1],center=i===0?.72:.28,du=d.width/g.bb/2,top=1-(d.bottom+d.A1)/g.hl,bot=1-d.bottom/g.hl;
+ const wall=(u,y)=>project(project([u,y],f.fromWall),f.forward),u0=center-du,u1=center+du,rev=(i===0)!==left;
+ const a=rev?u1:u0,b=rev?u0:u1,q=[wall(a,top),wall(b,top),wall(b,bot),wall(a,bot)];
+ const inv=projective(q,[[0,0],[1,0],[1,1],[0,1]]),x0=Math.max(0,Math.floor(Math.min(...q.map(p=>p[0]))*S)),y0=Math.max(0,Math.floor(Math.min(...q.map(p=>p[1]))*S)),x1=Math.min(ctx.canvas.width,Math.ceil(Math.max(...q.map(p=>p[0]))*S)),y1=Math.min(ctx.canvas.height,Math.ceil(Math.max(...q.map(p=>p[1]))*S));
+ if(x1<=x0||y1<=y0)return;const c=document.createElement('canvas');c.width=x1-x0;c.height=y1-y0;const pc=c.getContext('2d'),out=pc.createImageData(c.width,c.height);
+ for(let y=y0;y<y1;y++)for(let x=x0;x<x1;x++){const p=[(x+.5)/S,(y+.5)/S];if(!inside(p,q))continue;const [u,t]=project(p,inv),sx=Math.max(0,Math.min(sw-1,u*sw-.5)),sy=Math.max(0,Math.min(sh-1,t*sh-.5)),X=Math.min(sw-2,Math.floor(sx)),Y=Math.min(sh-2,Math.floor(sy)),fx=sx-X,fy=sy-Y,k0=(Y*sw+X)*4,k1=((y-y0)*c.width+x-x0)*4;
+ for(let k=0;k<4;k++)out.data[k1+k]=mix(mix(src.data[k0+k],src.data[k0+4+k],fx),mix(src.data[k0+4*sw+k],src.data[k0+4*sw+4+k],fx),fy);}
+ pc.putImageData(out,0,0);ctx.save();ctx.setTransform(1,0,0,1,0,0);ctx.drawImage(c,x0,y0);ctx.restore();
+ };meshes.forEach((m,i)=>{if(main)panel(m,i,!aux);if(aux)panel(m,i,true);});
+}
+function adaptiveCabin(layers,images,v,city=null,floorTexture=null,wheelPhoto=null){const g=cabinGeometry(v);if(g)g.ny40=ny40Code(v);if(!g)return null;let c=cabinCanvas(),ctx=c.getContext('2d');ctx.imageSmoothingQuality='high';ctx.fillStyle='#fff';ctx.fillRect(0,0,705,570);const meshes=cabinViews.map(view=>cabinMesh(view,g));const fixtures=[],hardware={};let lamp=null,mask=null;const exitPlan=emergencyExitPlan(g,v);for(let j=0;j<layers.length;j++){const n=layers[j],base=baseLayerName(n),img=stainlessArtwork(base,images[j],detailedCabinRender(v)&&stainlessCOP.test(base));if(base.startsWith('sde_photo_')){hardware[base.split('_').at(-1)]=img;continue;}if(base==='mask_car'){mask=img;continue;}if(/cop|hand|mirr|touch/i.test(base)){fixtures.push({n,base,img});continue;}if(base==='mr_ceil_S00'){lamp=isolateS00(img);ctx.drawImage(lamp.c,0,0);continue;}if(base==='mr_ceil_FEVN10'&&exitPlan){ctx.drawImage(cleanEmergencyExitArt(img),0,0);continue;}ctx.drawImage(img,0,0,705,570);}const entrance=entranceMap(g,norm(v.D15));c=warpCabin(c,meshes,entrance,2,detailedCabinRender(v));ctx=c.getContext('2d');ctx.imageSmoothingQuality='high';relightCabin(ctx,meshes,g,v);if(floorTexture)shadeGranite(ctx,meshes,g,v,floorTexture);ctx.scale(2,2);drawNY40Glazing(ctx,meshes,g,v,city);drawSDEHardware(ctx,meshes[0],g,v,hardware,entrance);for(const {n,base,img} of fixtures){const tag=layerTag(n),pair=(tag==='rail56-top'?-1:tag==='rail56-bottom'?1:0);if(/hand_f_/i.test(base)){drawRearRail(ctx,img,cabinViews[1],meshes[1],g,pair);}else if(/hand_[lr]_/i.test(base)){meshes.forEach((m,i)=>drawSideRail(ctx,img,m,pair,g.ny40?{g,front:i===0,copSide:norm(v.D60)==='Side'&&/hand_r_/i.test(base)}:null));}else cabinViews.forEach((view,i)=>{if(/^car_100_.*_cop_/i.test(base)&&norm(v.D60)==='Side'&&drawFullHeightSideCOP(ctx,img,meshes[i],g,i===0))return;const bounds=drawFixture(ctx,img,view,meshes[i],g.scale,i===0&&/cop|touch/i.test(base)?entrance:null);if(i===0&&bounds&&twoGateCabin(v)&&norm(v.D60)==='Front'&&/cop|touch/i.test(base))(c.reverseFixtures??=[]).push(bounds);});}drawMRWheelchairCOP(ctx,meshes,g,v,wheelPhoto);if(lamp)drawS00Lamps(ctx,meshes,g,lamp);if(exitPlan)drawEmergencyExit(ctx,meshes,g,exitPlan);ctx.save();ctx.beginPath();ctx.rect(0,0,705,570);for(const m of meshes){const p=m.dst;ctx.rect(p[0][0],p[0][1],p[1][0]-p[0][0],p[3][1]-p[0][1]);}ctx.clip('evenodd');ctx.fillStyle='#f4f4f4';ctx.fillRect(0,0,705,570);ctx.restore();return c;}
 
 let cityLoading;
 function loadNY40City(){
@@ -1163,7 +1214,7 @@ async function composite(layers,lib,w,h,v,hbvOverlays=[],doorWindow=null,reveal=
  const isCabin=w===705&&h===570;
  const canvas=document.createElement('canvas');canvas.width=w*2;canvas.height=h*2;const ctx=canvas.getContext('2d');ctx.scale(2,2);ctx.fillStyle='#fff';ctx.fillRect(0,0,w,h);
  const images=await Promise.all(layers.map(name=>new Promise((resolve,reject)=>{const base=baseLayerName(name),img=new Image();img.onload=()=>resolve(dsj1Artwork(base,img));img.onerror=()=>reject(Error('Không đọc được ảnh: '+base));img.src='data:image/webp;base64,'+lib.images[base];})));
- if(isCabin&&v){if(!cabinGeometry(v))throw Error('Thiếu hoặc sai kích thước cabin AA/BB/JJ/HL/HH để render nội thất');const adaptive=adaptiveCabin(layers,images,v,ny40Code(v)?await loadNY40City():null,await granite().load(v._floor));if(adaptive)return reverseEntranceView(adaptive,v).toDataURL('image/png');}
+ if(isCabin&&v){if(!cabinGeometry(v))throw Error('Thiếu hoặc sai kích thước cabin AA/BB/JJ/HL/HH để render nội thất');const adaptive=adaptiveCabin(layers,images,v,ny40Code(v)?await loadNY40City():null,await granite().load(v._floor),await mrWheelPhoto(v));if(adaptive)return reverseEntranceView(adaptive,v).toDataURL('image/png');}
  if(!isCabin&&v)return (await adaptiveHall(layers,images,lib,v,hbvOverlays,doorWindow,reveal)).toDataURL('image/png');
  for(const img of images)ctx.drawImage(img,0,0,w,h);return canvas.toDataURL('image/png');
 }
@@ -1174,7 +1225,7 @@ function designKey(v){
  if(v._model==='MR')v={...v,D58:mrSill,D63:mrBraille};
  // R137: group by actual interior selections, not flooring or decoration mass.
  const keys=['D14','D15','D16',...Array.from({length:26},(_,i)=>'D'+(41+i)).filter(k=>!['D55','D56','D57'].includes(k)),...Array.from({length:2},(_,i)=>'D'+(71+i)),...Array.from({length:13},(_,i)=>'E'+(71+i)),...Array.from({length:4},(_,i)=>'F'+(71+i)),'HL_MAIN','HL_OTHER','HL_TOP','JD_MAIN','JD_OTHER'];
- return JSON.stringify([v._model,v._floor,norm(v._mainFloor),grade,Boolean(v._sdeBoth),Boolean(v._sdeOne),Boolean(v._fer),Boolean(v._fe),Boolean(v._itp),norm(v._itpType),cabinGeometry(v)?.aa,cabinGeometry(v)?.bb,cabinGeometry(v)?.jj,cabinGeometry(v)?.hl,cabinGeometry(v)?.hh,v._model!=='MR'&&Number(v.D18)===2, ...['main','other','top'].map(level=>[hallPanels(v,level),hallPair(v,level)]),...keys.map(k=>norm(v[k]))]);
+ return JSON.stringify([v._model,v._nonAlpha?[Object.entries(v).filter(([k])=>/^MR_NA_/.test(k)).sort(),v._model==='MR'?v.D18:null]:null,v._floor,norm(v._mainFloor),grade,Boolean(v._sdeBoth),Boolean(v._sdeOne),Boolean(v._fer),Boolean(v._fe),Boolean(v._itp),norm(v._itpType),cabinGeometry(v)?.aa,cabinGeometry(v)?.bb,cabinGeometry(v)?.jj,cabinGeometry(v)?.hl,cabinGeometry(v)?.hh,v._model!=='MR'&&Number(v.D18)===2,wheelchairAux(v)||wheelchairMain(v)?Number(v.D18):null, ...['main','other','top'].map(level=>[hallPanels(v,level),hallPair(v,level)]),...keys.map(k=>norm(v[k]))]);
 }
 function designMaterialDetails(details,v){
  const full=norm(v._fullSUS||v.D40)==='SUS304';
@@ -1191,7 +1242,7 @@ async function collectDesign(v,cabinOnly=false){
  const items=[];
  async function item(title,details,load,resolve,w,h){const o={title,details,missing:[],src:''};items.push(o);try{const lib=await load();const plan=resolve(lib);o.missing=plan.missing;if(plan.details)o.details=plan.details;o.pair=!!plan.hallDepth?.pair;o.details=designMaterialDetails(o.details,v);if(!o.missing.length)o.src=await composite(plan.layers,lib,w,h,v,plan.hbvOverlays,plan.doorWindow,plan.hallDepth);}catch(e){o.missing=[{name:'Thư viện / Library',value:e.message}];}return o;}
  const val=k=>norm(v[k]);
- const cabinDetails=[...(ny40Code(v)?[['Observation','NY-40'+ny40Code(v)]]:[]),['Ceiling',val('D41')+' · '+val('D42')],['Doors',[val('D46'),val('D46')==='Painted'?val('D47'):/Laminated|Pattern-printed/.test(val('D46'))?val('D48'):'',val('D15')].filter(Boolean).join(' · ')],['Walls',[val('D43'),val('D43')==='Painted'?val('D44'):/Laminated|Pattern-printed/.test(val('D43'))?val('D45'):''].filter(Boolean).join(' · ')],['Transom',[val('D49'),val('D49')==='Painted'?val('D50'):/Laminated|Pattern-printed/.test(val('D49'))?val('D51'):''].filter(Boolean).join(' · ')],['Front return',[val('D52'),val('D52')==='Painted'?val('D53'):''].filter(Boolean).join(' · ')],['Kick plate',val('D54')],['Flooring (reference)', floorLabel(v._floor)],['COP',absent(val('D59'))||absent(val('D61'))?'':val('D59')+'-'+val('D61')],['Handrails',absent(val('D64'))?'': [val('D64'),val('D65')].filter(Boolean).join(' · ')],['Mirror',val('D66')]];
+ const cabinDetails=[...(ny40Code(v)?[['Observation','NY-40'+ny40Code(v)]]:[]),['Ceiling',val('D41')+' · '+val('D42')],['Doors',[val('D46'),val('D46')==='Painted'?val('D47'):/Laminated|Pattern-printed/.test(val('D46'))?val('D48'):'',val('D15')].filter(Boolean).join(' · ')],['Walls',[val('D43'),val('D43')==='Painted'?val('D44'):/Laminated|Pattern-printed/.test(val('D43'))?val('D45'):''].filter(Boolean).join(' · ')],['Transom',[val('D49'),val('D49')==='Painted'?val('D50'):/Laminated|Pattern-printed/.test(val('D49'))?val('D51'):''].filter(Boolean).join(' · ')],['Front return',[val('D52'),val('D52')==='Painted'?val('D53'):''].filter(Boolean).join(' · ')],['Kick plate',val('D54')],['Flooring (reference)', floorLabel(v._floor)],['COP',absent(val('D59'))||absent(val('D61'))?'':val('D59')+'-'+val('D61')],['Handrails',absent(val('D64'))?'': [val('D64'),val('D65')].filter(Boolean).join(' · ')],['Mirror',val('D66')],...(wheelchairAux(v)?[['Wheelchair COP',val('D62')+' · Left wall · Reference photo']]:[]),...(v._model==='MR'&&v._nonAlpha&&/^F(?:660|670)E$/.test(val('D61'))?[['Wheelchair COP',val('D59')+'-'+val('D61')+' · Reference photo']]:[])];
  await item('Cabin / Phòng thang',cabinDetails,async()=>{await loadLibrary();return library();},lib=>resolveSpec(v,lib),705,570);
  if(cabinOnly)return items;
  // A single representative entrance per floor category; merge only identical actual selections.
@@ -1201,7 +1252,7 @@ async function collectDesign(v,cabinOnly=false){
   if(level==='top'&&v._model==='MR')continue;
   if(level==='other'&&Number(v.D18)===2&&v._model!=='MR')continue;
   const main=level==='main',j=main?'71':'72',d=main?'73':'74',f=level==='top'?75:main?78:81;
-  const signature=JSON.stringify([fireSwitches(v,level),hallDepth(v,level),hallPanels(v,level),hallPair(v,level),v._model==='MRL'&&mrlHBVGeometry(val('E'+(f+1)),level)?.h||0,...['D'+j,'E'+j,'F'+j,'E'+d,'F'+d,'E'+f,'E'+(f+1),'E'+(f+2),level==='top'?'HL_TOP':main?'HL_MAIN':'HL_OTHER'].map(val)]);
+  const signature=JSON.stringify([v._model==='MR'&&v._nonAlpha?['WHEEL','PIE','LANTERN','SN','TRANSOM'].map(k=>val('MR_NA_'+k+'_'+(main?'MAIN':'OTHER'))):null,fireSwitches(v,level),hallDepth(v,level),hallPanels(v,level),hallPair(v,level),v._model==='MRL'&&mrlHBVGeometry(val('E'+(f+1)),level)?.h||0,...['D'+j,'E'+j,'F'+j,'E'+d,'F'+d,'E'+f,'E'+(f+1),'E'+(f+2),level==='top'?'HL_TOP':main?'HL_MAIN':'HL_OTHER'].map(val)]);
   if(seen.has(signature)){seen.get(signature).title+=' · '+title;continue;}
   const o=await item(title,[],loadHall,lib=>hallSpec(v,lib,level),405,570);seen.set(signature,o);
  }
@@ -1246,7 +1297,7 @@ const designCSS=`.design-en{color:#245a86;font-style:italic;font-weight:400}.r10
 .r107-design-page .r107-design .r107-hall.paired img{height:100%;aspect-ratio:auto;min-height:0;}
 .r107-design .r107-hall.paired dl{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 2mm;}
 `;
-const detailLabels={'ITP handset':'Điện thoại liên lạc (ITP)','FER switch':'Công tắc hồi tầng khi cháy (FER)','FE switch':'Công tắc chữa cháy (FE/FE-HK)','COP location':'Vị trí COP','Auxiliary COP':'COP phụ','SDE':'Thanh an toàn cửa (SDE)','Observation':'Cabin quan sát','Ceiling':'Trần cabin','Doors':'Cửa','Walls':'Vách cabin','Transom':'Đố cửa trên','Front return':'Vách trước','Kick plate':'Viền chân vách','Flooring (reference)':'Sàn đá (tham khảo)','COP':'Bảng điều khiển','Handrails':'Tay vịn','Mirror':'Gương','Jamb':'Khung bao','PIV':'Hộp gọi có hiển thị (PIV)','HBV':'Hộp gọi (HBV)','PIH / PID':'Đèn báo tầng (PIH / PID)','Hall Lantern':'Đèn báo chiều'};
+const detailLabels={'ITP handset':'Điện thoại liên lạc (ITP)','FER switch':'Công tắc hồi tầng khi cháy (FER)','FE switch':'Công tắc chữa cháy (FE/FE-HK)','COP location':'Vị trí COP','Auxiliary COP':'COP phụ','Wheelchair COP':'COP cho người sử dụng xe lăn','SDE':'Thanh an toàn cửa (SDE)','Observation':'Cabin quan sát','Ceiling':'Trần cabin','Doors':'Cửa','Walls':'Vách cabin','Transom':'Đố cửa trên','Front return':'Vách trước','Kick plate':'Viền chân vách','Flooring (reference)':'Sàn đá (tham khảo)','COP':'Bảng điều khiển','Handrails':'Tay vịn','Mirror':'Gương','Jamb':'Khung bao','PIV':'Hộp gọi có hiển thị (PIV)','HBV':'Hộp gọi (HBV)','PIH / PID':'Đèn báo tầng (PIH / PID)','Hall Lantern':'Đèn báo chiều'};
 const vocab=[['Hairline stainless-steel','Inox sọc nhuyễn'],['Mirror stainless-steel','Inox gương'],['SUS-HL','Inox sọc nhuyễn'],['SUS-M','Inox gương'],['SUS-Shiny vibration','Inox hoa văn rung bóng'],['Shiny vibration','Inox hoa văn rung bóng'],['Pattern-printed steel sheet PPS','Thép in hoa văn PPS'],['Laminated steel sheet','Thép phủ màng trang trí'],['Painted steel sheet','Thép phủ sơn'],['Painted','Phủ sơn'],['Dark gray','Xám đậm'],['Aluminum','Nhôm'],['1 pc on rear wall','1 thanh tại vách sau'],['1 pc on right side wall','1 thanh tại vách phải'],['1 pc on left side wall','1 thanh tại vách trái'],['2 pcs on both side walls','2 thanh tại hai vách bên'],['2 pcs on rear & right side wall','2 thanh tại vách sau và phải'],['2 pcs on rear & left side wall','2 thanh tại vách sau và trái'],['3 pcs on 3 walls','3 thanh tại ba vách'],['Large window','Kính quan sát lớn'],['with DSJ1','có DSJ1'],['with DS1','có DS1'],['By local','Cung cấp trong nước'],['Not supplied','Không cung cấp']];
 function viValue(s){let r=norm(s);for(const [en,vi] of vocab)r=r.replace(new RegExp(en.replace(/[.*+?^${}()|[\]\\]/g,'\\$&'),'gi'),vi);return r;}
 function enValue(s){return norm(s).replace(/Mẫu (\d+)/g,'Sample $1');}
@@ -1285,6 +1336,6 @@ async function openCombined(v){
 // while exposing the actual build separately for diagnostics and new callers.
 const requestedRevision=new URLSearchParams(document.currentScript?.src?.split('?')[1]||'').get('v');
 const legacyRevision=['R174M69','R174M70'].includes(requestedRevision)?requestedRevision:'R174M101';
-window.R105_CABIN_PREVIEW={revision:legacyRevision,buildRevision:'R174M101',buildNumber:101,apiVersion:1,emergencyExitPlan,emergencyExitFootprint,open:openCombined,resolveSpec,hallSpec,collectDesign,cabinImage,designMarkup,designCSS,designKey,adaptiveCabin,cabinGeometry,cabinMesh,hallGeometry,hallCOLeafMap,entranceMap,hallDepth,hallPanels,hallPair,composite,largeWindowSize,windowRects,ceilingLightProfile,needsSDEHardware,ny40RailSpans,ny40SidePanel,dsj1Rects,s00Size,s00Footprints,mrlHBVGeometry,hbvThumbnail};
+window.R105_CABIN_PREVIEW={revision:legacyRevision,buildRevision:'R174M119',buildNumber:119,apiVersion:1,emergencyExitPlan,emergencyExitFootprint,open:openCombined,resolveSpec,hallSpec,collectDesign,cabinImage,designMarkup,designCSS,designKey,adaptiveCabin,cabinGeometry,cabinMesh,hallGeometry,hallCOLeafMap,entranceMap,hallDepth,hallPanels,hallPair,composite,largeWindowSize,windowRects,ceilingLightProfile,needsSDEHardware,ny40RailSpans,ny40SidePanel,dsj1Rects,s00Size,s00Footprints,mrlHBVGeometry,hbvThumbnail};
 
 })();

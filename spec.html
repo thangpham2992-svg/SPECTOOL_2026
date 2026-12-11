@@ -1568,7 +1568,16 @@ html body .workspace .model-control select#model#model,html body .workspace .mod
 /* Summary columns share a minimum width with the rest of the matrix. */
 html body .workspace .r123-model-row select.r123-model.r123-model{box-sizing:border-box;font-size:13px!important;padding:4px 26px 4px 6px!important;text-overflow:clip!important}
 </style>
-<style>.granite-mobile-picker{display:none!important}@media(max-width:850px){.granite-mobile-picker{display:flex!important;margin:4px 0 8px;padding:5px 8px!important;background:#fff;border:1px solid #d6dfe7;border-radius:4px}.granite-mobile-picker label{flex:0 1 auto!important}.granite-mobile-picker select{flex:0 1 auto!important}}</style></head>
+<style>.granite-mobile-picker{display:none!important}@media(max-width:850px){.granite-mobile-picker{display:flex!important;margin:4px 0 8px;padding:5px 8px!important;background:#fff;border:1px solid #d6dfe7;border-radius:4px}.granite-mobile-picker label{flex:0 1 auto!important}.granite-mobile-picker select{flex:0 1 auto!important}}</style><style>.workspace .model-control{flex-wrap:wrap}.workspace .model-control #special-package-control{display:inline-flex;align-items:center;gap:5px;white-space:nowrap;font-size:12px;font-weight:600;color:#176b83;cursor:pointer}.workspace .model-control #special-package-control input{width:15px;height:15px;min-width:15px;margin:0;accent-color:#176b83}.workspace .model-control #special-package-control[hidden]{display:none!important}</style><style>
+/* R174.111: Non Alpha finish families, details on the right. */
+#fields select.special-finish-source{display:none!important}
+#fields .special-finish-wrap{min-width:0;width:100%;display:grid;gap:6px}
+#fields .special-finish-wrap.special-finish-inline{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+#fields .special-finish-family,#fields .special-finish-detail{min-width:0;width:100%}
+#fields .special-finish-detail[hidden]{display:none!important}
+#fields .special-ceiling-notice{display:block;font-size:11px;line-height:1.4;color:#a52c35;font-weight:600;margin-top:4px}
+</style>
+</head>
 <body>
 <header class="site-header"><div class="brand"><i class="brand-bar" aria-hidden="true"></i><div class="brand-text">MITSUBISHI ELECTRIC <span class="brand-country">VIETNAM</span><span class="brand-sub">SALES ENGINEERING • TECHNICAL SPECIFICATION</span></div></div><span class="brand-side">SPEC ENGINEERING</span><button class="phone-fullscreen" type="button" aria-label="Toàn màn hình" title="Toàn màn hình" hidden>⛶</button></header>
 <main class="workspace">
@@ -1985,7 +1994,7 @@ window.SPEC_EVRC_C_RULE = Object.freeze({
 })();
 </script>
 <script src="spec-validation.bundle.js?v=R174M101"></script>
-<script src="g11l1-study.bundle.js?v=R150"></script>
+<script src="g11l1-study.bundle.js?v=R174M104"></script>
 <script src="feature-v02.js?v=5.8.79"></script>
 <script>/* SpecWebTool v5.3: MR mirror allowance adjustments, AES13-006 Rev AM Table 11-C, physical PDF page 26.
   These are kg ADJUSTMENTS to permissible decoration weight, never the rated capacity. */
@@ -2140,7 +2149,7 @@ window.SPEC_MIRROR_RULES={weights,source,models,allOptions,adjustment,fixDatabas
   window.SPEC_JAMB_DEPTH=Object.freeze({floors:mrlFloors,floorsForModel,jambType,limits,validate,description});
 })();
 </script>
-<script src="export-engine.js?v=R174M101"></script>
+<script src="export-engine.js?v=R174M108"></script>
 <script src="print-layout.js?v=R174M101"></script>
 <script src="design-reference.bundle.js?v=R150"></script>
 <script>/* v5.8.25 — material finish rules. User-approved per-model codes only. */
@@ -2231,7 +2240,7 @@ patchDatabase(window.SPEC_ENGINE_DATABASE?.MRL);
 })();
 </script>
 <script src="mrl-dimensions.bundle.js?v=R174M11"></script>
-<script src="granite-floor.js?v=R174M101"></script><script src="pdf-preview.js?v=R174M2"></script><script src="app.js?v=R174M101"></script>
+<script src="granite-floor.js?v=R174M101"></script><script src="pdf-preview.js?v=R174M2"></script><script src="special-data.js?v=R174M104"></script><script src="special-engine.js?v=R174M104"></script><script src="mr-study-data.js?v=R174M108"></script><script src="mr-study-engine.js?v=R174M108"></script><script src="power-feeder.js?v=R174M108"></script><script src="special-ui.js?v=R174M108"></script><script src="mr-special-ui.js?v=R174M118"></script><script src="app.js?v=R174M119"></script>
 
 <script>
 const mobileCheck=document.getElementById("m-check"),mainCheck=document.getElementById("check");if(mobileCheck&&mainCheck)mobileCheck.addEventListener("click",()=>mainCheck.click());

@@ -81,13 +81,18 @@ async function refresh(viewState){
  try{
  const target=[...cars];
  const [entries,etds]=await Promise.all([Promise.all(Object.keys(sections).map(async id=>[id,await Promise.all(target.map(c=>request(c,'fields',{section:id,group:el('featureGroup').value})))])),Promise.all(target.map(readLeadTime))]);
- if(revision!==version)return;cache=Object.fromEntries(entries);leadTimes=new Map(target.map((c,i)=>[c,etds[i]]));
+ if(revision!==version)return;cache=Object.fromEntries(entries);if(cache.I)cache.I=cache.I.map((list,i)=>capturePackage(target[i],list));leadTimes=new Map(target.map((c,i)=>[c,etds[i]]));
  draw(viewState);
  }catch(e){if(revision===version)status(e.message)}
 }
 let model,isMRL,controlKey,speedKey,stopsKey,floorsKey;
 const modelName=m=>m==='MRL'?'NEXIEZ-MRL Version2':'NEXIEZ-MR';
 const mrL=c=>c.model==='MRL';
+const nonAlpha=c=>c?.nonAlpha===true;
+const bankMax=c=>nonAlpha(c)?8:mrL(c)?4:2;
+function capturePackage(c,list){c.nonAlpha=list?.find(f=>f.key==='ui:summary-package')?.value==='1';return list?.filter(f=>f.key!=='ui:summary-package')||[];}
+async function syncBankContext(car){const bank=car.group;const size=bank&&bank.every(nonAlpha)&&bankLayout(bank,bank.mode)?parseInt(bank.mode,10):0;await request(car,'bankContext',size);}
+
 const control=c=>mrL(c)?'D22':'D21', speed=c=>mrL(c)?'D17':'D15', stops=c=>mrL(c)?'D18':'D16', floors=c=>mrL(c)?'D19':'D17';
 const mixed=()=>new Set(cars.map(c=>c.model)).size>1;
 function updateModelBadge(){el('modelBadge').textContent=mixed()?'Mixed Model · MR + Version2':modelName(cars[0]?.model||model);const note=el('r123-mixed-note');if(note)note.hidden=!mixed();}
@@ -173,8 +178,9 @@ function groupLabel(car,quantity=columnCount){
  }
  return bank.map(c=>c.name).join(' + ');
 }
-function groupMode(size){return size<=2?size+'C-2BC':size+'C-SAI-2200C'}
-function displayMode(value){return String(value).replace(/^(\dC)-SAI-2200C$/,'$1-AI2200C')}
+function groupMode(size,car){return size<=2?size+'C-2BC':size+(nonAlpha(car)&&!mrL(car)?'C-AI2200C':'C-SAI-2200C')}
+function sigmaControlLabel(value){return String(value??'').replace(/(?:Σ|∑|Sigma\s*|S)?AI[- ]?2200C\b|\bSigma2200C?\b/gi,'ΣAI-2200C').replace(/(?:Σ|∑|Sigma\s*|S)?AI[- ]?22\b/gi,'ΣAI-22');}
+function displayMode(value){return sigmaControlLabel(value)}
 // A control bank has one rated speed. Use the intersection of the live options,
 // not a fixed speed table; different capacities can have different permitted speeds.
 function commonSpeedOptions(fields){
@@ -261,8 +267,8 @@ async function bankUpdate(primary,members,apply,options={}){
  try{
   const before=options.piv?await readPivs(primary):null;
   await apply();
-  if(options.features!==false&&!mrL(primary))await copyGroupFeatures(primary,members);
-  if(options.piv)await syncPivs(primary,members,before,options.joining);
+  if(options.features!==false&&!mrL(primary)&&!nonAlpha(primary))await copyGroupFeatures(primary,members);
+  if(options.piv&&!nonAlpha(primary))await syncPivs(primary,members,before,options.joining);
  }catch(err){await Promise.all(members.map((c,i)=>request(c,'restore',saved[i])));throw err}
 }
 async function editFeature(car,f,payload){
@@ -299,19 +305,20 @@ async function changeGroup(car,other){
  const members=other?[...(car.group||[car]),other]:car.group;
  const size=other?members.length:1;
  if(other&&other.model!==car.model){status('Không ghép nhóm khác Model.');return false;}
- if(size>(mrL(car)?4:2)||other?.group)return false;
+ if(other&&nonAlpha(other)!==nonAlpha(car)){status('Không ghép Alpha và Non Alpha trong cùng nhóm.');return false;}
+ if(size>bankMax(car)||other?.group)return false;
  const main=document.querySelector('main');main.inert=true;
  try{
-  let value=groupMode(size);
+  let value=groupMode(size,car);
   if(other){
    const lists=await Promise.all(members.map(c=>request(c,'fields',{section:'I'})));
    const counts=lists.map(list=>Number(list.find(f=>f.key==='D11')?.value));
-   const max=mrL(car)?4:2;
+   const max=bankMax(car);
    const total=counts.reduce((a,b)=>a+b,0);
    if(!counts.every(n=>Number.isSafeInteger(n)&&n>0))throw Error('Nhập số lượng thang là số nguyên dương trước khi ghép nhóm.');
    if(!counts.every(n=>n===counts[0])){
     if(total>max)throw Error('Không thể ghép nhóm: các cột cần có cùng số lượng để ghép nhiều nhóm song song, hoặc tổng số thang không vượt '+max+'.');
-    value=groupMode(total);
+    value=groupMode(total,car);
    }
   }
   if(other){
@@ -341,10 +348,10 @@ function renderGroup(cell,car,view){
   cell.append(make('strong',displayMode(car.group.mode)+' · '+groupLabel(car)));
   const split=make('button','Tách nhóm');split.onclick=()=>changeGroup(car,null);cell.append(split);
  }
- if((car.group?.length||1)>=(mrL(car)?4:2))return;
+ if((car.group?.length||1)>=bankMax(car))return;
  const select=make('select');select.setAttribute('aria-label','Group với thang khác cho '+car.name);
  select.add(new Option('Group với…',''));
- cars.forEach((other,i)=>{if(other!==car&&!other.group&&other.model===car.model)select.add(new Option(other.name,String(i)))});
+ cars.forEach((other,i)=>{if(other!==car&&!other.group&&other.model===car.model&&nonAlpha(other)===nonAlpha(car))select.add(new Option(other.name,String(i)))});
  select.onchange=async()=>{if(select.value==='')return;const other=cars[Number(select.value)];if(!other)return;await changeGroup(car,other)};cell.append(select);
 }
 // All input columns share the same geometry; export pagination is independent.
@@ -515,6 +522,12 @@ function drawSection(section,cache,matrix,from,to,view){
   header.append(th)}
  const modelRow=summaryTable.insertRow();modelRow.className='r123-model-row';modelRow.append(make('th','Model / Dòng thang'));
  for(const car of view){const th=make('th');const select=make('select');select.add(new Option('NEXIEZ-MR','MR'));select.add(new Option('NEXIEZ-MRL Version2','MRL'));select.value=car.model;select.className='r123-model '+(mrL(car)?'mrl':'mr');select.setAttribute('aria-label','Model · '+car.name);select.disabled=section!=='I';select.onchange=()=>changeCarModel(car,select.value);th.append(select);modelRow.append(th);}
+ if(section==='I'){
+  const packageRow=summaryTable.insertRow();packageRow.className='non-alpha-summary-row';packageRow.insertCell().textContent='Non Alpha Package';
+  for(const car of view){const cell=packageRow.insertCell(),box=make('input');box.type='checkbox';box.checked=nonAlpha(car);box.disabled=!!car.group;box.setAttribute('aria-label','Non Alpha Package · '+car.name);box.title=car.group?'Tách nhóm trước khi đổi Package':'Non Alpha Package';cell.append(box);
+   box.onchange=async()=>{const main=document.querySelector('main');main.inert=true;try{car.nonAlpha=await request(car,'nonAlpha',box.checked);clearErrorMarks();status(car.name+' · '+(car.nonAlpha?'Non Alpha':'Alpha'));}catch(e){status(e.message)}finally{await refresh();main.inert=false}};
+  }
+ }
  summaryTable.className='name-header';matrix.append(summaryTable);
  if(section==='I'){
  if(commercialExpanded){
@@ -525,7 +538,7 @@ function drawSection(section,cache,matrix,from,to,view){
   }matrix.append(extra);
  }
  const groupTable=summaryTableColumns(make('table'),view.length);
- matrix.append(groupTable);const groupRow=groupTable.insertRow();const groupTitle=groupRow.insertCell();groupTitle.textContent='Nhóm điều khiển';const hint=make('small',isMRL?'1C: từng thang độc lập. 2C / 3C / 4C: đúng 2 / 3 / 4 thang trong một nhóm.':'1C: từng thang độc lập. 2C: đúng 2 thang trong một nhóm.');hint.textContent+=' Quantity là tổng số thang trong cột. Ví dụ P1,P3 · 2 thang · 2C là một nhóm riêng.';groupTitle.title=hint.textContent;hint.textContent='MR: 1C/2C · Version2: 1C–4C · Cùng Model';hint.style.display='block';groupTitle.append(hint);
+ matrix.append(groupTable);const groupRow=groupTable.insertRow();const groupTitle=groupRow.insertCell();groupTitle.textContent='Nhóm điều khiển';const hint=make('small',isMRL?'1C: từng thang độc lập. 2C / 3C / 4C: đúng 2 / 3 / 4 thang trong một nhóm.':'1C: từng thang độc lập. 2C: đúng 2 thang trong một nhóm.');hint.textContent+=' Quantity là tổng số thang trong cột. Ví dụ P1,P3 · 2 thang · 2C là một nhóm riêng.';groupTitle.title=hint.textContent;hint.textContent=view.some(nonAlpha)?'Non Alpha: 1C–8C · Cùng Model, cùng tốc độ':'MR: 1C/2C · Version2: 1C–4C · Cùng Model';hint.style.display='block';groupTitle.append(hint);
  view.forEach((c,i)=>{
   if(c.group&&view[i-1]?.group===c.group)return;
   renderGroup(groupRow.insertCell(),c,view);
@@ -596,7 +609,7 @@ function drawSection(section,cache,matrix,from,to,view){
     if(item.key==='D11'){input.type='number';input.min='1';input.step='1'}
     if(item.key==='MAIN_FLOOR_NAME'){input.maxLength=16;input.placeholder='1, G, L1';input.style.width='104px';input.title='Thường trên cốt ±0.000, cao hơn mặt đường; tầng đặt điện thoại ITP, hộp FER…';}
     if(item.options){for(const [value,label] of item.options){if(partner&&parseInt(value,10)<partner.length)continue;input.add(new Option(item.key===control(car)?displayMode(value):label,value));}
-     if(!item.options.some(o=>o[0]===item.value))input.add(new Option(item.value,item.value));}
+     if(!item.options.some(o=>o[0]===item.value))input.add(new Option(sigmaControlLabel(item.value),item.value));}
     input.dataset.fieldKey=item.key;input.dataset.carIndex=String(from+j);input.value=item.value;input.disabled=item.locked;input.classList.toggle('inactive-value',inactiveValue(item,section));if(section==='V'&&!item.locked&&!inactiveValue(item,section))input.classList.add('feature-provided');input.setAttribute('aria-label',car.name+' · '+displayTitle);
     input.onchange=async()=>{const state=rememberSummaryView(input),main=document.querySelector('main');main.inert=true;
      try{if(partner)await selectGroupMode(car,input.value);else await editFeature(car,item,{key:item.key,value:input.value,section,featureGroup:item.featureTable||el('featureGroup').value});status(car.name+' ✓')}
@@ -730,7 +743,7 @@ function restoreLocations(next,drafts){
 }
 function edit(row,index,section){
  editing={row,index,section};const f=row[index];el('caption').textContent=f.title;
- const input=make(f.options?'select':'input');if(f.options)for(const [v,t] of f.options)input.add(new Option(t,v));
+ const input=make(f.options?'select':'input');if(f.options)for(const [v,t] of f.options)input.add(new Option(sigmaControlLabel(t),v));
  if(f.key==='D11'){input.type='number';input.min='1';input.step='1'}
  input.value=f.value;el('entry').replaceChildren(input);el('picks').replaceChildren();
  cars.forEach((c,i)=>{const label=make('label'),box=make('input');box.type='checkbox';box.checked=i===index;label.append(box,c.name);el('picks').append(label)});
@@ -895,6 +908,7 @@ function validatePair(a,b,fieldsA,fieldsB,maxStopDifference){
  const speedKey=speed(a),stopsKey=stops(a),floorsKey=floors(a);
  const speeds=values(speedKey);
  if(speeds.some(v=>!v)||Number(speeds[0])!==Number(speeds[1]))mismatch(speedKey,'Tốc độ',speeds,'Hai thang cùng nhóm phải có cùng tốc độ.');
+ if(nonAlpha(a)&&nonAlpha(b))return issues;
  const stopValues=values(stopsKey);
  const bottomException=a.group?.mode==='2C-2BC'&&! [fieldsA,fieldsB].some(fs=>fs.some(f=>f.key==='D19_FRONT'))&&bottomOnlyDifference(values(floorsKey),stopValues);
  if(stopValues.some(v=>!v||!Number.isInteger(Number(v))||Number(v)<1)||(!bottomException&&Math.abs(Number(stopValues[0])-Number(stopValues[1]))>maxStopDifference))
@@ -939,7 +953,7 @@ async function run(format){
    const progress='Đang kiểm tra '+car.name+'…';
    el('checkExportBody').textContent=progress;status(progress);let errors=[];leadTimes.set(car,null);
    try{
-    await syncProject([car]);leadTimes.set(car,await readLeadTime(car));
+    await syncProject([car]);await syncBankContext(car);leadTimes.set(car,await readLeadTime(car));
     errors=await request(car,'validate');
     {const fields=await request(car,'fields',{section:'I'});groupFields.set(car,fields);
      const field=fields.find(x=>x.key===control(car));
@@ -951,7 +965,7 @@ async function run(format){
    }catch(e){errors.push(e.message)}
    if(errors.length)failures.push({car,errors});
   }
-  for(const bank of new Set(cars.map(c=>c.group).filter(g=>g?.mode==='2C-2BC'))){
+  for(const bank of new Set(cars.map(c=>c.group).filter(g=>g?.mode==='2C-2BC'&&!g.every(nonAlpha)))){
    const [a,b]=await Promise.all(bank.map(readPivs));
    for(const f of a){
     const g=b.find(field=>field.key===f.key);
@@ -963,7 +977,7 @@ async function run(format){
    }
   }
   {
-   const banks=new Set(cars.filter(c=>!mrL(c)).map(c=>c.group).filter(Boolean));
+   const banks=new Set(cars.filter(c=>!mrL(c)).map(c=>c.group).filter(g=>g&&!g.every(nonAlpha)));
    for(const bank of banks){
     const lists=await Promise.all(bank.map(sharedFields));
     const keys=new Map(lists.flat().map(f=>[f.key,f.sharedCode]));
@@ -1030,7 +1044,7 @@ async function exportInteriorPdf(){
   popup=host.reserve();const targets=[...cars],entries=[],onlyVi=el('only-vi').checked;
   await syncProject(targets);
   const failures=[];
-  for(const car of targets){status('Đang kiểm tra '+car.name+'…');const errors=await request(car,'validate');if(errors.length)failures.push({car,errors});}
+  for(const car of targets){status('Đang kiểm tra '+car.name+'…');await syncBankContext(car);const errors=await request(car,'validate');if(errors.length)failures.push({car,errors});}
   if(failures.length){host.close(popup);popup=null;main.inert=false;await reportErrors(failures);await checkPopup('Check Spec · Cần sửa lỗi',failures);return;}
   const base=projectExportName(project.get('C7')||'Cabin')+'_Interior';
   for(const car of targets){
@@ -1074,10 +1088,10 @@ function validateSummaryDraft(d){
  }
  const used=new Set();
  for(const g of d.groups){
-  if(!g||!['2C-2BC',...['3C-SAI-2200C','4C-SAI-2200C']].includes(g.mode)||
+  if(!g||! /^(?:2C-2BC|[2-4]C-AI22|[3-8]C-(?:SAI-2200C|AI2200C))$/.test(g.mode)||
      !Array.isArray(g.members)||g.members.length<2||g.members.length>parseInt(g.mode))invalid();
   for(const i of g.members){if(!Number.isInteger(i)||!d.cars[i]||used.has(i))invalid();used.add(i)}
-  const gm=d.cars[g.members[0]].input.model;if(g.members.some(i=>d.cars[i].input.model!==gm)||(gm==='MR'&&g.mode!=='2C-2BC'))invalid();
+  const gm=d.cars[g.members[0]].input.model,na=String(d.cars[g.members[0]].input.values?.SPECIAL_NON_ALPHA)==='1';if(g.members.some(i=>d.cars[i].input.model!==gm||(String(d.cars[i].input.values?.SPECIAL_NON_ALPHA)==='1')!==na)||(!na&&(gm==='MR'?g.mode!=='2C-2BC':!['2C-2BC','3C-SAI-2200C','4C-SAI-2200C'].includes(g.mode))))invalid();
  }
 }
 async function saveSummaryDraft(){
@@ -1103,7 +1117,7 @@ async function openSummaryDraft(file){
   const nextCache={};
   for(const id of Object.keys(sections))nextCache[id]=await Promise.all(next.map(c=>request(c,'fields',{section:id,group:'all'})));
   ++version;const old=cars.splice(0,cars.length,...next);for(const car of old)car.frame.remove();
-  setSummaryModel(d.model);cache=nextCache;created=cars.length;
+  setSummaryModel(d.model);cache=nextCache;if(cache.I)cache.I=cache.I.map((list,i)=>capturePackage(next[i],list));created=cars.length;
  }catch(e){for(const c of next)if(!cars.includes(c))c.frame.remove();throw e}
  commercialExpanded=d.commercialExpanded===true;
  project.clear();for(const [k,v] of d.project)project.set(k,v);

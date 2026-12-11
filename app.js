@@ -197,7 +197,7 @@ function sourceFeatureRows(){
  }
  // NEXIEZ-MR is an independent product: show only Feature codes with ALPHA=Y
  // in the MR DataTable; do not borrow Version02 features or show MR Q-blank options.
- if($('model').value==='MR' && db.tables?.Tbl39_Feature && db.sheets?.DataTable){
+ if($('model').value==='MR' && !mrSpecialActive() && db.tables?.Tbl39_Feature && db.sheets?.DataTable){
   const dt=db.sheets.DataTable,ref=db.tables.Tbl39_Feature.ref.split(':');
   const begin=Number(ref[0].match(/\d+/)[0])+1,end=Number(ref[1].match(/\d+/)[0]);
   const allowed=new Set(),notAllowed=new Set();
@@ -222,6 +222,7 @@ function sourceFeatureRows(){
   }
  }
  if($('model').value==='MRL') fromSource.push(...(window.SPEC_V52_FEATURES?.virtual('MRL',db)||[]));
+ if(mrSpecialActive()){const existing=new Set(fromSource.map(f=>window.SPEC_V52_FEATURES?.canonical(f.code)||f.code));for(const f of MR_NA_FEATURE_EXTRA)if(!existing.has(f.code))fromSource.push({...f});}
  // Supplemental NSCR-H card-reader contact feature. Keep MR and MRL catalogues independent,
  // but present the requested option directly after NSCR-C in each Operation list.
  // Remove any duplicate supplemental records on repeated model loads.
@@ -277,15 +278,11 @@ function currentMRLTravelMinimum(){
   en8172:mrlTravelEN8172==='Yes'});
 }
 // Wording only: preserve workbook values for calculations / exports.
+function sigmaControlLabel(value){return String(value??'').replace(/(?:Σ|∑|Sigma\s*|S)?AI[- ]?2200C\b|\bSigma2200C?\b/gi,'ΣAI-2200C').replace(/(?:Σ|∑|Sigma\s*|S)?AI[- ]?22\b/gi,'ΣAI-22');}
 function refreshMRLControlLabels(){
- if($('model')?.value!=='MRL')return;
- const sel=document.querySelector('select[data-cell="D22"]');
- if(!sel)return;
- for(const opt of sel.options){
-  const value=String(opt.value||'').trim().toUpperCase();
-  if(/^3C(?:-|$)/.test(value))opt.textContent='3C-Sigma2200';
-  if(/^4C(?:-|$)/.test(value))opt.textContent='4C-Sigma2200';
- }
+ const field=current?.fields?.find(f=>f.name==='K13_Operation');
+ const sel=field&&activeInput(field.cell);if(sel?.tagName!=='SELECT')return;
+ for(const opt of sel.options)opt.textContent=sigmaControlLabel(opt.value)+(opt.dataset.invalid?' (không hợp lệ)':'');
 }
 // Minimum Travel errors are shown only by Check Spec, not beside TR.
 function refreshMRLTravelMinimum(){refreshMRLControlLabels();}
@@ -339,6 +336,8 @@ function computedFlooringWeight(){
  return (jj<1000?5:10)+Math.floor(aa*bb*(thickness/1000)*2.7*0.001+0.5);
 }
 function updateFlooringWeight(force=false){
+ if(mrSpecialActive()&&/^(?:Special flooring|Aluminum checked plate)|vinyl|PVC/i.test(String(currentValue('D59'))))return;
+ if(specialActive()&&/^(?:Special flooring|Aluminum checked plate)/i.test(String(currentValue('D55'))))return;
  if(flooringManual&&!force)return;
  const a=flooringAddresses(),v=computedFlooringWeight();
  if(v===null)return;
@@ -402,6 +401,7 @@ function closeNy40Popup(){const overlay=$('ny40-popup');if(overlay){overlay.clas
 // COP model is an Excel formula, not a user-entered choice.
 function refreshCalculatedOutputs(){
  const model=$('model').value;
+ if(mrSpecialActive())return;
  if(model==='MR'){
   const rails=window.SPEC_EXPORT?.mrGuideRails(currentValue('D13'),currentValue('D15'));
   for(const [addr,value] of [['D24',rails?.car],['D25',rails?.cwt]]){
@@ -455,7 +455,7 @@ function refreshCalculatedOutputs(){
   }
  }
 }
-function enforceMRSingleEntrance(){
+function enforceMRSingleEntrance(){if(mrSpecialActive())return;
  // NEXIEZ-MR Door-Gate (SpecForm D20) is fixed to 1D-1G.
  // SpecForm D14 is the actual CO/2S Door type and must retain its Capacity value.
  if($('model').value!=='MR')return;
@@ -503,7 +503,7 @@ function summaryChildVisible(input,fieldsByCell,fieldsByName){
   return chosen&&Boolean(parentValue('K31_COPButton')&&parentValue('K31_COPCode')&&input.value);
  }
  if(name==='K32_HandrailQuantity')return !/^(?:No|Not supplied|)$/i.test(parentValue('K32_Handrail'));
- if(name==='K28_FlooringWeight')return /local granite/i.test(parentValue('K28_FlooringType'));
+ if(name==='K28_FlooringWeight')return mrSpecialActive()||specialActive()||/local granite/i.test(parentValue('K28_FlooringType'));
  if(input.classList.contains('hall-qty'))return !input.disabled;
  return input.dataset.cfLocked!=='1'&&!input.closest('.car-finish-inactive,.car-design-no-variant');
 }
@@ -535,7 +535,7 @@ function landingFireState(){
 function refreshLandingFireOptions(){
  const {fire,doors,rated,windowed}=landingFireState();
  const model=$('model').value,rule=window.SPEC_MRL_GLASS_CONTROL;
- const blocked=rule?.blocked(model,currentValue('D22'));
+ const blocked=specialActive()?/^[3-8]C/.test(String(currentValue('D22'))):rule?.blocked(model,currentValue('D22'));
  const car=model==='MRL'?current.fields.find(f=>f.cell==='D46'):null;
  const entries=[[fire,windowed,isLandingFire,false],...doors.map(f=>[f,rated,isLandingWindow,blocked]),[car,false,()=>false,blocked]];
  for(const [field,fireBlocked,test,controlBlocked] of entries){
@@ -546,7 +546,7 @@ function refreshLandingFireOptions(){
    const fireConflict=fireBlocked&&test(op.value),controlConflict=controlBlocked&&rule.glass(op.value);
    if((fireConflict||controlConflict)&&!op.disabled){
     op.disabled=true;op.dataset.landingFireLock='1';
-    op.title=[fireConflict?'DSJ1 / Large Window không tương thích với E30 / EN81-58(II)':'',controlConflict?'Large Window / DSJ1 / DS1 không áp dụng cho SAI-2200C':''].filter(Boolean).join(' · ');
+    op.title=[fireConflict?'DSJ1 / Large Window không tương thích với E30 / EN81-58(II)':'',controlConflict?'Large Window / DSJ1 / DS1 không áp dụng cho ΣAI-2200C':''].filter(Boolean).join(' · ');
    }
   }
  }
@@ -556,7 +556,7 @@ function refreshLocks(){
  for(const el of document.querySelectorAll('[data-cf-locked="1"]')){
   el.disabled=false;delete el.dataset.cfLocked;el.closest('.field')?.classList.remove('cf-locked','locked');
  }
- const fixed=Boolean(selectedCapacity().DoorType);
+ const fixed=!nonAlphaActive()&&Boolean(selectedCapacity().DoorType);
  for(const key of lockedNames){const f=current.fields.find(f=>f.name===key);if(!f)continue;let el=activeInput(f.cell);if(!el)continue;const isFixed=fixed&&capacityLockedField(key);el.disabled=isFixed;el.closest('.field')?.classList.toggle('locked',isFixed);el.title=isFixed?'Tự động theo tải trọng':''}
  for(const [parentName,colorName,patternName] of finishDependents){
   const parent=current.fields.find(f=>f.name===parentName);if(!parent)continue;
@@ -575,7 +575,7 @@ function refreshLocks(){
  }
  // Additional LightUp rules from original Excel (COP, handrail, special material, etc.).
  const db=workbookEngineData(),Engine=window.SpecExcelSourceEngine?.SourceEngine;
- if(db&&Engine&&window.SPEC_CF_CHECK){
+ if(!nonAlphaActive()&&db&&Engine&&window.SPEC_CF_CHECK){
   const report=window.SPEC_CF_CHECK($('model').value,changes,db,new Engine(db,changes));
   for(const [addr,hatched] of Object.entries(report.locked)){
    if(!hatched)continue;
@@ -608,7 +608,7 @@ function refreshLocks(){
  // Fixed factory configuration: counterweight safety gear is not supplied
  // on both MR and MRL Version02. Keep rail fields unrestricted.
  const cwtSafety=current.fields.find(f=>f.name==='K15_CWTSafety');
- if(cwtSafety){
+ if(cwtSafety&&!nonAlphaActive()){
   const el=activeInput(cwtSafety.cell);
   if(el){
    const fixedValue='Không cung cấp (Not provided)';
@@ -629,6 +629,8 @@ function refreshLocks(){
  refreshPanelImagePreviews();
  refreshLandingFireOptions();
  refreshR160Inputs();
+ if(mrSpecialActive()){mrSpecialUnlock();return;}
+ if(specialActive()){specialUnlock();return;}
  if($('model').value==='MRL'){
   const hh=activeInput('D32');
   changes.D32='2100';
@@ -643,6 +645,7 @@ function capacityKg(){
  return m?Number(m[1]):null;
 }
 function eligibleJJ(){
+ if(specialActive())return specialChoices({cell:'D31'});
  if($('model').value!=='MRL')return [];
  const cap=selectedCapacity(),db=workbookEngineData();if(!cap.EleCapacityName)return [];
  const base=Number(cap.JJ),out=[];
@@ -669,6 +672,7 @@ function jjOptionText(value){
  return mm;
 }
 function eligibleSideDrops(){
+ if(specialActive())return specialChoices({cell:'D23'});
  const db=workbookEngineData();const source=db?.sheets?.DataTable;let vals=($('model').value==='MRL'&&source)?[921,922,923,924].map(r=>source['C'+r]).filter(v=>typeof v==='string'&&v.trim()):[];if(!vals.length)vals=(xrules().sideDrop||[]).filter(Boolean);
  if($('model').value!=='MRL')return vals;
  const kg=capacityKg();
@@ -754,12 +758,13 @@ function validateSpecPartial(){
 }
 function applyValue(addr,v){const el=activeInput(addr);if(!el)return;v=String(v??'');if(el.tagName==='SELECT'&&![...el.options].some(o=>o.value===v)){let o=document.createElement('option');o.value=v;o.textContent=v;el.append(o)}el.value=v;changes[addr]=v;el.classList.add('dirty')}
 function setupSpecialOptions(){
+ specialMount();
  const side=activeInput('D23');if(side&&$('model').value==='MRL'){
   const f=current.fields.find(x=>x.cell==='D23'),old=String(currentValue('D23'));
   const sel=document.createElement('select');sel.dataset.cell='D23';
   side.replaceWith(sel);if(f)f.options=eligibleSideDrops();
   refreshSideDrop();
-  sel.addEventListener('change',()=>{changes.D23=sel.value;sel.classList.add('dirty');refreshMRLShaftMinimum(true);refreshMRLOverheadMinimum(false);invalidateCheck();status('Đã cập nhật loại đối trọng và kích thước AH/BH theo CWT.')});
+  sel.addEventListener('change',()=>{changes.D23=sel.value;sel.classList.add('dirty');refreshMRLShaftMinimum(true);refreshMRLOverheadMinimum(false);if(specialActive())refreshMRLDecorationMaximum();invalidateCheck();status('Đã cập nhật loại đối trọng và kích thước AH/BH theo CWT.')});
  }
  const obsField=current.fields.find(f=>/Observation/i.test(f.name));const obs=obsField?activeInput(obsField.cell):null;if(obs && obs.tagName!=='SELECT' && $('model').value==='MR'){
   const f=obsField;const values=['No','NY-40A','NY-40B','NY-40C','NY-40D','NY-40E'];let s=document.createElement('select');s.dataset.cell=obsField.cell;for(let v of values){let o=document.createElement('option');o.value=v;o.textContent=v;s.append(o)}s.value=String(obs.value||'No');s.addEventListener('change',()=>{changes[obsField.cell]=s.value;invalidateCheck()});obs.replaceWith(s);if(f)f.options=values;
@@ -787,7 +792,23 @@ function ensureFreeFeatureDefaults(features){
  const v52=window.SPEC_V52_FEATURES;if(!v52)return;
  const db=workbookEngineData();
  for(const f of features){
-  const code=v52.canonical(f.code),status=v52.status(model,code,ctl,db);
+  const code=v52.canonical(f.code),legacyStatus=v52.status(model,code,ctl,db),mrRule=mrSpecialActive()?mrNAFeatureRule(code,ctl):null,status=mrSpecialActive()?(mrRule==='X'&&['A','S'].includes(legacyStatus)&&code!=='HMS'?legacyStatus:mrRule||'A'):nonAlphaActive()&&['AECC','AECH','AIL'].includes(code)?'A':legacyStatus;
+  if(mrSpecialActive()&&MR_NA_GROUP_FEATURES.has(code)){
+   // Only these MR Non Alpha defaults are overridden; optional features remain user-editable.
+   const groupStatus=mrNAFeatureRule(code,ctl);
+   if(groupStatus==='X'){changes[f.cell]='0';featureTouched.delete(f.cell);}
+   else if(groupStatus==='S'){changes[f.cell]='1';featureTouched.delete(f.cell);}
+   else if(MR_NA_FREE_GROUP_FEATURES.has(code)&&groupStatus==='A'&&!featureTouched.has(f.cell))changes[f.cell]='1';
+   else if(MR_NA_STANDARD_2200_FEATURES.has(code)&&!featureTouched.has(f.cell))changes[f.cell]='0';
+   continue;
+  }
+  if(mrSpecialActive()&&code==='FCC-A'){
+   const valid=+currentValue('D16')>=6&&!features.some(x=>x.code==='DOAS'&&featureIsSelected(x))&&['A','S'].includes(status);
+   if(!valid){if(!featureTouched.has(f.cell))changes[f.cell]='0';}
+   else if(!featureTouched.has(f.cell))changes[f.cell]='1';
+   continue;
+  }
+  if(nonAlphaActive()&&['AECC','AECH','AIL'].includes(code))continue;
   if(v52.complimentary.has(code)){
    if(status==='X'){changes[f.cell]='0';featureTouched.delete(f.cell)}
    else if(status&&status!=='X'&&!featureTouched.has(f.cell))changes[f.cell]='1';
@@ -839,7 +860,7 @@ function renderFeatures(){
   const combined=!!(fan&&light&&f.code==='CFO-A');
   if(fan&&light&&f.code==='CLO-A')continue;
   const line=document.createElement('div');line.className='feature-line';let addr=document.createElement('span');addr.textContent=f.cell;addr.className='addr';let code=document.createElement('span');code.textContent=f.code;code.className='fcode';let desc=document.createElement('div');desc.className='fdesc';desc.textContent=window.SPEC_PROOFREAD?.(f.vi||f.code)??(f.vi||f.code);let en=document.createElement('small');en.textContent=window.SPEC_PROOFREAD?.(f.en||'')??(f.en||'');desc.append(en);appendFeatureVisual(desc,window.SPEC_V52_FEATURES?.canonical(f.code)||f.code);
-  let chk=document.createElement('input');chk.type='checkbox';chk.dataset.cell=f.cell;chk.checked=String(changes[f.cell]??f.apply)==='1'||String(changes[f.cell]??f.apply).toLowerCase()==='true';const optResult=f.virtual?null:featureEngine?.safe('SpecForm','E'+f.cell.slice(1));const manualOption=window.SPEC_V52_FEATURES?.status($('model').value,f.code,currentValue($('model').value==='MR'?'D21':'D22'),db);const dynamicOption=manualOption|| (optResult?.ok?optResult.value:f.option);let disabled=String(dynamicOption).trim().toUpperCase()==='X';
+  let chk=document.createElement('input');chk.type='checkbox';chk.dataset.cell=f.cell;chk.checked=String(changes[f.cell]??f.apply)==='1'||String(changes[f.cell]??f.apply).toLowerCase()==='true';const optResult=f.virtual?null:featureEngine?.safe('SpecForm','E'+f.cell.slice(1));const manualOption=window.SPEC_V52_FEATURES?.status($('model').value,f.code,currentValue($('model').value==='MR'?'D21':'D22'),db);let dynamicOption=manualOption|| (optResult?.ok?optResult.value:f.option);if(mrSpecialActive()){const rule=mrNAFeatureRule(f.code,currentValue('D21'));dynamicOption=mrNAGroupFeatureStatus(f.code,currentValue('D21'))??(rule==='X'&&['A','S'].includes(manualOption)&&f.code!=='HMS'?manualOption:(rule||'A'));}let disabled=String(dynamicOption).trim().toUpperCase()==='X';
   if(combined){
    code.textContent='CFO-A / CLO-A';desc.replaceChildren(document.createTextNode('Tự động tắt quạt và đèn phòng thang'));en.textContent='Car Fan and Lighting Automatic Shut-off';desc.append(en);
    chk.checked=featureIsSelected(fan)&&featureIsSelected(light);chk.indeterminate=featureIsSelected(fan)!==featureIsSelected(light);
@@ -887,13 +908,17 @@ function renderFeatures(){
    line.title=itvEnabled?'':'Yêu cầu bật tính năng ITV / ITV must be selected first';
   }
   if($('model').value==='MRL'&&fCode==='AIL'&&!window.SPEC_HALL_LANTERN?.any(changes))disabled=true;
+  if(specialActive()){const rule=specialFeatureStatus(fCode);if(rule!==null)disabled=rule==='X';else if(!['ACC','AIL'].includes(fCode))disabled=false;}
+  if(specialActive()&&fCode==='PCNV')disabled=false;
+  if(mrSpecialActive()&&fCode!=='ACC')disabled=String(dynamicOption).toUpperCase()==='X';
   if($('model').value==='MRL'&&fCode==='SETS-L'&&disabled&&chk.checked){
     // Source Q472 disallows SETS-L at 60 m/min. Clear a stale selection
     // inherited from an earlier speed so D520 cannot remain FALSE with a
     // disabled checkbox that the user cannot untick.
     changes[f.cell]='0';featureTouched.delete(f.cell);chk.checked=false;
   }
-  chk.disabled=disabled;if(chk.checked&&!disabled)line.classList.add('feature-line-selected');if(disabled)line.classList.add('x');chk.onchange=()=>{
+  const mrGroupStandard=mrSpecialActive()&&MR_NA_GROUP_FEATURES.has(fCode)&&mrNAGroupFeatureStatus(fCode,currentValue('D21'))==='S';
+  chk.disabled=disabled||mrGroupStandard;if(mrGroupStandard)line.title='Standard';if(chk.checked&&!disabled)line.classList.add('feature-line-selected');if(disabled)line.classList.add('x');chk.onchange=()=>{
    const code=window.SPEC_V52_FEATURES?.canonical(f.code)||f.code;
    if($('model').value==='MRL'&&code==='FHL'&&!chk.checked&&window.SPEC_HALL_LANTERN?.any(changes)){
      chk.checked=true;changes[f.cell]='1';status('FHL phải đi kèm Hall Lantern đã chọn / FHL is required while lanterns are selected.');return;
@@ -932,6 +957,8 @@ function renderFeatures(){
   if(['FE','FE-C30','ITP','ITV','AECC','AECH','AIL'].includes(code)){
      if(code==='ITP'&&!chk.checked)delete changes[itpCell()];renderFeatures();
    }
+   if(specialActive()){specialRefresh(true);refreshMRLDecorationMaximum();}
+   if(mrSpecialActive()){if(code==='DOAS')renderFeatures();mrSpecialRefresh(true);}
    invalidateCheck();status('Đã cập nhật Feature / Feature updated. Vui lòng chạy lại Check Spec.');
   };
   let op=document.createElement('span');op.className='option';op.textContent=dynamicOption;let suggest=document.createElement('span');suggest.className='suggest';suggest.textContent=f.suggestion;line.append(addr,code,desc,chk,op,suggest);if(f.code==='ITP'&&chk.checked&&!chk.disabled)renderITPOptions(line);main.append(line);
@@ -1020,6 +1047,8 @@ function mrlCeilingHeightTransition(previous,next,value){
  return to.includes(v)?v:to[0];
 }
 function workbookChoices(field,engine=null){
+ const mr=mrSpecialChoices(field);if(mr!==null)return mr;
+ const sp=specialChoices(field);if(sp!==null)return sp;
  // Full SUS-HL is a global finish choice, not a prohibition on local SUS304 doors.
  if(field.name==='K22_SUSType')return ['SUS Standard','SUS304'];
  if($('model').value==='MRL'){
@@ -1133,7 +1162,7 @@ function workbookChoices(field,engine=null){
  // Apply the same group rule as Check Spec, without relaxing workbook eligibility.
  if(/^K36_PIV(?:TopFloor|MainFloor|OtherFloor)$/.test(field.name)){
    const model=$('model').value,group=String(currentValue(model==='MR'?'D21':'D22')??'').trim();
-   list=list.filter(v=>!/^PIV/i.test(String(v).trim())||window.SPEC_PIV_RULES.allowed(model,group,v));
+   if(!nonAlphaActive())list=list.filter(v=>!/^PIV/i.test(String(v).trim())||window.SPEC_PIV_RULES.allowed(model,group,v));
  }
  if($('model').value==='MRL'&&/^K36_PIH_PID(?:TopFloor|MainFloor|OtherFloor)$/.test(field.name)){
    const floor=field.name.slice('K36_PIH_PID'.length),piv=current.fields.find(f=>f.name==='K36_PIV'+floor);
@@ -1143,7 +1172,7 @@ function workbookChoices(field,engine=null){
  if($('model').value==='MRL'&&/^K36_HBV(?:TopFloor|MainFloor|OtherFloor)$/.test(field.name))list=window.SPEC_MRL_HBV_TOP.choices(currentValue('D26'),list,field.name.slice('K36_HBV'.length));
  return [...new Set(list.map(v=>String(v??'').trim()).filter(Boolean))];
 }
-function hasDropdown(field){return Boolean(field.validation||supplementalListSources[field.name]||(field.options||[]).length||field.cell==='D23'&&$('model').value==='MRL'||field.name==='K18_CarJJ'&&$('model').value==='MRL')}
+function hasDropdown(field){if(mrSpecialActive()&&['D29','D30'].includes(field.cell))return false;if(mrSpecialActive()&&mrSpecialChoices(field)!==null)return true;if(specialActive()&&['D11','D13','D14','D15','D16','D17','D22','D23','D30','D31','D32','D41','D43','D46','D49','D52','D54','D55','D58','D59','D60','D61','D64','D65','D66','D84','E71','E72','E73','E74'].includes(field.cell))return true;return Boolean(field.validation||supplementalListSources[field.name]||(field.options||[]).length||field.cell==='D23'&&$('model').value==='MRL'||field.name==='K18_CarJJ'&&$('model').value==='MRL')}
 // Persist the displayed, source-authorized paint code before validation and export.
 function syncPaintInputs(){
  const model=$('model').value;
@@ -1177,14 +1206,14 @@ function syncLandingPaintFromCar(previous){
 
 function refreshR160Inputs(){
  if($('model').value!=='MRL')return;
- const hl=activeInput('D30'),bn=String(currentValue('D41'))==='BN1';
+ const hl=activeInput('D30'),bn=!specialActive()&&String(currentValue('D41'))==='BN1';
  if(hl){const title=hl.closest('.spec-row')?.querySelector('.spec-row-title');if(title)title.textContent=bn?'HC – Chiều cao trần thô / Canopy height':'HL – Cao / Height';
   const label=hl.closest('.field')?.querySelector('.nm');if(label)label.textContent=bn?'HC – Chiều cao trần thô / Canopy height':'HL – Cao / Height';
   hl.setAttribute('aria-label',bn?'HC – Chiều cao trần thô / Canopy height':'HL – Cao / Height');
-  if(bn&&hl.tagName==='SELECT'){let v=String(currentValue('D30'));if(!['2200','2300'].includes(v)){v=['2250','2260','2500'].includes(v)?'2300':'2200';changes.D30=v;}hl.replaceChildren(new Option('2400', '2200'),new Option('2500','2300'));hl.value=v;changes.D30=v;hl.disabled=false;delete hl.dataset.cfLocked;hl.closest('.field')?.classList.remove('cf-locked','locked');}
+  if(!specialActive()&&bn&&hl.tagName==='SELECT'){let v=String(currentValue('D30'));if(!['2200','2300'].includes(v)){v=['2250','2260','2500'].includes(v)?'2300':'2200';changes.D30=v;}hl.replaceChildren(new Option('2400', '2200'),new Option('2500','2300'));hl.value=v;changes.D30=v;hl.disabled=false;delete hl.dataset.cfLocked;hl.closest('.field')?.classList.remove('cf-locked','locked');}
  }
  const original=activeInput('D19');if(!original)return;
- const gate=String(currentValue('D16'))==='1D-2G',box=original.closest('.field');if(!box)return;
+ const gate=/2G$/.test(String(currentValue('D16'))),box=original.closest('.field');if(!box)return;
  let wrap=box.querySelector('.r160-gate-floors');
  if(!wrap){wrap=document.createElement('div');wrap.className='r160-gate-floors';wrap.style.cssText='display:grid;gap:5px;width:100%';
   for(const side of ['FRONT','REAR']){const line=document.createElement('div');line.style.cssText='display:grid;grid-template-columns:60px minmax(0,1fr);align-items:center;gap:6px';const label=document.createElement('label');label.textContent=side==='FRONT'?'Front':'Rear';const inp=document.createElement('input');inp.type='text';inp.dataset.cell='D19_'+side;inp.id='spec-D19_'+side;inp.setAttribute('aria-label','Tầng phục vụ – '+label.textContent);inp.placeholder='Tên tầng, cách nhau bằng dấu phẩy';label.htmlFor=inp.id;line.append(label,inp);wrap.append(line);
@@ -1205,10 +1234,10 @@ function syncDropdownOptions(){
   // v5.8.157: the group selector owns the filtered MR D13 options.
   if($('model').value==='MR'&&f.name==='K5_Capacity'&&document.getElementById('mr-capacity-group'))continue;
   // Side-drop filtering is handled separately and must retain its capacity limits.
-  if(f.cell==='D23'&&$('model').value==='MRL')continue;
+  if(f.cell==='D23'&&($('model').value==='MRL'||mrSpecialActive()))continue;
   if(f.cell===window.SPEC_EMER_DOOR.cell($('model').value))continue;
   let opts=workbookChoices(f,engine),old=String(currentValue(f.cell)??'');
-  if($('model').value==='MRL'&&f.cell==='D30'&&['2400','2500'].includes(old)&&mrlCeilingHeights(currentValue('D41'))){old=mrlCeilingHeightTransition('BN1',currentValue('D41'),old);changes.D30=old;el.value=old;}
+  if(!specialActive()&&$('model').value==='MRL'&&f.cell==='D30'&&['2400','2500'].includes(old)&&mrlCeilingHeights(currentValue('D41'))){old=mrlCeilingHeightTransition('BN1',currentValue('D41'),old);changes.D30=old;el.value=old;}
   if((f.cell==='D14'||f.cell==='D16')&&$('model').value==='MRL'){
    // The dynamic formulas in SpecForm are authoritative; if unavailable,
    // keep the last known Workbook-compatible options rather than a free text box.
@@ -1223,12 +1252,13 @@ function syncDropdownOptions(){
     el.classList.add('dirty');
    }
   }
+  if(nonAlphaActive()&&!opts.length&&old)opts=[...new Set([...specialOriginalOptions(f.cell),old])];
   const before=[...el.options].map(o=>o.value);
   const isJJ=$('model').value==='MRL'&&f.name==='K18_CarJJ';
   if(before.length===opts.length&&before.every((v,i)=>v===opts[i]) &&
      (!isJJ||[...el.options].every((op,i)=>op.textContent===jjOptionText(opts[i]))))continue;
   el.replaceChildren();
-  for(const v of opts){const op=document.createElement('option');op.value=v;op.textContent=isJJ?jjOptionText(v):v;el.append(op)}
+  for(const v of opts){const op=document.createElement('option');op.value=v;op.textContent=isJJ?jjOptionText(v):f.name==='K13_Operation'?sigmaControlLabel(v):v;el.append(op)}
   if(!opts.length){
    const op=document.createElement('option');op.value='';op.textContent='Không áp dụng';el.append(op);
    if(old&&Object.prototype.hasOwnProperty.call(changes,f.cell))changes[f.cell]='';
@@ -1237,7 +1267,7 @@ function syncDropdownOptions(){
   // Do not silently replace an invalid technical specification with a convenient
   // default: keep the original as an invalid visible choice so Check Spec can flag it.
   if(old&&!opts.includes(old)){
-   const invalid=document.createElement('option');invalid.value=old;invalid.textContent=old+' (không hợp lệ)';
+   const invalid=document.createElement('option');invalid.value=old;invalid.textContent=(f.name==='K13_Operation'?sigmaControlLabel(old):old)+' (không hợp lệ)';
    invalid.dataset.invalid='true';el.prepend(invalid);
   }
   el.value=old&&[...el.options].some(x=>x.value===old)?old:(opts[0]||'');
@@ -1582,13 +1612,13 @@ function row(field,displayName='',compact=false){
  if(summaryQty){input.type='number';input.min='1';input.step='1';}
  input.dataset.cell=field.cell;input.id='spec-'+field.cell;
  name.htmlFor=input.id;
- let value=String((restoringSingleDraft?changes[field.cell]:undefined)??field.value??'');
+ let value=String((restoringSingleDraft||nonAlphaActive()?changes[field.cell]:undefined)??field.value??'');
  if(input.tagName==='SELECT'){
   const options=[...choices.map(String)];if(value&&!choices.includes(value)&&!field.validation&&!supplementalListSources[field.name])options.unshift(value);
   if(!options.length)options.push('');
   for(const option of [...new Set(options)]){const opt=document.createElement('option');opt.value=option;
    const mrlHandrailNames={'No':'No','3 pcs on 3 walls':'Three side walls','2 pcs on both side walls':'Both side walls','1 pc on rear wall':'Rear wall'};
-   opt.textContent=$('model').value==='MRL'&&field.cell==='D65'?(mrlHandrailNames[option]||option):(window.SPEC_PROOFREAD?.(option||'— Chọn / Select —')??(option||'— Chọn / Select —'));input.append(opt)}
+   opt.textContent=$('model').value==='MRL'&&field.cell==='D65'?(mrlHandrailNames[option]||option):(window.SPEC_PROOFREAD?.(option||'— Chọn / Select —')??(option||'— Chọn / Select —'));if(field.name==='K13_Operation')opt.textContent=sigmaControlLabel(option);input.append(opt)}
  }else input.placeholder='';
  if(field.cell==='C7'){
   value=String(changes.C7??(field.value==='AAA'?'':field.value??''));
@@ -1598,7 +1628,7 @@ function row(field,displayName='',compact=false){
  }
  // MR and MRL Version2: entrance/door height HH is fixed at 2100 mm.
  // Preserve the same SpecForm input for Check Spec and exports; never offer freetext.
- if(field.cell===($('model').value==='MRL'?'D32':'D33')){
+ if(!nonAlphaActive()&&field.cell===($('model').value==='MRL'?'D32':'D33')){
   value='2100';
   if($('model').value==='MRL')changes.D32='2100';
   box.classList.add('locked');
@@ -1610,16 +1640,21 @@ function row(field,displayName='',compact=false){
   input.style.cursor='not-allowed';
  }
  input.value=value;
+ if(mrSpecialActive()&&['D29','D30'].includes(field.cell)){input.type='number';input.min='1';input.step='1';input.title='Nhập kích thước nguyên mm; không bắt buộc bước 50 mm.';}
+ if(specialActive()&&['D28','D29','D35','D33','D34','D36','D37'].includes(field.cell)&&input.tagName==='INPUT'){input.type='number';const carSize=['D28','D29'].includes(field.cell);input.min=carSize?'50':'1';input.step=carSize?'50':'1';if(carSize)input.title='Bước kích thước 50 mm';}
  if($('model').value==='MRL'&&['D18','D19','D20'].includes(field.cell))input.addEventListener('input',refreshMRLFloorLimit);
  input.addEventListener('change',()=>{
    const previousValue=currentValue(field.cell);
    changes[field.cell]=input.value;input.classList.add('dirty');
-   if($('model').value==='MRL'&&field.cell==='D41'&&String(previousValue)!==String(input.value)){
+   if(mrSpecialActive()&&field.cell==='D59'&&input.value==='Special flooring'&&previousValue!==input.value)applyValue('D60','');
+   if(specialActive()&&field.cell==='D55'&&input.value==='Special flooring'&&previousValue!==input.value)applyValue('D56','');
+   if(!specialActive()&&$('model').value==='MRL'&&field.cell==='D41'&&String(previousValue)!==String(input.value)){
     const nextHeight=mrlCeilingHeightTransition(previousValue,input.value,currentValue('D30'));
     applyValue('D30',nextHeight);
    }
-   if($('model').value==='MRL'&&field.cell==='D19'&&String(currentValue('D16'))!=='1D-2G'){changes.D19_ORDER=input.value;delete changes.D19_FRONT;delete changes.D19_REAR;}
+   if($('model').value==='MRL'&&field.cell==='D19'&&!/2G$/.test(String(currentValue('D16')))){changes.D19_ORDER=input.value;delete changes.D19_FRONT;delete changes.D19_REAR;}
    if($('model').value==='MR'&&field.cell==='D45'){
+    if(mrSpecialActive()){/* preserve HL: show the applicable list and report incompatible existing value */}
     if(window.SPEC_CEILING_EXIT.sized('MR',input.value)){changes.FE_C30='1';changes.A93='0';featureTouched.add('FE_C30');}
     renderFeatures();
    }
@@ -1647,7 +1682,7 @@ function row(field,displayName='',compact=false){
    }
    if(['MR','MRL'].includes($('model').value))refreshTwoStopTravelWarning();
    if(field.name==='K5_Capacity')capacityUpdate(input.value);
-   if($('model').value==='MR'&&field.name==='K36_FireproofDoor'){
+   if($('model').value==='MR'&&!mrSpecialActive()&&field.name==='K36_FireproofDoor'){
     const row=selectedCapacity(),fire=/EN81\s*[-–]?\s*58\s*\(II\)/i.test(input.value);
     for(const [cell,key] of [['D34','AH'],['D35','BH']]){
       const lo=Number(row[key+'-CWT1'+(fire?'-FIRE':'')]);
@@ -1656,7 +1691,7 @@ function row(field,displayName='',compact=false){
     }
    }
 
-   if($('model').value==='MRL'&&['D13','D16'].includes(field.cell)){
+   if(!specialActive()&&$('model').value==='MRL'&&['D13','D16'].includes(field.cell)){
     const opts=allowedObservationCodes();
     if(!opts.includes(String(currentValue('D14')))&&String(currentValue('D14'))!=='No')applyValue('D14','No');
    }
@@ -1714,7 +1749,7 @@ function row(field,displayName='',compact=false){
     autoFillHallSiblingFields(field);
     if($('model').value==='MRL')syncDropdownOptions();
    }
-   if(field.name==='K0_Qty')refreshHallQuantities();
+   if(field.name==='K0_Qty')refreshHallQuantities();if(specialActive()&&['D59','D60','D61','D22'].includes(field.cell))renderFeatures();
    refreshNY40CopChoices();
    refreshSideDrop();
    refreshLocks();
@@ -1736,6 +1771,8 @@ function row(field,displayName='',compact=false){
    if(field.name==='K13_Operation'){refreshGroupControlPreview();refreshHallQuantities();}
    if($('model').value==='MRL'&&field.cell==='D14'){syncObservationButton(input);if(/^NY-40/i.test(String(input.value||'')))openNy40Popup(input.value);}
    if($('model').value==='MRL'&&['D36','D37'].includes(field.cell))refreshMRLOverheadMinimum(false);
+   if(specialActive()){specialRefresh(field.name==='K5_Capacity'?'preset':false);refreshMRLDecorationMaximum();}
+   if(mrSpecialActive()){if(field.cell==='D16')renderFeatures();mrSpecialRefresh(field.name==='K5_Capacity'?'preset':false);}
    invalidateCheck();status('Đã thay đổi thông số. Cần chạy lại Check Spec.');
  });
  if($('model').value==='MRL'&&field.cell==='D14'){
@@ -1815,6 +1852,7 @@ function refreshMRBedShaftNotes(){
 // Reset shaft suggestions only on explicit configuration changes; ordinary validation
 // and restoration of saved projects must preserve the actual entered shaft size.
 function refreshMRLShaftMinimum(updateDimensions=false){
+ if(specialActive()){specialRefresh(updateDimensions);return;}
  if($('model').value!=='MRL'||!window.SPEC_CWT_ENGINE||!window.SpecExcelSourceEngine)return;
  const db=workbookEngineData();if(!db)return;
  const calc=new window.SpecExcelSourceEngine.SourceEngine(db,changes);
@@ -1853,6 +1891,7 @@ function getMRLVerticalResult(){if($('model').value!=='MRL')return null;return w
 // Advisory calculation only: use actual G11L1 values with SETS-L selected.
 // Never auto-select SETS-L or claim a reduction for unsupported combinations.
 function mrlSETSSavingAdvice(){
+ if(specialActive())return null;
  if($('model')?.value!=='MRL')return null;
  const input=mrlVerticalInput();
  if(input.setsL||Number(input.speed)===60)return null;
@@ -1873,6 +1912,7 @@ function mrlSETSSavingAdvice(){
 // OH/PD is insufficient without SETS-L but satisfies BOTH minima with SETS-L.
 // The new proposal is a preview; selecting the feature remains a user action.
 function mrlSETSLCorrectiveAdvice(){
+ if(specialActive())return null;
  if($('model')?.value!=='MRL')return null;
  const input=mrlVerticalInput();
  if(input.setsL||Number(input.speed)===60)return null;
@@ -1917,6 +1957,7 @@ function mountMRLVerticalOptions(root){
 // Minima come from the same SpecForm F36/F37 formulas as exported workbook.
 // Auto-raise on source configuration change only; never overwrite a larger manual value.
 function refreshMRLOverheadMinimum(adjustIfBelow=false){
+ if(specialActive()){window.__mrlG11PanelRefresh?.();specialRefresh(adjustIfBelow);return;}
  if($('model').value!=='MRL')return;
  const r=getMRLVerticalResult();window.__mrlG11PanelRefresh?.();
  // OH is different with/without hoisting beam; PD is independent of beam removal.
@@ -2006,7 +2047,7 @@ function captureMRRoomAllowance(){
  if([ah,am].every(Number.isFinite))mrRoomAllowance.am=am-ah;
  if([bh,bm].every(Number.isFinite))mrRoomAllowance.bm=bm-bh;
 }
-function syncMRMachineRoomFromShaft(shaftCell){
+function syncMRMachineRoomFromShaft(shaftCell){if(mrSpecialActive())return;
  if($('model').value!=='MR')return;
  const pair=shaftCell==='D34'?['D34','D36','am']:shaftCell==='D35'?['D35','D37','bm']:null;
  if(!pair)return;
@@ -2020,6 +2061,9 @@ function syncMRMachineRoomFromShaft(shaftCell){
  applyValue(room,String(updated));
 }
 function capacityUpdate(capacity){
+ if(mrSpecialActive()){mrSpecialPreset();return;}
+ if(specialActive()){specialApplyPreset();return;}
+ if(nonAlphaActive())return;
  let row=current.capacity.find(c=>String(c.EleCapacityName)===capacity);if(!row)return;
  // Mirrors mapped parameters from the base prototype, not yet a complete C# rule port.
  const fireField=current.fields.find(f=>f.name==='K36_FireproofDoor');
@@ -2051,6 +2095,7 @@ function capacityUpdate(capacity){
  applyMRBedDefaults(capacity);
 }
 function allowedObservationCodes(){
+ if(specialActive())return specialChoices({cell:'D14'}).slice(1);
  if($('model').value!=='MRL')return [];
  const cap=String(currentValue('D13')),entrance=String(currentValue('D16'));
  // Table 4.3 Version02: 1D-2G is exclusively NY-40C on P11-CO/P13W-CO.
@@ -2071,6 +2116,7 @@ function ny40PositionChoices(){
  return window.SPEC_NY40_RULES?.allowedForSpec(currentValue('D14'),currentValue('D16'),currentValue('D64'))??null;
 }
 function technicalOptions(field){
+ const sp=specialChoices(field);if(sp!==null)return sp;
  if($('model').value!=='MRL')return field.options||[];
  const cap=String(currentValue('D13')),entrance=String(currentValue('D16'));
  if(field.cell==='D16')return /^(P08|P11|P13|P17D|P21D)/.test(cap)?['1D-1G','1D-2G']:['1D-1G'];
@@ -2215,6 +2261,7 @@ function standardMaterialForCarField(name,value,model){
   const color=colorField?String(currentValue(colorField.cell)||''):'';
   return window.SPEC_EXPORT.ceilingMaterialGrade(model,v,color,currentValue(model==='MR'?'D44':'D40'));
  }
+ if(specialActive()&&/^Colored SUS-HL/i.test(v))return 'SUS304';
  if(!isSUSHLMaterial(v))return '';
  // NY-40 wall finish is not a declaration of steel grade. Keep the advisory.
  if(model==='MRL'&&name==='K23_WallFinish'&&/^NY-?40[A-E]$/i.test(String(currentValue('D14')).trim()))return '';
@@ -2289,6 +2336,7 @@ function refreshCarDesignStates(){
    }
   }
  }
+ if(nonAlphaActive())specialFinishProxy();
 }
 // v5.8.92 — conditional JD (Jamb depth) for G11L1P, independent for main/other floors.
 function mountJambDepthFields(){
@@ -2376,7 +2424,7 @@ function refreshNY40CopChoices(){
  ]){
    const input=activeInput(cell);if(!input||input.tagName!=='SELECT')continue;
    for(const option of input.options){
-     option.disabled=isNY40&&disallow(String(option.value).trim());
+     option.disabled=isNY40&&disallow(String(option.value).trim())&&(!specialActive()||cell==='D61');
    }
    let help=input.closest('.field')?.querySelector('.ny40-cop-hint');
    if(isNY40){
@@ -2397,17 +2445,17 @@ function hallIndicatorCount(code,kind){
 function hallGroupCars(){
  const model=$('model').value;
  const raw=String(currentValue(model==='MR'?'D21':'D22')||'').toUpperCase().trim();
- const hit=raw.match(/(?:^|\D)([1-4])\s*C(?:\D|$)/);
+ const hit=raw.match(nonAlphaActive()?/(?:^|\D)([1-8])\s*C(?:\D|$)/:/(?:^|\D)([1-4])\s*C(?:\D|$)/);
  return hit?Number(hit[1]):1;
 }
 function hallProjectCars(){
  const n=Number(currentValue('D11'));
- return Number.isInteger(n)&&n>=1?Math.min(4,n):hallGroupCars();
+ return Number.isInteger(n)&&n>=1?Math.min(nonAlphaActive()?8:4,n):hallGroupCars();
 }
 function hallQuantityMax(kind,code){
  const cars=hallGroupCars(),displays=hallIndicatorCount(code,kind);
  if(displays===2&&cars>=2)return cars-1;
- return Math.max(1,Math.min(4,cars));
+ return Math.max(1,Math.min(nonAlphaActive()?8:4,cars));
 }
 function hallQuantityDefault(kind,code,max){
  // Only one-indicator call panels take the initial Quantity of lifts (D11).
@@ -2544,7 +2592,7 @@ function mountHallQuantity(item,input,kind){
  // D13, D14 and CWT retain their ORIGINAL nodes/cell addresses for Check Spec and Export.
  // v5.8.158: one-way controlled selection: P > Door > CWT > AA/BB > JJ > exact source row.
  // Original workbook-backed cells remain present (hidden only where a separate filter controls them).
- function mountMRCapacitySelector(root){
+ function mountMRCapacitySelector(root){if(mrSpecialActive())return;
   if($('model').value!=='MR')return;
   const capacity=current.fields.find(f=>f.name==='K5_Capacity');
   if(!capacity)return;
@@ -3000,6 +3048,9 @@ function renderAllSpecRows(){
  if(missing.length)status('Thiếu trường trong giao diện: '+missing.map(x=>x.row).join(', '),'error');
 }
 function invalidateCheck(){
+ if(specialActive())specialRefresh(false);
+ if(mrSpecialActive())mrSpecialRefresh(false);
+ nonAlphaSyncShaft();
  if($('model').value==='MRL')refreshMRLDecorationMaximum();
  window.__lastCheck=null;
  const top=$('check-top');if(top){top.className='check-top partial';top.textContent='Đã thay đổi — cần kiểm tra lại';}
@@ -3107,7 +3158,7 @@ function refreshLeadTime(){
 document.addEventListener('change',()=>queueMicrotask(refreshLeadTime));
 
 document.addEventListener('change',e=>{if(e.target.closest?.('#fields,#features'))queueMicrotask(refreshChildVisibility)},true);
-function load(){ownerFlooring=false;mrlTravelEN8172='No';mrlVerticalBufferCap='No';clearGroupControlPreview();hallManualSelections=new Set();hallAutoSelections=new Set();hallManualQuantities=new Set();featureTouched=new Set();window.__lastCheck=null;if($('check-top')){$('check-top').textContent='Chưa kiểm tra';$('check-top').className='check-top';}if($('check-issues'))$('check-issues').replaceChildren();changes={};let model=$('model').value;current=models[model];restoreHallLanternFromSource();renderAllSpecRows();if(model==='MR')applyValue('D33','2100');setMRDefaultGroupAndFER();const edm=sourceFeatureRows().find(f=>f.code==='EDM');if(edm)changes[edm.cell]='1';setMRLHandrailDefault();if(isMRBedCapacity())applyMRBedDefaults(currentValue('D13'));captureMRRoomAllowance();refreshTwoStopTravelWarning();refreshMRBedShaftNotes();setupSpecialOptions();refreshMRLTravelMinimum();flooringManual=false;updateFlooringWeight(true);syncDropdownOptions();syncLandingFinishFromCar();syncPaintInputs();refreshNY40CopChoices();refreshSideDrop();refreshLocks();refreshDesignHints();updateFinishPreviews();refreshMirrorWeightHint();refreshMRLOverheadMinimum(false);refreshMRLShaftMinimum();renderFeatures();refreshMRLTravelMinimum();refreshGroupControlPreview();refreshHallQuantities();refreshMRLDecorationMaximum();$('numvalid').textContent=current.validations.length;$('numtables').textContent=current.table_count;$('filename').textContent=sourceFiles[model]?.name||modelFiles[model]+' (embedded copy)';status('Đã hiển thị '+(current.layout||layouts[model]).length+' dòng có nội dung trong SpecForm của '+$('model').selectedOptions[0].text+'.\nCheck Spec: tính lại công thức DataTable. Export Excel/A4 theo dữ liệu SpecFormExport, chỉ khi Check Spec PASS.','');refreshLeadTime();}
+function load(){nonAlphaShaftKey=null;ownerFlooring=false;mrlTravelEN8172='No';mrlVerticalBufferCap='No';clearGroupControlPreview();hallManualSelections=new Set();hallAutoSelections=new Set();hallManualQuantities=new Set();featureTouched=new Set();window.__lastCheck=null;if($('check-top')){$('check-top').textContent='Chưa kiểm tra';$('check-top').className='check-top';}if($('check-issues'))$('check-issues').replaceChildren();changes={};let model=$('model').value;current=models[model];restoreHallLanternFromSource();renderAllSpecRows();if(model==='MR')applyValue('D33','2100');setMRDefaultGroupAndFER();const edm=sourceFeatureRows().find(f=>f.code==='EDM');if(edm)changes[edm.cell]='1';setMRLHandrailDefault();if(isMRBedCapacity())applyMRBedDefaults(currentValue('D13'));captureMRRoomAllowance();refreshTwoStopTravelWarning();refreshMRBedShaftNotes();setupSpecialOptions();refreshMRLTravelMinimum();flooringManual=false;updateFlooringWeight(true);syncDropdownOptions();syncLandingFinishFromCar();syncPaintInputs();refreshNY40CopChoices();refreshSideDrop();refreshLocks();refreshDesignHints();updateFinishPreviews();refreshMirrorWeightHint();refreshMRLOverheadMinimum(false);refreshMRLShaftMinimum();renderFeatures();refreshMRLTravelMinimum();refreshGroupControlPreview();refreshHallQuantities();refreshMRLDecorationMaximum();$('numvalid').textContent=current.validations.length;$('numtables').textContent=current.table_count;$('filename').textContent=sourceFiles[model]?.name||modelFiles[model]+' (embedded copy)';status('Đã hiển thị '+(current.layout||layouts[model]).length+' dòng có nội dung trong SpecForm của '+$('model').selectedOptions[0].text+'.\nCheck Spec: tính lại công thức DataTable. Export Excel/A4 theo dữ liệu SpecFormExport, chỉ khi Check Spec PASS.','');refreshLeadTime();}
 
 function issueDetails(raw){
  const m=/^([A-Z]{1,3}\d+):\s*(.*)$/.exec(raw);
@@ -3130,7 +3181,7 @@ function focusIssue(cell){
  const feature=sourceFeatureRows().find(x=>x.cell===cell||(x.code==='ITP'&&cell===('H'+x.cell.slice(1))));
  if(feature&&activeFeatureTable!==feature.table){activeFeatureTable=feature.table;renderFeatures()}
  const candidates=Array.from(document.querySelectorAll('[data-cell]')).filter(x=>x.dataset.cell===cell);
- const input=candidates.find(x=>x.getClientRects().length&&getComputedStyle(x).visibility!=='hidden')||candidates[0];
+ const input=document.getElementById('special-family-'+cell)||candidates.find(x=>x.getClientRects().length&&getComputedStyle(x).visibility!=='hidden')||candidates[0];
  if(!input)return false;
  const section=input.closest('.spec-section,.features-panel');
  // Reveal the destination if a section has been collapsed elsewhere.
@@ -3238,6 +3289,7 @@ function evaluateMRLDecoration(){
  return window.SPEC_MRL_V02_DECOR.validate(currentValue,mrlDecorationFeatureSelected);
 }
 function refreshMRLDecorationMaximum(){
+ 
  if($('model').value!=='MRL')return;
  const hint=$('mrl-decor-maximum');if(!hint)return;
  let r;
@@ -3252,6 +3304,7 @@ function refreshMRLDecorationMaximum(){
  hint.classList.toggle('unavailable',r?.state!=='ready');
  hint.classList.toggle('overlimit',!!r?.overweightFlooring||!!r?.errors?.some(x=>x.id==='MRL_V02_DECOR!Maximum'));
  hint.title=r?.reason||'Chưa xác định được kết quả theo Technical Study G11L1';
+ if(specialActive())specialCeilingNotice(specialResult(),r);
 }
 // G11L1 MRL Version 2: removal of the hoisting beam is an acceptable
 // conditional design outcome, not an OH failure. Keep any independent
@@ -3263,6 +3316,8 @@ function classifyMRLHoistingBeamOH(actual,remain,removed){
  return 'fail';
 }
 function check(){
+ if(mrSpecialActive())return mrSpecialCheck();
+ if(specialActive())return specialCheck();
  const model=$('model').value;
  ensureITPDefault(sourceFeatureRows());
  syncPaintInputs();
@@ -3536,7 +3591,7 @@ function renderSourceCheck(result){
   if(String(err.id).startsWith('JD!'))name='Chiều rộng khung bao bản rộng (JD) — '+(cell==='JD_MAIN'?'Tầng chính':'Tầng khác');
   if(String(err.id)==='MR!DecorationWeightMaximum')name=String(err.message||'');
   // MR: show an actionable COP position error for Front -> Side.
-  if($('model').value==='MR'&&cell==='D64'&&String(currentValue('D64')).trim().toLowerCase()==='front')name='Lỗi vị trí bảng điều khiển, cần chuyển từ Front → Side';
+  if($('model').value==='MR'&&cell==='D64'&&String(currentValue('D64')).trim().toLowerCase()==='front')name=mrSpecialActive()?'Vị trí bảng điều khiển (COP)':'Lỗi vị trí bảng điều khiển, cần chuyển từ Front → Side';
   if($('model').value==='MRL'&&cell==='D65')name='Tay vịn – Số lượng / Vị trí';
   if(cell==='MAIN_FLOOR_NAME')name='Tên tầng chính (Main floor)';
   if(String(err.id)==='ITP!Required')name='Vui lòng chọn loại ITP';
@@ -3634,10 +3689,11 @@ function projectExportName(value){
  return name||'Specification';
 }
 async function buildFinalExport(includeTechDetails=Boolean($('export-tech-details')?.checked),onlyVi=Boolean($('only-vi')?.checked),compactHidden=false){
+  
   const model=$('model').value,db=workbookEngineData();
   ensureITPDefault(sourceFeatureRows());
   // Source validation MUST pass before any export side effect.
-  const evaluation=window.SPEC_EXPORT.exportModel(model,changes,db,model==='MRL'?()=>{check();return window.__lastCheck;}:undefined);
+  const evaluation=window.SPEC_EXPORT.exportModel(model,changes,db,(model==='MRL'||mrSpecialActive())?()=>{check();return window.__lastCheck;}:undefined);
   // Optional presentation-only detail rows; defaults OFF for both models.
   evaluation.automaticOperation=window.SPEC_EXPORT.automaticOperationFeatures(model,currentValue('D26'),mrlVerticalBufferCap);
   evaluation.includeTechDetails=includeTechDetails; evaluation.onlyVi=onlyVi; evaluation.compactHidden=compactHidden;
@@ -3662,7 +3718,7 @@ function canExportBriefly(){
   // Only MRL Version02 requires the decoration limit to be checked in addition
   // to the existing source check. The same validation is used on the Check Spec
   // button and before Excel/PDF export, so an over-limit input cannot bypass it.
-  if(model==='MRL'){
+  if(model==='MRL'||mrSpecialActive()){
    check();
    if(window.__lastCheck?.status==='PASS')return true;
    alert('Spec chưa đạt hoặc Maximum Decoration Weight chưa được xác minh. Vui lòng xem Check Spec.');
@@ -3688,7 +3744,7 @@ async function exportFinalExcel(){
 // R107: optional read-only graphics. Only loaded on explicit preview or single MRL PDF export.
 // Renderer compatibility is based on its public API, not exact release equality.
 // A newer compatible engine may be served during a GitHub Pages deployment.
-const DESIGN_ENGINE_REVISION='R174M101';
+const DESIGN_ENGINE_REVISION='R174M119';
 const DESIGN_ENGINE_API=1;
 let designPreviewLoading;
 function loadDesignPreview(){
@@ -3709,7 +3765,7 @@ function loadDesignPreview(){
  }
  return designPreviewLoading;
 }
-function designSnapshot(){const features=sourceFeatureRows().filter(featureIsSelected);const values={_mainFloor:mainFloorName(changes.MAIN_FLOOR_NAME),_itpType:String(currentValue(itpCell())),_itp:features.some(f=>/^ITP$/i.test(f.code)),_fer:features.some(f=>/^FER$/i.test(f.code)),_fe:features.some(f=>/^(?:FE|FE[- ]C30|FE[- ]?HK)$/i.test(f.code)),_model:$('model').value,_floor:window.SPEC_GRANITE.get(),_hallManual:[...hallManualSelections],_hallAuto:[...hallAutoSelections],_sdeOne:sourceFeatureRows().some(f=>/^SDE - One Side$/i.test(f.code)&&featureIsSelected(f)),_sdeBoth:sourceFeatureRows().some(f=>/^SDE - Both Sides$/i.test(f.code)&&featureIsSelected(f))};for(const cell of ['C7','C8','HL_MAIN','HL_OTHER','HL_TOP','JD_MAIN','JD_OTHER',...Array.from({length:75},(_,i)=>'D'+(i+10)),...Array.from({length:15},(_,i)=>'E'+(i+70)),...Array.from({length:15},(_,i)=>'F'+(i+70))])values[cell]=activeInput(cell)?.value??currentValue(cell);for(const [key,value] of Object.entries(changes))if(/^HALL_QTY_/.test(key))values[key]=value;return values;}
+function designSnapshot(){const features=sourceFeatureRows().filter(featureIsSelected);const values={_nonAlpha:nonAlphaActive(),_mainFloor:mainFloorName(changes.MAIN_FLOOR_NAME),_itpType:String(currentValue(itpCell())),_itp:features.some(f=>/^ITP$/i.test(f.code)),_fer:features.some(f=>/^FER$/i.test(f.code)),_fe:features.some(f=>/^(?:FE|FE[- ]C30|FE[- ]?HK)$/i.test(f.code)),_model:$('model').value,_floor:window.SPEC_GRANITE.get(),_hallManual:[...hallManualSelections],_hallAuto:[...hallAutoSelections],_sdeOne:sourceFeatureRows().some(f=>/^SDE - One Side$/i.test(f.code)&&featureIsSelected(f)),_sdeBoth:sourceFeatureRows().some(f=>/^SDE - Both Sides$/i.test(f.code)&&featureIsSelected(f))};for(const cell of ['C7','C8','HL_MAIN','HL_OTHER','HL_TOP','JD_MAIN','JD_OTHER',...Array.from({length:75},(_,i)=>'D'+(i+10)),...Array.from({length:15},(_,i)=>'E'+(i+70)),...Array.from({length:15},(_,i)=>'F'+(i+70))])values[cell]=activeInput(cell)?.value??currentValue(cell);for(const [key,value] of Object.entries(changes))if(/^HALL_QTY_/.test(key)||(mrSpecialActive()&&/^MR_NA_/.test(key)))values[key]=value;return values;}
 async function exportInteriorPdf(){
  const buttons=['desktop-export-cabin','m-cabin'].map(id=>$(id)).filter(Boolean);
  if(buttons.some(b=>b.disabled))return;
