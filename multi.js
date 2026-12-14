@@ -935,7 +935,7 @@ function checkPopup(title,failures=[],canExport=false){
    body.append(node);
   }
  }
- if(canExport)body.append(make('p',cars.map(c=>c.name).join(' · ')+' · '+(el('only-vi').checked?'Song ngữ Anh – Việt':'Tiếng Việt')+(el('export-tech-details').checked?' · Có trích xuất chi tiết':'')+(el('no-feature-description').checked?' · Không diễn giải tính năng':'')+' · A3 ngang · Chọn định dạng xuất'));
+ if(canExport)body.append(make('p',cars.map(c=>c.name).join(' · ')+' · '+(el('only-vi').checked?'Song ngữ Anh – Việt':'Tiếng Việt')+(el('export-tech-details').checked?' · Có trích xuất chi tiết':'')+(el('no-feature-description').checked?' · Không diễn giải tính năng':'')+(el('summary-unmerge').checked?' · Unmerge':'')+' · A3 ngang · Chọn định dạng xuất'));
  if(canExport){const label=make('label');label.style.display='block';const check=make('input');check.type='checkbox';check.id='r122-design-export';check.checked=true;label.append(check,document.createTextNode(' Xuất kèm phối cảnh thiết kế (PDF)'));const {wrap,select:floor}=window.SPEC_GRANITE.picker('r122-design-floor');body.append(label,wrap);check.onchange=()=>floor.disabled=!check.checked;}
  if(canExport||failures.some(f=>cars.includes(f.car)))appendLeadTimeResults(body);
  for(const id of ['confirmExport','confirmPdf','exportOrientation'])el(id).hidden=!canExport;
@@ -1025,7 +1025,7 @@ async function run(format){
 
   for(const car of cars){
    const controlKey=control(car),model=car.model;
-   try{book.push({bankLabel:!car.group&&internalBanks([car],groupFields.get(car)?.find(f=>f.key===controlKey)?.value)?internalLabel(car,parseInt(groupFields.get(car).find(f=>f.key===controlKey).value,10),columnCount(car)):'',onlyVi:!el('only-vi').checked,noFeatureDescription:el('no-feature-description').checked,orientation,model,operation:groupFields.get(car)?.find(f=>f.key===controlKey)?.value,name:car.name,hoistwayPartition:car.hoistwayPartition===true,ownerFlooring:car.ownerFlooring===true,groupLabel:car.group?groupLabel(car,c=>Number(groupFields.get(c)?.find(f=>f.key==='D11')?.value)):'',commercialExpanded,commercial:commercialValues(car),location:car.location.text,locationId:locationId(car),hasLocations:cars.some(c=>c.location.text),groupId:car.group?cars.indexOf(car.group[0]):null,servedFloors:groupFields.get(car)?.find(f=>f.key===floors(car)||f.sourceCell===floors(car))?.value,stopCount:Number(groupFields.get(car)?.find(f=>f.key===stops(car))?.value),liftCount:Number(groupFields.get(car)?.find(f=>f.key==='D11')?.value),twoGate:groupFields.get(car)?.some(f=>f.key==='D19_FRONT')||false,rows:await request(car,'pairRows',{includeTechDetails:el('export-tech-details').checked})})}
+   try{book.push({bankLabel:!car.group&&internalBanks([car],groupFields.get(car)?.find(f=>f.key===controlKey)?.value)?internalLabel(car,parseInt(groupFields.get(car).find(f=>f.key===controlKey).value,10),columnCount(car)):'',onlyVi:!el('only-vi').checked,noFeatureDescription:el('no-feature-description').checked,unmerge:el('summary-unmerge').checked,orientation,model,operation:groupFields.get(car)?.find(f=>f.key===controlKey)?.value,name:car.name,hoistwayPartition:car.hoistwayPartition===true,ownerFlooring:car.ownerFlooring===true,groupLabel:car.group?groupLabel(car,c=>Number(groupFields.get(c)?.find(f=>f.key==='D11')?.value)):'',commercialExpanded,commercial:commercialValues(car),location:car.location.text,locationId:locationId(car),hasLocations:cars.some(c=>c.location.text),groupId:car.group?cars.indexOf(car.group[0]):null,servedFloors:groupFields.get(car)?.find(f=>f.key===floors(car)||f.sourceCell===floors(car))?.value,stopCount:Number(groupFields.get(car)?.find(f=>f.key===stops(car))?.value),liftCount:Number(groupFields.get(car)?.find(f=>f.key==='D11')?.value),twoGate:groupFields.get(car)?.some(f=>f.key==='D19_FRONT')||false,rows:await request(car,'pairRows',{includeTechDetails:el('export-tech-details').checked})})}
    catch(e){failures.push({car,errors:[e.message]})}
   }
   if(failures.length){window.SPEC_PDF_PREVIEW.close(preview);await reportErrors(failures);main.inert=false;await checkPopup('Check Spec · Cần sửa lỗi',failures);return}
@@ -1101,7 +1101,7 @@ function validateSummaryDraft(d){
 async function saveSummaryDraft(){
  const inputs=await Promise.all(cars.map(c=>request(c,'draft')));
  const d={format:'SpecWebTool.summary',version:1,model,project:[...project],onlyVi:!el('only-vi').checked,
-  details:el('export-tech-details').checked,noFeatureDescription:el('no-feature-description').checked,commercialExpanded,groups:summaryDraftGroups(),selected:cars.indexOf(current()),
+  details:el('export-tech-details').checked,noFeatureDescription:el('no-feature-description').checked,unmerge:el('summary-unmerge').checked,commercialExpanded,groups:summaryDraftGroups(),selected:cars.indexOf(current()),
   cars:cars.map((c,i)=>({name:c.name,hoistwayPartition:c.hoistwayPartition===true,ownerFlooring:c.ownerFlooring===true,commercial:commercialValues(c),location:c.location.text,locationId:locationId(c),input:inputs[i]}))};
  const name=await request(cars[0],'draftName',project.get('C7')||'Cong trinh');
  const url=URL.createObjectURL(new Blob([JSON.stringify(d,null,2)],{type:'application/json'}));
@@ -1128,7 +1128,7 @@ async function openSummaryDraft(file){
  const selected=Number.isInteger(d.selected)&&cars[d.selected]?d.selected:0;
  refreshColumnSelector(selected);section='I';detail=false;
  el('overview').hidden=false;el('featureGroup').value='all';el('featureGroup').hidden=true;
- el('diff').checked=false;el('search').value='';el('only-vi').checked=!d.onlyVi;el('export-tech-details').checked=d.details;el('no-feature-description').checked=d.noFeatureDescription===true;
+ el('diff').checked=false;el('search').value='';el('only-vi').checked=!d.onlyVi;el('export-tech-details').checked=d.details;el('no-feature-description').checked=d.noFeatureDescription===true;el('summary-unmerge').checked=d.unmerge===true;
  document.querySelectorAll('nav.sections button').forEach(btn=>btn.classList.toggle('active',btn.textContent===sections.I));
  lastFailures=[];clearErrorMarks();draw();status('Chưa kiểm tra');
  el('draft-feedback').textContent='Đã mở '+file.name+' · '+cars.length+' cột thang.';

@@ -420,7 +420,7 @@ function groupSheet(template,cars,featureNotes,wideExcel=false){
   const texts=lower.values.filter(Boolean);
   return !lower.a&&!lower.b&&texts.length>0&&texts.every(v=>/^\s*\(/.test(v));
  }
- let labelEnd=-1,inFeatures=false,basicSection=false;
+ let labelEnd=-1,inFeatures=false,basicSection=false,modelReached=false;
  for(const [index,r] of body.entries()){
   if(r.heading)basicSection=/^\s*I\./i.test(r.a);
   const edges=15^(bilingualBreak(index-1)?4:0)^(bilingualBreak(index)?8:0);
@@ -430,6 +430,9 @@ function groupSheet(template,cars,featureNotes,wideExcel=false){
   const rowNumber=lines.length+1-(cars.some(c=>c.hasLocations||c.location)?1:0)-extraRows;
   const headingCells=()=>[[0,r.a.trim(),total]];
   if(r.heading){line(headingCells(),'section');continue}
+  // Start at the actual Model row (normally row 13), even when location or commercial rows shift it.
+  if(basicSection&&/^(?:Mã hiệu|Model)(?:\s|\(|$)/iu.test(r.a.trim()))modelReached=true;
+  const separate=cars[0].unmerge===true&&modelReached;
   if(featureHeading){line(headingCells(),'feature_heading');continue}
   if(r.compactFeature){
    line([[0,r.a,2,'label',1,15,false,r.compactEnglish?[r.compactEnglish]:[]],...r.values.map((v,i)=>[2+i,v,1,'feature_value'])],'value',true);
@@ -506,7 +509,16 @@ function groupSheet(template,cars,featureNotes,wideExcel=false){
     const qty=/^\s*(\d+)\s*(?:thang\s*(?:\(\s*\d+\s*sets?\s*\))?|sets?)?\s*\.?\s*$/i.exec(value);
     if(qty&&Number.isSafeInteger(Number(qty[1])))value=Number(qty[1]);
    }
-   values.push([2+i,value,j-i,(inFeatures?'feature_':'')+(r.lower||/^\s*\(/.test(r.values[i]||'')?'en':'value'),1,edges,false,r.parts[i],emphasizeIdentity]);i=j;
+   const style=(inFeatures?'feature_':'')+(r.lower||/^\s*\(/.test(r.values[i]||'')?'en':'value');
+   if(separate){
+    // Retain the shared equipment count for grouped fixtures. Do not copy a
+    // scoped feature description into an elevator where it is not supplied.
+    for(let k=i;k<j;k++){
+     const own=scopedCommon&&(r.values[k]==null||!r.values[k].trim()||/^[-—–]$/.test(r.values[k].trim()))?'—':value;
+     values.push([2+k,own,1,style,1,edges,false,r.parts[k],emphasizeIdentity]);
+    }
+   }else values.push([2+i,value,j-i,style,1,edges,false,r.parts[i],emphasizeIdentity]);
+   i=j;
   }
   line(values);
 
