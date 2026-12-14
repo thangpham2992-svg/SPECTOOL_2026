@@ -20,6 +20,8 @@ const images=new Map();function load(f){f=normalize(f);if(!images.has(f))images.
 window.SPEC_GRANITE={names,normalize,label,get:()=>selected,set,picker,load};
 function mount(){
  if(window.parent!==window)return;
+ const summaryHost=document.getElementById('summary-granite-host');
+ if(summaryHost){const p=picker('granite-export');summaryHost.append(p.wrap);document.addEventListener('spec-granite-change',()=>p.update(selected));return;}
  const hosts=[['quick-tools-panel','granite-quick'],['only-vi','granite-export']];
  for(const [host,id] of hosts){const target=document.getElementById(host);if(!target||document.getElementById(id))continue;const p=picker(id);if(host==='only-vi')target.closest('label').before(p.wrap);else target.append(p.wrap);document.addEventListener('spec-granite-change',()=>p.update(selected));}
  const head=document.querySelector('.flat-head');if(head&&!document.getElementById('granite-mobile')){const p=picker('granite-mobile');p.wrap.classList.add('granite-mobile-picker');head.after(p.wrap);document.addEventListener('spec-granite-change',()=>p.update(selected));}

@@ -1039,7 +1039,7 @@ async function run(format){
  }catch(e){window.SPEC_PDF_PREVIEW.close(preview);status(e.message);main.inert=false;await checkPopup('Không thể hoàn tất kiểm tra hoặc xuất file',[{car:{name:''},errors:[e.message]}])}finally{main.inert=false;if(el('checkExportTitle').textContent==='Đang kiểm tra Spec')status('Đã đóng kiểm tra Spec.')}
 }
 async function exportInteriorPdf(){
- const buttons=['desktop-export-cabin','exportCabin','m-cabin'].map(el).filter(Boolean);
+ const buttons=['desktop-export-cabin','m-cabin'].map(el).filter(Boolean);
  if(!cars.length||buttons.some(b=>b.disabled))return;
  const main=document.querySelector('main'),host=window.SPEC_PDF_PREVIEW;
  let popup=null;buttons.forEach(b=>b.disabled=true);main.inert=true;
@@ -1062,10 +1062,10 @@ async function exportInteriorPdf(){
  }catch(e){host?.close(popup);status('Không thể xuất PDF nội thất: '+e.message);alert('Không thể xuất PDF nội thất. '+e.message);}
  finally{main.inert=false;buttons.forEach(b=>b.disabled=false);}
 }
-for(const id of ['desktop-export-cabin','exportCabin','m-cabin'])el(id)?.addEventListener('click',exportInteriorPdf);
+for(const id of ['desktop-export-cabin','m-cabin'])el(id)?.addEventListener('click',exportInteriorPdf);
 for(const id of ['check','desktop-check-floating','m-check'])el(id).onclick=()=>run('check');
-for(const id of ['exportBook','desktop-export-xlsx','m-xlsx'])el(id).onclick=()=>run('xlsx');
-for(const id of ['exportPdf','desktop-export-pdf','m-pdf'])el(id).onclick=()=>run('pdf');
+for(const id of ['desktop-export-xlsx','m-xlsx'])el(id).onclick=()=>run('xlsx');
+for(const id of ['desktop-export-pdf','m-pdf'])el(id).onclick=()=>run('pdf');
 document.querySelectorAll('main button:not(.active)').forEach(b=>b.classList.add('btn','btn-secondary'));
 for(let i=0;i<4;i++)add();el('car').selectedIndex=0;show();
 
