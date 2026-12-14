@@ -222,6 +222,13 @@ async function hbvThumbnail(code,level){
 // illustration, E-102 uses a shared architectural reveal and stone beyond its
 // 50 mm metal depth. E-202/E-302 use their own full selected JD.
 function hallDepth(v,level='main'){
+ const suffix=level==='main'?'MAIN':'OTHER';
+ const transomCode=norm(v[level==='main'?'D71':'D72']);
+ if(v._nonAlpha&&['MR','MRL'].includes(v._model)&&['E-212','E-312'].includes(transomCode)){
+  const raw=norm(v['JD_'+suffix]),n=Number(raw),mhRaw=norm(v['NA_MH_'+suffix]),mh=Number(mhRaw),mhMin=transomCode==='E-212'?150:200;
+  const selected=!!raw&&Number.isFinite(n)&&n>=160&&n<=500&&(n-160)%5===0;
+  return {metal:selected?n:160,depth:selected?n:160,code:transomCode,selected,transom:true,mh:mhRaw&&mh>=mhMin&&mh<=1500?mh:mhMin,mhSelected:!!mhRaw&&mh>=mhMin&&mh<=1500,finish:norm(v[(v._model==='MR'?'MR_NA_TRANSOM_':'NA_TRANSOM_')+suffix]),jambFinish:norm(v[level==='main'?'E71':'E72']),pid:transomCode==='E-312'?norm(v['NA_PID_'+suffix]):''};
+ }
  const read=(main)=>{
   const code=norm(v[main?'D71':'D72']).replace(/-/g,'');
   if(code==='E102')return 50;
@@ -284,9 +291,12 @@ function hallSpec(v,lib,level='main'){
  if(!key)fail('Loại cửa / Door type',val('D15'));
  add('hall_00_base','Nền / Base','Base');layer('HallWall','White 1','Building wall');layer('HallFloor','Gray','Building floor');
  const jamb=val('D'+j),jf=finish('E'+j,'F'+j),df=finish('E'+d,'F'+d);
- layer('HallJumb',jamb.replace('-','')+':'+artworkFinish(jf,v._model),'Khung bao / Jamb',jamb+' · '+jf);
- // E312 requires a separate transom selection in the original tool, absent from Spec.
- if(jamb==='E-312'&&!(v._model==='MR'&&v._nonAlpha&&val('MR_NA_TRANSOM_'+(main?'MAIN':'OTHER'))==='SUS-HL'&&jf==='Hairline stainless-steel'))fail('Đố cửa tầng / Hall transom','E-312: chưa có artwork đố cửa đúng vật liệu.');
+ const reveal=hallDepth(v,level);
+ // Sample the matching square/splayed steel finish only. The transom geometry is drawn in metric coordinates, not copied from the old raster jamb.
+ const jambArt=reveal.transom?(jamb==='E-212'?'E202':'E302'):jamb.replace('-','');
+ layer('HallJumb',jambArt+':'+artworkFinish(jf,v._model),'Khung bao / Jamb',jamb+' · '+jf);
+ if(reveal.transom){if(!reveal.selected)fail('JD', 'Chọn JD 160–500 mm');if(!reveal.mhSelected)fail('MH','Chọn chiều cao đố hợp lệ');if(!reveal.finish)fail('Đố cửa tầng / Hall transom','Chọn vật liệu đố');}
+ else if(jamb==='E-312'&&!(v._model==='MR'&&v._nonAlpha&&val('MR_NA_TRANSOM_'+(main?'MAIN':'OTHER'))==='SUS-HL'&&jf==='Hairline stainless-steel'))fail('Đố cửa tầng / Hall transom','E-312: chưa có artwork đố cửa đúng vật liệu.');
  const windowSize=largeWindowSize(val('E'+d)),dsj2s=is2S(val('D15'))&&isDSGlassDoor(val('E'+d)),doorWindow=key&&(windowSize||dsj2s)?{size:windowSize,g:cabinGeometry(v),type:val('D15'),dsj:dsj2s}:null;
  const doors=row('HallDoors',doorWindow?(/^Painted/i.test(val('E'+d))?artworkFinish(val('F'+d),v._model):'Hairline stainless-steel'):artworkFinish(df,v._model));
  if(doorWindow&&!(doorWindow.dsj?dsj1Rects(doorWindow.g):windowRects(doorWindow.size,doorWindow.g)).length)fail('Kích thước kính cửa tầng / Window dimensions',val('E'+d)+' · JJ/HH');else if(isDSGlassDoor(val('E'+d))&&key==='png_co')add('hall_dsj1_co','Cửa tầng / Landing door',val('E'+d));else if(doors&&key&&doors[key]){add(doors[key]+'_r','Cửa tầng / Landing door',df);add(doors[key]+'_l','Cửa tầng / Landing door',df);}else fail('Cửa tầng / Landing door',df);
@@ -315,8 +325,8 @@ function hallSpec(v,lib,level='main'){
   }
   if(!placed)fail('Hộp gọi tầng / Hall button',hbv);
  }else panel(hbv);
- fixture(indicator);fixture(lantern);if(v._model==='MR'&&v._nonAlpha){const suf=main?'MAIN':'OTHER',wh=val('MR_NA_WHEEL_'+suf);if(!absent(wh))panel(wh);fixture(val('MR_NA_PIE_'+suf));fixture(val('MR_NA_SN_'+suf));}
- return {layers,missing,hbvOverlays,doorWindow,hallDepth:{...hallDepth(v,level),pair:hallPair(v,level),fireSwitches:fireSwitches(v,level)},details:[['Jamb',jamb+' · '+jf+ ((jamb==='E-202'||jamb==='E-302')&&hallDepth(v,level).selected?' · JD='+hallDepth(v,level).metal+' mm':'')],['Doors',df+' · '+val('D15')],['PIV',piv],['HBV',hbv],['PIH / PID',indicator],['Hall Lantern',lantern],...(v._model==='MR'&&v._nonAlpha?[['Wheelchair hall button',val('MR_NA_WHEEL_'+(main?'MAIN':'OTHER'))],['PIE',val('MR_NA_PIE_'+(main?'MAIN':'OTHER'))],['No-entry indicator',val('MR_NA_SN_'+(main?'MAIN':'OTHER'))]]:[])]};
+ fixture(indicator);if(reveal.transom&&reveal.pid&&reveal.pid!==indicator)fixture(reveal.pid);fixture(lantern);if(v._model==='MR'&&v._nonAlpha){const suf=main?'MAIN':'OTHER',wh=val('MR_NA_WHEEL_'+suf);if(!absent(wh))panel(wh);fixture(val('MR_NA_PIE_'+suf));fixture(val('MR_NA_SN_'+suf));}
+ return {layers,missing,hbvOverlays,doorWindow,hallDepth:{...reveal,pair:hallPair(v,level),fireSwitches:fireSwitches(v,level)},details:[['Jamb',jamb+' · '+jf+ ((jamb==='E-202'||jamb==='E-302'||reveal.transom)&&reveal.selected?' · JD='+reveal.metal+' mm':'')],...(reveal.transom?[['Hall transom',reveal.finish+' · MH='+reveal.mh+' mm'],...(reveal.pid?[['Incorporated indicator',reveal.pid]]:[])]:[]),['Doors',df+' · '+val('D15')],['PIV',piv],['HBV',hbv],['PIH / PID',indicator],['Hall Lantern',lantern],...(v._model==='MR'&&v._nonAlpha?[['Wheelchair hall button',val('MR_NA_WHEEL_'+(main?'MAIN':'OTHER'))],['PIE',val('MR_NA_PIE_'+(main?'MAIN':'OTHER'))],['No-entry indicator',val('MR_NA_SN_'+(main?'MAIN':'OTHER'))]]:[])]};
 }
 // Adaptive cabin rendering: MR S00 and MRL Version2 original artwork. Equipment layers remain independent.
 // Source quadrilaterals correspond to the two views of the original 705 x 570 image.
@@ -944,8 +954,8 @@ function loadNY40City(){
 }
 // R174.61: landing geometry is independent of cabin AA/HL. The original door,
 // jamb and signalling artwork are reprojected onto a common metric wall plane.
-function hallGeometry(g,depth=50,pair=false,pitch=0,offset=0){
- const {jj,hh}=g,margin=650,width=pair?710:405,total=jj+(pair?pitch:0),fit=Math.min(width/(total+2*margin+depth*.48),445/(hh+250+depth*.16));
+function hallGeometry(g,depth=50,pair=false,pitch=0,offset=0,headroom=0){
+ const {jj,hh}=g,margin=650,width=pair?710:405,total=jj+(pair?pitch:0),fit=Math.min(width/(total+2*margin+depth*.48),445/(hh+Math.max(250,headroom+150)+depth*.16));
  // Shared oblique camera. Horizontal foreshortening (about 25 degrees) is
  // independent of height; both entrances share the same perspective plane.
  const p=(x,y,z=0)=>{const dx=x+offset-total/2,k=1/(1-dx/(pair?18000:10500)-z/6500);return [width/2+(dx*.906-z*.30)*fit*k,490+((y-hh*.48)*k-hh*.52)*fit];};
@@ -986,7 +996,7 @@ async function adaptiveHall(layers,images,lib,v,hbvOverlays,doorWindow,reveal){
  }
  // Original jamb extents expressed in millimetres on the reference wall plane.
  // Preserve them instead of widening the jamb whenever the door opening grows.
- const deep=/^E-?[23]02$/i.test(depth.code||'');
+ const transom=!!depth.transom,deep=transom||/^E-?[23]02$/i.test(depth.code||'');
  // Wide jamb: a continuous U-profile, without a duplicate shallow jamb at the door plane.
  if(!deep)ec.drawImage(jamb,0,0);
  const jd=jc.getImageData(0,0,405,570).data,ed=ec.getImageData(0,0,405,570).data,bd=bc.getImageData(0,0,405,570).data;
@@ -1007,11 +1017,12 @@ async function adaptiveHall(layers,images,lib,v,hbvOverlays,doorWindow,reveal){
  for(let y=0;y<570;y++)for(let x=0;x<405;x++)if(jd[(y*405+x)*4+3]>180){const [a,b]=project([x+.5,y+.5],h.toRef);left=Math.max(left,-a);right=Math.max(right,a-800);top=Math.max(top,-b);}
  left=Math.min(420,left);right=Math.min(420,right);top=Math.min(350,top);
  // Illustrative square/splayed sections; only JD is specified in the input.
- const splayed=deep&&/302/.test(depth.code),splay=splayed?Math.min(65,depth.metal*.18):0,flange=deep?20:0;
+ const splayed=deep&&/3(?:02|12)/.test(depth.code),splay=splayed?Math.min(65,depth.metal*.18):0,flange=transom?10:deep?20:0;
  if(deep)left=right=top=splay;
- const trim=48,wallTop=-390,gap=Math.max(650,left+right+2*(flange+trim)+230),pitch=jj+gap;
- h=hallGeometry(g,depth.depth,pair,pitch,0);
- const hallViews=pair?[h,hallGeometry(g,depth.depth,true,pitch,pitch)]:[h];
+ // 10 mm wall overlap is independent of JD. JD is the metal return into the opening. No decorative stone trim for these profiles.
+ const trim=transom?0:48,headroom=transom?depth.mh:0,wallTop=-Math.max(390,headroom+150),gap=Math.max(650,left+right+2*(flange+trim)+230),pitch=jj+gap;
+ h=hallGeometry(g,depth.depth,pair,pitch,0,headroom);
+ const hallViews=pair?[h,hallGeometry(g,depth.depth,true,pitch,pitch,headroom)]:[h];
  const canvas=document.createElement('canvas');canvas.width=W;canvas.height=H;const ctx=canvas.getContext('2d'),frame=ctx.createImageData(W,H),d=frame.data;
  const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
  const smooth=(a,b,t)=>mix(a,b,clamp(t,0,1));
@@ -1031,6 +1042,16 @@ async function adaptiveHall(layers,images,lib,v,hbvOverlays,doorWindow,reveal){
   for(let j=0;j<3;j++)metalRGB[j]+=jd[k+j];count++;
  }
  metalRGB=count?metalRGB.map(c=>c/count):[145,146,147];
+ // Fine vertical brushing with broad soft reflections; the same finish runs around the continuous frame.
+ const hairline=/SUS-HL|hairline/i.test(depth.jambFinish||''),headHairline=/SUS-HL|SUS-HE/i.test(depth.finish||'');
+ function brushed(a,b,shade,head=false){
+  const isHair=head?headHairline:hairline;
+  const color=head&&headHairline&&!hairline?[170,172,174]:head&&!headHairline&&hairline?[152,152,150]:metalRGB;
+  if(!isHair)return color.map(c=>c+shade);
+  const grain=3.5*Math.sin(a*2.17)+2.1*Math.sin(a*5.39)+1.4*Math.sin(a*.83+b*.003);
+  const reflection=14*Math.sin(a*.009)+7*Math.cos(a*.023)+4*Math.cos(b*.004);
+  return color.map(c=>c+14+shade+grain+reflection);
+ }
  const stone=(a,b)=>{const grain=2.6*Math.sin(a*.019+b*.013)+2.3*Math.cos(a*.045-b*.008),vein=7*Math.exp(-((Math.sin(a*.027+b*.018+1.5*Math.sin(b*.009))/.075)**2));return [182+grain+vein,171+grain+vein,155+grain+vein];};
  const toSource=(x,y)=>[x<0?x:x>jj?800+x-jj:x*800/jj,y<0?y:y>hh?2100+y-hh:y*2100/hh];
  for(let iy=0;iy<H;iy++)for(let ix=0;ix<W;ix++){
@@ -1056,9 +1077,11 @@ async function adaptiveHall(layers,images,lib,v,hbvOverlays,doorWindow,reveal){
    const outer=x>=-left-flange-trim&&x<=jj+right+flange+trim&&y>=-top-flange-trim;
    const inner=x>=-left&&x<=jj+right&&y>=-top;
    const metalFace=deep&&x>=-left-flange&&x<=jj+right+flange&&y>=-top-flange;
-   if(metalFace&&!inner){
+   if(transom&&x>=-left-flange&&x<=jj+right+flange&&y>=-headroom&&y<-top){
+    rgb=brushed(x,y,5,true);
+   }else if(metalFace&&!inner){
     const edge=Math.min(x+left+flange,jj+right+flange-x,y+top+flange);
-    rgb=metalRGB.map(c=>c+8+(edge<2?7:0));
+    rgb=transom?brushed(x,y,5+(edge<2?4:0)):metalRGB.map(c=>c+8+(edge<2?7:0));
    }else if(outer&&!inner){
     // Thin three-sided stone surround outside the selected original jamb.
     const v=2.6*Math.sin(x*.019+y*.013)+2.3*Math.cos(x*.045-y*.008),vein=5*Math.exp(-((Math.sin(x*.027+y*.018+1.5*Math.sin(y*.009))/.075)**2));
@@ -1095,7 +1118,7 @@ async function adaptiveHall(layers,images,lib,v,hbvOverlays,doorWindow,reveal){
     if(!Number.isFinite(z)||z<0||z>depth.depth||z<nearest)continue;nearest=z;
     const mm=mix(r.a[0]+r.a[1],r.b[0]+r.b[1],u),shade= -20*(1-t)+(r.i===0?-16:r.i===3?-10:0);
     if(r.i===2)rgb=stone(mm,z).map(c=>c-12); // architectural threshold/floor, not jamb metal
-    else if(deep)rgb=metalRGB.map(c=>c+shade+5*t+1.2*Math.sin(mm*.75)); // same finish, no transverse bands
+    else if(deep)rgb=transom?brushed(r.i===0?mm:z,r.i===0?z:mm,shade+5*t):metalRGB.map(c=>c+shade+5*t+1.2*Math.sin(mm*.75)); // same finish, no transverse bands
     else if(z<=depth.metal)rgb=metalRGB.map(c=>c+shade+7*Math.sin(z*.025)+1.5*Math.sin(mm*.75));
     else rgb=stone(mm,z).map(c=>c+shade-9);
     if(!deep&&Math.abs(z-depth.metal)<2&&depth.depth>depth.metal)rgb=rgb.map(c=>c-15);
@@ -1111,7 +1134,7 @@ async function adaptiveHall(layers,images,lib,v,hbvOverlays,doorWindow,reveal){
   let x=rx<0?rx:rx>800?jj+rx-800:rx*jj/800,y=ry<0?ry:hh+ry-2100;
   if(rx< -left)x=Math.min(x,-left-flange-trim-110);else if(rx>800+right)x=Math.max(x,jj+right+flange+trim+110);
   const overhead=/^hall_07_hf_(?:pi[hd]_d|pie_b|hlh)/i.test(name||'');
-  if(overhead){x=jj/2;y=Math.min(ry,-top-flange-trim-75);}else if(ry< -top)y=Math.min(y,-top-flange-trim-75);
+  if(overhead){x=jj/2;y=transom&&depth.pid&&name===`hall_07_hf_pid_${depth.pid.slice(4).toLowerCase()}`?-(headroom+top)/2:Math.min(ry,-Math.max(top+flange+trim,headroom)-75);}else if(ry< -top)y=Math.min(y,-top-flange-trim-75);
   return {cx,cy,rx,ry,x,y};
  }
  function affineAt(map,cx,cy){
@@ -1225,7 +1248,7 @@ function designKey(v){
  if(v._model==='MR')v={...v,D58:mrSill,D63:mrBraille};
  // R137: group by actual interior selections, not flooring or decoration mass.
  const keys=['D14','D15','D16',...Array.from({length:26},(_,i)=>'D'+(41+i)).filter(k=>!['D55','D56','D57'].includes(k)),...Array.from({length:2},(_,i)=>'D'+(71+i)),...Array.from({length:13},(_,i)=>'E'+(71+i)),...Array.from({length:4},(_,i)=>'F'+(71+i)),'HL_MAIN','HL_OTHER','HL_TOP','JD_MAIN','JD_OTHER'];
- return JSON.stringify([v._model,v._nonAlpha?[Object.entries(v).filter(([k])=>/^MR_NA_/.test(k)).sort(),v._model==='MR'?v.D18:null]:null,v._floor,norm(v._mainFloor),grade,Boolean(v._sdeBoth),Boolean(v._sdeOne),Boolean(v._fer),Boolean(v._fe),Boolean(v._itp),norm(v._itpType),cabinGeometry(v)?.aa,cabinGeometry(v)?.bb,cabinGeometry(v)?.jj,cabinGeometry(v)?.hl,cabinGeometry(v)?.hh,v._model!=='MR'&&Number(v.D18)===2,wheelchairAux(v)||wheelchairMain(v)?Number(v.D18):null, ...['main','other','top'].map(level=>[hallPanels(v,level),hallPair(v,level)]),...keys.map(k=>norm(v[k]))]);
+ return JSON.stringify([v._model,v._nonAlpha?[Object.entries(v).filter(([k])=>/^(?:MR_NA_|NA_MH_|NA_TRANSOM_|NA_PID_)/.test(k)).sort(),v._model==='MR'?v.D18:null]:null,v._floor,norm(v._mainFloor),grade,Boolean(v._sdeBoth),Boolean(v._sdeOne),Boolean(v._fer),Boolean(v._fe),Boolean(v._itp),norm(v._itpType),cabinGeometry(v)?.aa,cabinGeometry(v)?.bb,cabinGeometry(v)?.jj,cabinGeometry(v)?.hl,cabinGeometry(v)?.hh,v._model!=='MR'&&Number(v.D18)===2,wheelchairAux(v)||wheelchairMain(v)?Number(v.D18):null, ...['main','other','top'].map(level=>[hallPanels(v,level),hallPair(v,level)]),...keys.map(k=>norm(v[k]))]);
 }
 function designMaterialDetails(details,v){
  const full=norm(v._fullSUS||v.D40)==='SUS304';
@@ -1336,6 +1359,6 @@ async function openCombined(v){
 // while exposing the actual build separately for diagnostics and new callers.
 const requestedRevision=new URLSearchParams(document.currentScript?.src?.split('?')[1]||'').get('v');
 const legacyRevision=['R174M69','R174M70'].includes(requestedRevision)?requestedRevision:'R174M101';
-window.R105_CABIN_PREVIEW={revision:legacyRevision,buildRevision:'R174M119',buildNumber:119,apiVersion:1,emergencyExitPlan,emergencyExitFootprint,open:openCombined,resolveSpec,hallSpec,collectDesign,cabinImage,designMarkup,designCSS,designKey,adaptiveCabin,cabinGeometry,cabinMesh,hallGeometry,hallCOLeafMap,entranceMap,hallDepth,hallPanels,hallPair,composite,largeWindowSize,windowRects,ceilingLightProfile,needsSDEHardware,ny40RailSpans,ny40SidePanel,dsj1Rects,s00Size,s00Footprints,mrlHBVGeometry,hbvThumbnail};
+window.R105_CABIN_PREVIEW={revision:legacyRevision,buildRevision:'R174M134',buildNumber:134,apiVersion:1,emergencyExitPlan,emergencyExitFootprint,open:openCombined,resolveSpec,hallSpec,collectDesign,cabinImage,designMarkup,designCSS,designKey,adaptiveCabin,cabinGeometry,cabinMesh,hallGeometry,hallCOLeafMap,entranceMap,hallDepth,hallPanels,hallPair,composite,largeWindowSize,windowRects,ceilingLightProfile,needsSDEHardware,ny40RailSpans,ny40SidePanel,dsj1Rects,s00Size,s00Footprints,mrlHBVGeometry,hbvThumbnail};
 
 })();

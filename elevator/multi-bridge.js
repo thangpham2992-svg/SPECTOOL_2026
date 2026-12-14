@@ -121,7 +121,7 @@ window.addEventListener('message',async event=>{
    finally{if(data.payload.mirrorPiv){hallManualSelections=previous;previous.add(key)}}
    reply.result=true;
   }else if(data.action==='leadTime'){
-   reply.result=$('model').value==='MRL'?calculateMRLLeadTime():calculateMRLeadTime();
+   reply.result=nonAlphaActive()?null:$('model').value==='MRL'?calculateMRLLeadTime():calculateMRLeadTime();
   }else if(data.action==='validate'){window.__lastCheck=null;
    const messages=runCheckSpec(),issues=window.__lastCheck?.errors;
    reply.result=issues?.length?orderedCheckErrors(issues).map(e=>({message:e.message||'Vui lòng kiểm tra thông số.',cell:e.cell||''})):messages.map(message=>({message,cell:''}));

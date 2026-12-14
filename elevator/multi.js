@@ -12,6 +12,7 @@ async function readLeadTime(car){
 }
 // Keep factory ETD per car intact: a control bank ships at the slowest member's ETD.
 function effectiveLeadTime(car){
+ if(nonAlpha(car))return null;
  if(!car.group)return leadTimes.get(car)||null;
  const members=car.group.filter(c=>cars.includes(c));
  const valid=members.filter(c=>Number.isFinite(leadTimes.get(c)?.days)&&leadTimes.get(c).days>0);
@@ -23,13 +24,14 @@ function effectiveLeadTime(car){
  return {days,reasons};
 }
 function leadTimeCell(car,result){
- const cell=make('span',result?.days?result.days+' days':'—');cell.className='summary-etd-value'+(result?.days>35?' extended':'');
+ const cell=make('span',nonAlpha(car)?'':result?.days?result.days+' days':'—');cell.className='summary-etd-value'+(result?.days>35?' extended':'');
  if(result?.reasons?.length){cell.title=result.reasons.join('\n');cell.setAttribute('aria-label',cell.textContent+' · '+result.reasons.join('; '));}
  return cell;
 }
 function appendLeadTimeResults(body){
+ if(cars.every(nonAlpha))return;
  const table=make('table');table.className='summary-etd-popup';
- for(const [i,car] of cars.entries()){const row=table.insertRow();row.insertCell().textContent=columnLabel(i)+' · '+car.name;const r=effectiveLeadTime(car);row.insertCell().append(leadTimeCell(car,r));const reasons=row.insertCell();reasons.textContent=r?(r.reasons||[]).join('; ')||(r.days?'Tiêu chuẩn':'Chưa tính được ETD'):'Chưa tính được ETD';}
+ for(const [i,car] of cars.entries()){if(nonAlpha(car))continue;const row=table.insertRow();row.insertCell().textContent=columnLabel(i)+' · '+car.name;const r=effectiveLeadTime(car);row.insertCell().append(leadTimeCell(car,r));const reasons=row.insertCell();reasons.textContent=r?(r.reasons||[]).join('; ')||(r.days?'Tiêu chuẩn':'Chưa tính được ETD'):'Chưa tính được ETD';}
  body.append(make('h3','ETD / Lead time'),table);
 }
 function make(tag,text){const n=document.createElement(tag);if(text!=null)n.textContent=text;return n}
@@ -58,7 +60,7 @@ window.addEventListener('message',async e=>{
 function createFrame(name,frameModel){
  const frame=make('iframe');frame.title=name;frame.hidden=true;
  const ready=new Promise(resolve=>frame.addEventListener('load',resolve,{once:true}));
- frame.src='spec.html?v=R174M124&model='+frameModel;document.querySelector('main').append(frame);
+ frame.src='spec.html?v=R174M134&model='+frameModel;document.querySelector('main').append(frame);
  return {name,model:frameModel,frame,ready,location:{text:""},commercial:{},hoistwayPartition:false,ownerFlooring:false};
 }
 function add(){
@@ -546,11 +548,13 @@ function drawSection(section,cache,matrix,from,to,view){
   if(c.group&&view[i-1]?.group===c.group)return;
   renderGroup(groupRow.insertCell(),c,view);
  });
+ if(view.some(c=>!nonAlpha(c))){
  const etdRow=groupTable.insertRow();etdRow.className='summary-etd-row';etdRow.insertCell().textContent='ETD / Lead time';
  for(let i=0;i<view.length;){
   const car=view[i],cell=etdRow.insertCell();let span=1;
   if(car.group)while(i+span<view.length&&view[i+span].group===car.group)span++;
   cell.colSpan=span;cell.append(leadTimeCell(car,effectiveLeadTime(car)));i+=span;
+ }
  }
  }
  if(!buckets.size){matrix.append(make('p','Không có hạng mục phù hợp.'));return}

@@ -3166,6 +3166,7 @@ function calculateMRLLeadTime(){
 }
 function refreshLeadTime(){
  const days=document.getElementById('leadtime-days'),reason=document.getElementById('leadtime-reasons');if(!days||!reason||!current)return;
+ const hide=nonAlphaActive(),block=document.getElementById('product-leadtime');for(const e of [block,reason])if(e){if(hide)e.style.setProperty('display','none','important');else e.style.removeProperty('display');}if(hide){days.textContent='';reason.replaceChildren();return;}
  const r=$('model').value==='MRL'?calculateMRLLeadTime():calculateMRLeadTime();days.textContent=r.days+' days';days.classList.toggle('leadtime-standard',Number(r.days)<=35);days.classList.toggle('leadtime-extended',Number(r.days)>35);reason.replaceChildren();
  const lines=r.reasons.length?r.reasons:[];
  for(const line of lines){const div=document.createElement('div');div.textContent=line;reason.append(div)}
@@ -3761,7 +3762,7 @@ async function exportFinalExcel(){
 // R107: optional read-only graphics. Only loaded on explicit preview or single MRL PDF export.
 // Renderer compatibility is based on its public API, not exact release equality.
 // A newer compatible engine may be served during a GitHub Pages deployment.
-const DESIGN_ENGINE_REVISION='R174M119';
+const DESIGN_ENGINE_REVISION='R174M134';
 const DESIGN_ENGINE_API=1;
 let designPreviewLoading;
 function loadDesignPreview(){
@@ -3782,7 +3783,7 @@ function loadDesignPreview(){
  }
  return designPreviewLoading;
 }
-function designSnapshot(){const features=sourceFeatureRows().filter(featureIsSelected);const values={_nonAlpha:nonAlphaActive(),_mainFloor:mainFloorName(changes.MAIN_FLOOR_NAME),_itpType:String(currentValue(itpCell())),_itp:features.some(f=>/^ITP$/i.test(f.code)),_fer:features.some(f=>/^FER$/i.test(f.code)),_fe:features.some(f=>/^(?:FE|FE[- ]C30|FE[- ]?HK)$/i.test(f.code)),_model:$('model').value,_floor:window.SPEC_GRANITE.get(),_hallManual:[...hallManualSelections],_hallAuto:[...hallAutoSelections],_sdeOne:sourceFeatureRows().some(f=>/^SDE - One Side$/i.test(f.code)&&featureIsSelected(f)),_sdeBoth:sourceFeatureRows().some(f=>/^SDE - Both Sides$/i.test(f.code)&&featureIsSelected(f))};for(const cell of ['C7','C8','HL_MAIN','HL_OTHER','HL_TOP','JD_MAIN','JD_OTHER',...Array.from({length:75},(_,i)=>'D'+(i+10)),...Array.from({length:15},(_,i)=>'E'+(i+70)),...Array.from({length:15},(_,i)=>'F'+(i+70))])values[cell]=activeInput(cell)?.value??currentValue(cell);for(const [key,value] of Object.entries(changes))if(/^HALL_QTY_/.test(key)||(mrSpecialActive()&&/^MR_NA_/.test(key)))values[key]=value;return values;}
+function designSnapshot(){const features=sourceFeatureRows().filter(featureIsSelected);const values={_nonAlpha:nonAlphaActive(),_mainFloor:mainFloorName(changes.MAIN_FLOOR_NAME),_itpType:String(currentValue(itpCell())),_itp:features.some(f=>/^ITP$/i.test(f.code)),_fer:features.some(f=>/^FER$/i.test(f.code)),_fe:features.some(f=>/^(?:FE|FE[- ]C30|FE[- ]?HK)$/i.test(f.code)),_model:$('model').value,_floor:window.SPEC_GRANITE.get(),_hallManual:[...hallManualSelections],_hallAuto:[...hallAutoSelections],_sdeOne:sourceFeatureRows().some(f=>/^SDE - One Side$/i.test(f.code)&&featureIsSelected(f)),_sdeBoth:sourceFeatureRows().some(f=>/^SDE - Both Sides$/i.test(f.code)&&featureIsSelected(f))};for(const cell of ['C7','C8','HL_MAIN','HL_OTHER','HL_TOP','JD_MAIN','JD_OTHER',...Array.from({length:75},(_,i)=>'D'+(i+10)),...Array.from({length:15},(_,i)=>'E'+(i+70)),...Array.from({length:15},(_,i)=>'F'+(i+70))])values[cell]=activeInput(cell)?.value??currentValue(cell);for(const [key,value] of Object.entries(changes))if(/^HALL_QTY_/.test(key)||(mrSpecialActive()&&/^MR_NA_/.test(key))||(nonAlphaActive()&&/^NA_(?:MH|TRANSOM|PID)_/.test(key)))values[key]=value;return values;}
 async function exportInteriorPdf(){
  const buttons=['desktop-export-cabin','m-cabin'].map(id=>$(id)).filter(Boolean);
  if(buttons.some(b=>b.disabled))return;
