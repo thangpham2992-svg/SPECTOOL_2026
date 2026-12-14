@@ -2145,26 +2145,35 @@ window.SPEC_MIRROR_RULES={weights,source,models,allOptions,adjustment,fixDatabas
     {cell:'D75',key:'JD_OTHER',floorVi:'Tầng khác',floorEn:'Other floors',exportRow:70}
   ]);
   function floorsForModel(model){return model==='MR'?mrFloors:model==='MRL'?mrlFloors:[];}
-  function jambType(value){
-    const match=String(value??'').toUpperCase().match(/\bE-?(102|202|302)\b/);
+  function jambType(value,nonAlpha=false){
+    const match=String(value??'').toUpperCase().match(nonAlpha?/\bE-?(102|202|302|212|312)\b/:/\bE-?(102|202|302)\b/);
     return match?'E-'+match[1]:'';
   }
-  function limits(type){
+  function limits(type,nonAlpha=false){
+    if(nonAlpha&&['E-212','E-312'].includes(type))return {min:160,max:500,step:5,mhMin:type==='E-212'?150:200,mhMax:1500};
     if(type==='E-202')return {min:130,max:600,step:5};
     if(type==='E-302')return {min:135,max:600,step:5};
     return null; // E-102 is fixed narrow jamb: no JD selector and no JD export.
   }
-  function validate(model,get){
+  function validate(model,get,nonAlpha=false){
     if(!['MR','MRL'].includes(model))return [];
     const errors=[];
     for(const floor of floorsForModel(model)){
-      const jamb=jambType(get(floor.cell)),range=limits(jamb);
+      const jamb=jambType(get(floor.cell),nonAlpha),range=limits(jamb,nonAlpha);
       if(!range)continue;
       const raw=String(get(floor.key)??'').trim();
       const valid=/^\d+$/.test(raw)&&Number(raw)>=range.min&&Number(raw)<=range.max&&(Number(raw)-range.min)%range.step===0;
       if(!valid){
         errors.push({id:'JD!'+floor.key,cell:floor.key,floor:floor.floorVi,
           message:`${floor.floorVi}: ${jamb} yêu cầu JD từ ${range.min} đến ${range.max} mm, bước ${range.step} mm. Hãy chọn JD hợp lệ / Select JD ${range.min}–${range.max} mm (step ${range.step} mm).`});
+      }
+      if(range.mhMin){
+        const suffix=floor.key.slice(3),key='NA_MH_'+suffix,mh=String(get(key)??'').trim();
+        if(!/^\d+$/.test(mh)||+mh<range.mhMin||+mh>range.mhMax)errors.push({id:'JD!'+key,cell:key,message:`${floor.floorVi}: ${jamb} yêu cầu MH ${range.mhMin}–${range.mhMax} mm.`});
+        const finishKey=(model==='MR'?'MR_NA_TRANSOM_':'NA_TRANSOM_')+suffix;
+        if(!['SUS-HL','Painted','SUS-HE'].includes(String(get(finishKey))))errors.push({id:'JD!'+finishKey,cell:finishKey,message:`${floor.floorVi}: chọn vật liệu đố cửa tầng ${jamb}.`});
+        if(model==='MRL'&&jamb==='E-312'&&!['PID-D455','PID-D457'].includes(String(get('NA_PID_'+suffix))))errors.push({id:'JD!NA_PID_'+suffix,cell:'NA_PID_'+suffix,message:`${floor.floorVi}: E-312 chọn PID-D455 hoặc PID-D457 tích hợp.`});
+        if(model==='MRL'&&/EN81-58/i.test(String(get('D84')))&&(String(get('D15'))==='2S'||String(get(finishKey))==='SUS-HE'))errors.push({id:'JD!Fire!'+suffix,cell:'D84',message:`${jamb}: cửa chống cháy không áp dụng 2S hoặc đố SUS-HE theo Table 4.4.`});
       }
     }
     return errors;
@@ -2176,7 +2185,7 @@ window.SPEC_MIRROR_RULES={weights,source,models,allOptions,adjustment,fixDatabas
   window.SPEC_JAMB_DEPTH=Object.freeze({floors:mrlFloors,floorsForModel,jambType,limits,validate,description});
 })();
 </script>
-<script src="export-engine.js?v=R174M108"></script>
+<script src="export-engine.js?v=R174133"></script>
 <script src="print-layout.js?v=R174M124"></script>
 <script src="design-reference.bundle.js?v=R150"></script>
 <script>/* v5.8.25 — material finish rules. User-approved per-model codes only. */
@@ -2267,7 +2276,7 @@ patchDatabase(window.SPEC_ENGINE_DATABASE?.MRL);
 })();
 </script>
 <script src="mrl-dimensions.bundle.js?v=R174M11"></script>
-<script>if(new URLSearchParams(location.search).get('model')==='MRL')document.getElementById('model').value='MRL';</script><script src="granite-floor.js?v=R174M101"></script><script src="pdf-preview.js?v=R174M2"></script><script src="special-data.js?v=R174M104"></script><script src="special-engine.js?v=R174M104"></script><script src="mr-study-data.js?v=R174M108"></script><script src="mr-study-engine.js?v=R174M120"></script><script src="power-feeder.js?v=R174M108"></script><script src="special-ui.js?v=R174M108"></script><script src="mr-special-ui.js?v=R174M118"></script><script src="app.js?v=R174M121"></script>
+<script>if(new URLSearchParams(location.search).get('model')==='MRL')document.getElementById('model').value='MRL';</script><script src="granite-floor.js?v=R174M101"></script><script src="pdf-preview.js?v=R174M2"></script><script src="special-data.js?v=R174M104"></script><script src="special-engine.js?v=R174132"></script><script src="mr-study-data.js?v=R174M108"></script><script src="mr-study-engine.js?v=R174M120"></script><script src="power-feeder.js?v=R174M108"></script><script src="special-ui.js?v=R174133"></script><script src="mr-special-ui.js?v=R174133"></script><script src="app.js?v=R174133"></script>
 
 <script>
 const mobileCheck=document.getElementById("m-check"),mainCheck=document.getElementById("check");if(mobileCheck&&mainCheck)mobileCheck.addEventListener("click",()=>mainCheck.click());

@@ -222,6 +222,7 @@ function sourceFeatureRows(){
   }
  }
  if($('model').value==='MRL') fromSource.push(...(window.SPEC_V52_FEATURES?.virtual('MRL',db)||[]));
+ if(specialActive()&&!fromSource.some(f=>f.code==='MELDH'))fromSource.push({table:'TblFeature_Emergency',cell:'NA_MELDH',code:'MELDH',virtual:true,apply:0,option:'A',vi:'Thiết bị cứu hộ tự động công suất cao (MELD-H)',en:'MITSUBISHI Emergency Landing Device – High Capacity',suggestion:'Table 6.2 Rev.R: ắc quy cung cấp tại địa phương; khoảng cách tầng khoảng 40 m trở xuống.'});
  if(mrSpecialActive()){const existing=new Set(fromSource.map(f=>window.SPEC_V52_FEATURES?.canonical(f.code)||f.code));for(const f of MR_NA_FEATURE_EXTRA)if(!existing.has(f.code))fromSource.push({...f});}
  // Supplemental NSCR-H card-reader contact feature. Keep MR and MRL catalogues independent,
  // but present the requested option directly after NSCR-C in each Operation list.
@@ -306,7 +307,7 @@ function refreshTwoStopTravelWarning(){
  const input=activeInput(travelCell);
  const hint=input?.closest('.field')?.querySelector('.travel-limit-hint');
  if(!input||!hint)return;
- const rule=window.SPEC_ALPHA_5865?.twoStopTravel(model,addr=>activeInput(addr)?.value??currentValue(addr));
+ const rule=nonAlphaActive()?null:window.SPEC_ALPHA_5865?.twoStopTravel(model,addr=>activeInput(addr)?.value??currentValue(addr));
  const invalid=Boolean(rule);
  hint.hidden=!invalid;
  hint.textContent=invalid
@@ -908,7 +909,7 @@ function renderFeatures(){
    line.title=itvEnabled?'':'Yêu cầu bật tính năng ITV / ITV must be selected first';
   }
   if($('model').value==='MRL'&&fCode==='AIL'&&!window.SPEC_HALL_LANTERN?.any(changes))disabled=true;
-  if(specialActive()){const rule=specialFeatureStatus(fCode);if(rule!==null)disabled=rule==='X';else if(!['ACC','AIL'].includes(fCode))disabled=false;}
+  if(specialActive()){const rule=specialFeatureStatus(fCode);if(rule!==null){disabled=rule==='X';dynamicOption=rule;}else if(!['ACC','AIL'].includes(fCode))disabled=false;}
   if(specialActive()&&fCode==='PCNV')disabled=false;
   if(mrSpecialActive()&&fCode!=='ACC')disabled=String(dynamicOption).toUpperCase()==='X';
   if($('model').value==='MRL'&&fCode==='SETS-L'&&disabled&&chk.checked){
@@ -923,7 +924,7 @@ function renderFeatures(){
    if($('model').value==='MRL'&&code==='FHL'&&!chk.checked&&window.SPEC_HALL_LANTERN?.any(changes)){
      chk.checked=true;changes[f.cell]='1';status('FHL phải đi kèm Hall Lantern đã chọn / FHL is required while lanterns are selected.');return;
    }
-   featureTouched.add(f.cell);changes[f.cell]=chk.checked?'1':'0';if(combined){featureTouched.add(light.cell);changes[light.cell]=changes[f.cell];chk.indeterminate=false;}line.classList.toggle('feature-line-selected',chk.checked);
+   featureTouched.add(f.cell);changes[f.cell]=chk.checked?'1':'0';if(specialActive()&&chk.checked&&['MELD','MELDH'].includes(code)){for(const other of features.filter(z=>['MELD','MELDH'].includes(z.code)&&z.code!==code))changes[other.cell]='0';renderFeatures();}if(combined){featureTouched.add(light.cell);changes[light.cell]=changes[f.cell];chk.indeterminate=false;}line.classList.toggle('feature-line-selected',chk.checked);
    if(code==='HE-B'&&chk.checked){
      const active=c=>sourceFeatureRows().some(f=> (window.SPEC_V52_FEATURES?.canonical(f.code)||f.code)===c&&featureIsSelected(f));
      const missing=['DKO-TB','EXCL'].filter(c=>!active(c));
@@ -962,7 +963,11 @@ function renderFeatures(){
    invalidateCheck();status('Đã cập nhật Feature / Feature updated. Vui lòng chạy lại Check Spec.');
   };
   let op=document.createElement('span');op.className='option';op.textContent=dynamicOption;let suggest=document.createElement('span');suggest.className='suggest';suggest.textContent=f.suggestion;line.append(addr,code,desc,chk,op,suggest);if(f.code==='ITP'&&chk.checked&&!chk.disabled)renderITPOptions(line);main.append(line);
-  if(fCode==='MBS' && chk.checked && !chk.disabled && shouldShowMBSNaturalLightNote()){
+  if(specialActive()&&['MELD','MELDH'].includes(fCode)&&chk.checked&&+currentValue('D18')>2){
+   const gap=document.createElement('label');gap.className='feature-dependency-note';gap.textContent='Khoảng cách tầng lớn nhất (mm) / Maximum floor spacing: ';
+   const inp=document.createElement('input');inp.type='number';inp.min='1';inp.step='1';inp.value=changes.NA_MELD_GAP||'';inp.dataset.cell='NA_MELD_GAP';inp.placeholder='mm';inp.onchange=()=>{changes.NA_MELD_GAP=inp.value;invalidateCheck();};gap.append(inp);main.append(gap);
+  }
+  if(fCode==='MBS'  && chk.checked && !chk.disabled && shouldShowMBSNaturalLightNote()){
    const advisory=document.createElement('div');advisory.className='mbs-natural-light-note';advisory.setAttribute('role','note');
    advisory.textContent='Lưu ý: Chùm quang phổ ánh sáng tự nhiên có thể ảnh hưởng đến hiệu quả của mành tia MBS.';
    main.append(advisory);
@@ -1723,7 +1728,7 @@ function row(field,displayName='',compact=false){
     }
    }
    if($('model').value==='MRL'&&field.cell==='D14'&&window.SPEC_NY40_RULES){
-     const allowed=window.SPEC_NY40_RULES.allowedForSpec(input.value,currentValue('D16'),currentValue('D64'));
+     const allowed=specialActive()&&/^NY-40[A-E]$/.test(input.value)?specialNY40RailLocations():window.SPEC_NY40_RULES.allowedForSpec(input.value,currentValue('D16'),currentValue('D64'));
      if(allowed?.length&&!allowed.includes(String(currentValue('D65'))))applyValue('D65',allowed[0]);
    }
    if($('model').value==='MRL'&&field.cell==='D26'){
@@ -2362,8 +2367,10 @@ function refreshJambDepthFields(){
  for(const config of window.SPEC_JAMB_DEPTH.floorsForModel($('model').value)){
   const block=document.querySelector('.jamb-jd-field[data-jd-key="'+config.key+'"]');
   if(!block)continue;
-  const selectedType=window.SPEC_JAMB_DEPTH.jambType(currentValue(config.cell));
-  const range=window.SPEC_JAMB_DEPTH.limits(selectedType);
+  const na=nonAlphaActive();
+  const selectedType=window.SPEC_JAMB_DEPTH.jambType(currentValue(config.cell),na);
+  const range=window.SPEC_JAMB_DEPTH.limits(selectedType,na);
+  let extra=block.querySelector('.na-jamb-extra');if(extra)extra.hidden=!range?.mhMin;
   block.hidden=!range;
   if(!range)continue;
   const select=block.querySelector('select');
@@ -2379,6 +2386,16 @@ function refreshJambDepthFields(){
   }
   select.value=(/^\d+$/.test(prev)&&Number(prev)>=range.min&&Number(prev)<=range.max&&(Number(prev)-range.min)%range.step===0)?prev:'';
   block.querySelector('.jamb-jd-range').textContent=selectedType+': '+range.min+' ≤ JD ≤ '+range.max+' mm · Bước / Step '+range.step+' mm';
+  if(na&&range.mhMin){
+   const suffix=config.key.slice(3);
+   if(!extra){extra=document.createElement('div');extra.className='na-jamb-extra';block.append(extra);}
+   extra.hidden=false;
+   if(extra.dataset.type!==selectedType){extra.replaceChildren();extra.dataset.type=selectedType;
+    const field=(key,title,opts)=>{const l=document.createElement('label');l.className='nm';l.textContent=title;const el=document.createElement(opts?'select':'input');el.id='spec-'+key;el.dataset.cell=key;l.htmlFor=el.id;if(opts){el.add(new Option('— Chọn / Select —',''));for(const x of opts)el.add(new Option(x,x));}else{el.type='number';el.min=range.mhMin;el.max=range.mhMax;el.step=1;}el.value=changes[key]??'';el.onchange=()=>{changes[key]=el.value;invalidateCheck();};extra.append(l,el);};
+    field('NA_MH_'+suffix,`MH – Chiều cao đố / Transom height (${range.mhMin}–${range.mhMax} mm)`);
+    if(specialActive()){field('NA_TRANSOM_'+suffix,'Vật liệu đố / Transom finish',['SUS-HL','Painted','SUS-HE']);if(selectedType==='E-312')field('NA_PID_'+suffix,'Hiển thị tích hợp / Incorporated indicator',['PID-D455','PID-D457']);}
+   }
+  }
  }
 }
 

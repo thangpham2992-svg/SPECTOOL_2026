@@ -178,15 +178,15 @@
    // Validate it before any export is built, even when exportModel is invoked directly.
    if(['MR','MRL'].includes(model)&&window.SPEC_JAMB_DEPTH){
      const jdErrors=window.SPEC_JAMB_DEPTH.validate(model,key=>{
-       if(key==='JD_MAIN'||key==='JD_OTHER')return changes[key];
+       if(key==='JD_MAIN'||key==='JD_OTHER'||/^NA_|^MR_NA_/.test(key))return changes[key];
        return eng.safe('SpecForm',key).value;
-     });
+     },isSpecial);
      if(jdErrors.length)throw Error(jdErrors.map(e=>e.message).join(' | '));
    }
 
    const jambDepths=window.SPEC_JAMB_DEPTH?.floorsForModel(model).flatMap(f=>{
-     const code=window.SPEC_JAMB_DEPTH.jambType(eng.safe('SpecForm',f.cell).value);
-     return window.SPEC_JAMB_DEPTH.limits(code)?[{...f,code,jd:Number(changes[f.key])}]:[];
+     const code=window.SPEC_JAMB_DEPTH.jambType(eng.safe('SpecForm',f.cell).value,isSpecial);
+     return window.SPEC_JAMB_DEPTH.limits(code,isSpecial)?[{...f,code,jd:Number(changes[f.key])}]:[];
    })||[];
    const cells={},hiddenRows=new Set(),overrides={},sections={},unresolved=[];
    const output=db.sheets.SpecFormExport;
@@ -446,6 +446,12 @@
        includedFeatures.push({group:f.table.replace('TblFeature_',''),code:f.code,row:null,option:mrNAGroupFeatureStatus(f.code,eng.safe('SpecForm','D21').value)??'A',exportRows:[rn,rn+1]});
        hiddenRows.delete(rn);hiddenRows.delete(rn+1);rn+=2;
      }
+   }
+   if(model==='MRL'&&isSpecial&&on(changes.NA_MELDH)){
+     const rn=306;cells.A296='VI. Tính năng bổ sung / Additional features';hiddenRows.delete(296);
+     cells.A306='(MELDH) MITSUBISHI Emergency Landing Device – High Capacity';cells.C306='Automatic emergency landing device, high capacity. Battery supplied locally.';cells.D306='MELDH';
+     cells.A307='Thiết bị cứu hộ tự động công suất cao (MELD-H)';cells.C307='Thiết bị cứu hộ tự động công suất cao. Ắc quy cung cấp tại địa phương.';cells.D307='MELDH';
+     includedFeatures.push({group:'Emergency',code:'MELDH',row:null,option:'A',exportRows:[rn,rn+1]});hiddenRows.delete(rn);hiddenRows.delete(rn+1);
    }
    // v5.8.106 — MRL Version02 Observation: the source workbook maps
    // SpecFormExport!C16 to SpecForm!D12 (Use=Passenger), so an NY-40
@@ -861,6 +867,15 @@
      if(suffix==='OTHER'){const pi=present('MR_NA_PIH_OTHER');if(pi)append(hr,'Hiển thị tầng - Model '+pi+'.','Hall position indicator - Model '+pi+'.');}
     }
     const k=desc(v('D58'));if(k)put('C56',k[0]+' ('+k[1]+')');if(/Special flooring|Aluminum checked plate/i.test(v('D59')))put('C57',`${/Aluminum/i.test(v('D59'))?'Tấm nhôm gân / Aluminum checked plate 3':'Sàn đặc biệt / Special flooring '+(v('SPECIAL_FLOOR_MM')||25)} mm, ${v('D60')} kg`);
+   }
+   if(isSpecial&&['MR','MRL'].includes(model)){
+     for(const f of window.SPEC_JAMB_DEPTH.floorsForModel(model)){
+       const val=k=>String(changes[k]??eng.safe('SpecForm',k).value??'');const code=val(f.cell);if(!['E-212','E-312'].includes(code))continue;
+       const suffix=f.key.slice(3),r=f.exportRow,grade=val(model==='MR'?(suffix==='MAIN'?'E74':'E75'):(suffix==='MAIN'?'E71':'E72')),finish=val((model==='MR'?'MR_NA_TRANSOM_':'NA_TRANSOM_')+suffix),mh=val('NA_MH_'+suffix),pid=model==='MRL'&&code==='E-312'?val('NA_PID_'+suffix):'';
+       const square=code==='E-212';cells['C'+r]=`Model ${code}, khung bản rộng ${square?'vuông':'nghiêng'} có đố, ${grade}.\nĐố cửa tầng: ${finish}, MH=${mh} mm.${pid?' Hiển thị tích hợp '+pid+'.':''}`;
+       cells['C'+r]+=`\n(Model ${code}, ${square?'square':'splayed'} jamb with transom, ${grade}. Transom: ${finish}, MH=${mh} mm.${pid?' Incorporated indicator '+pid+'.':''})`;cells['C'+(r+1)]='';
+       for(let i=unresolved.length-1;i>=0;i--)if(['C'+r,'C'+(r+1)].includes(unresolved[i].addr))unresolved.splice(i,1);
+     }
    }
    for(const addr of Object.keys(cells))if(/^[ABC]\d+$/.test(addr)&&typeof cells[addr]==='string')cells[addr]=sigmaControlLabel(cells[addr]);
    const fatal=unresolved.filter(e=>!hiddenRows.has(cellRow(e.addr))&&/^[ABC]/.test(e.addr));
@@ -2047,9 +2062,10 @@ async function styleHoistwayPartitionNote(zip,x){
        for(let i=0;i<2;i++){
          const rn=pair.exportRows[i];const row=existingRows.get(rn);
          if(!row)continue;
+         if(model==='MRL'&&pair.code==='MELDH')row.removeAttribute('hidden');
          const src=i?templateVietnamese:templateEnglish;
          for(const col of ['A','B','C'])ensureCell(row,rn,col,styleFor(src,col));
-         if(model==='MR'&&rn>=306&&doc.cells['D'+rn])ensureCell(row,rn,'D',styleFor(src,'D'));
+         if((model==='MR'||(model==='MRL'&&pair.code==='MELDH'))&&rn>=306&&doc.cells['D'+rn])ensureCell(row,rn,'D',styleFor(src,'D'));
          const aText=String(doc.cells['A'+rn]||''),cText=String(doc.cells['C'+rn]||'');
          // Widths A+B and C are ~46/70 character units. Respect wrapped bilingual text.
          const lines=Math.max(1,Math.ceil(aText.length/36),Math.ceil(cText.length/67));
@@ -5470,7 +5486,7 @@ async function styleHoistwayPartitionNote(zip,x){
    for(let i=1;i<=highest;i++){
      if(modelData.hiddenRows.has(i))continue;
      let a=v('A'+i),b=v('B'+i),c=v('C'+i);
-     if(i>300&&!(model==='MR'&&(modelData.includedFeatures||[]).some(f=>f.exportRows?.includes(i))))continue; // helper rows remain excluded
+     if(i>300&&!(modelData.includedFeatures||[]).some(f=>f.exportRows?.includes(i)))continue; // helper rows remain excluded
      if(!a&&!b&&!c)continue;
      let section=/^\s*(I{1,4}|V|VI)\.\s/.test(a)||/các tính năng.*Features|ĐẶC TÍNH KỸ THUẬT/i.test(a);
      let sub=/^\s*[-–]\s*Tính năng/.test(a);
