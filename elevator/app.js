@@ -2837,7 +2837,7 @@ function renderAllSpecRows(){
     if(car&&cwt){
      car.querySelector('.spec-row-title').textContent='Thanh dẫn hướng Cabin (CAR Rail)';
      cwt.querySelector('.spec-row-title').textContent='Thanh dẫn hướng Đối trọng (CWT Rail)';
-     if(structure)car.after(structure,cwt);else car.after(cwt);
+     if(structure)car.after(cwt,structure);else car.after(cwt);
      car.classList.add('rail-vertical');cwt.classList.add('rail-vertical');
     }
    }else if(grid){
@@ -3032,6 +3032,14 @@ function renderAllSpecRows(){
    const fireRow=landingRows.querySelector('[data-row="'+($('model').value==='MRL'?84:83)+'"]');
    landingRows.insertBefore(panel,fireRow||null);
   }
+ }
+ // R165: GHCL is an early geometry input; keep its original workbook binding and export layout.
+ {
+  const model=$('model').value;
+  const basic=root.querySelector('.spec-section[data-section="I"] .section-fields');
+  const structure=basic?.querySelector('.spec-row[data-row="'+(model==='MR'?'26':'25')+'"]');
+  const fire=root.querySelector('.spec-row[data-row="'+(model==='MR'?'83':'84')+'"]');
+  if(structure&&fire){structure.after(fire);fire.classList.add("ghcl-input-row");}
  }
  mountJambDepthFields();
  refreshMainFloorLabels();

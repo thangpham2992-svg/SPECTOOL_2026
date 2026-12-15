@@ -1563,10 +1563,10 @@ body{background:#f5f2ed}.workspace{max-width:1324px;padding:26px 24px 90px}.work
 #overview .matrix>section[id^="part-"] h3:not(.inactive-group){background:var(--sec-bg);border-left:4px solid var(--sec-accent);border-bottom:1px solid var(--sec-border);font-weight:800;color:var(--sec-ink)}
 #overview .matrix>section[id^="part-"] .name-header th{background:var(--sec-bg);border-bottom:2px solid var(--sec-accent);font-weight:800;color:var(--sec-ink)}
 #overview .matrix .name-header th input:not(:disabled):not(.has-spec-error){background:#fff!important;border-color:var(--sec-border)!important;color:var(--sec-ink)!important;font-weight:800!important}
-#overview #part-IV tr.fireproof-door-row td:not(.has-spec-error):not(.error-pulse):not(.empty-slot){background:#fff4e5;border-color:#efd4b1}
-#overview #part-IV tr.fireproof-door-row td:first-child{color:#854b16;font-weight:700}
-#overview #part-IV tr.fireproof-door-row :is(input,select):not(:disabled):not(.has-spec-error):not(.error-pulse){background:#ffead2!important;border-color:#e8b77b!important;color:#754312!important}
-#overview #part-IV tr.fireproof-door-row button.quick-copy{background:#ffe7ca;border-color:#e8b77b;color:#854b16}
+#overview #part-I tr.fireproof-door-row td:not(.has-spec-error):not(.error-pulse):not(.empty-slot){background:#fff4e5;border-color:#efd4b1}
+#overview #part-I tr.fireproof-door-row td:first-child{color:#854b16;font-weight:700}
+#overview #part-I tr.fireproof-door-row :is(input,select):not(:disabled):not(.has-spec-error):not(.error-pulse){background:#ffead2!important;border-color:#e8b77b!important;color:#754312!important}
+#overview #part-I tr.fireproof-door-row button.quick-copy{background:#ffe7ca;border-color:#e8b77b;color:#854b16}
 </style>
 <style id="summary-font-etd-r93">
 /* Consistent Vietnamese UI fonts and weights; not part of printed specification. */
@@ -1630,7 +1630,7 @@ body>.workspace{max-width:none;width:100%;padding:10px 16px 32px;box-sizing:bord
 #overview .matrix select.feature-provided:not(:disabled):not(.has-spec-error):not(.error-pulse){background:#e7f3ed!important;border-color:#b8d9c6!important;color:#285f47!important}
 #overview .matrix select.inactive-value:disabled:not(.has-spec-error){background:#edf0f2!important}
 #overview .matrix #part-II tr.mr-room-dimension :is(input,select):not(:disabled):not(.has-spec-error):not(.error-pulse){background:#eef0f2!important;border-color:#cbd1d7!important}
-#overview .matrix #part-IV tr.fireproof-door-row :is(input,select):not(:disabled):not(.has-spec-error):not(.error-pulse){background:#ffead2!important;border-color:#e8b77b!important;color:#754312!important}
+#overview .matrix #part-I tr.fireproof-door-row :is(input,select):not(:disabled):not(.has-spec-error):not(.error-pulse){background:#ffead2!important;border-color:#e8b77b!important;color:#754312!important}
 #overview .matrix .summary-etd-row td{background:#f3f6f8}
 #overview .matrix .summary-etd-row td:has(.extended){background:#fff3e9}
 #overview .matrix :is(input,select,td){scroll-margin-top:calc(var(--summary-toolbar) + var(--summary-nav) + 42px)}
@@ -1800,7 +1800,7 @@ function updateModeLinks(model){
   a.onclick=e=>{if(e.ctrlKey||e.metaKey||e.shiftKey||e.altKey)return;e.preventDefault();openSpecMode(mode,model)};
  }
 }
-</script><script src="granite-floor.js?v=R174M126"></script><script src="pdf-preview.js?v=R174M2"></script><script src="multi.js?v=R174159"></script><script>
+</script><script src="granite-floor.js?v=R174M126"></script><script src="pdf-preview.js?v=R174M2"></script><script src="multi.js?v=R174166"></script><script>
 (()=>{const head=document.querySelector('.flat-head'),menus=[...head.querySelectorAll('.flat-menu')];
 const shut=()=>menus.forEach(m=>m.open=false);
 head.addEventListener('click',e=>{const toggle=e.target.closest('summary');if(toggle){for(const m of menus)if(m!==toggle.parentElement)m.open=false}else if(e.target.closest('button'))shut()});

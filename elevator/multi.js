@@ -539,6 +539,11 @@ function drawSection(section,cache,matrix,from,to,view){
   const car=rows.find(x=>x.f.semantic==='common:car-rail');
   const cwt=rows.find(x=>x.f.semantic==='common:cwt-rail');
   if(car&&cwt){rows.splice(rows.indexOf(cwt),1);rows.splice(rows.indexOf(car)+1,0,cwt);}
+  // R165: maintain adjacency after the rail rows are rearranged.
+  const structure=rows.find(x=>x.f.semantic==='K16_Hoistway'||/Cấu trúc hố thang|Hoistway structure/i.test(x.f.title||''));
+  const fire=rows.find(x=>x.f.semantic==='K36_FireproofDoor'||/^GHCL\b/i.test(x.f.title||''));
+  if(structure&&car&&cwt&&cars.some(c=>c.model==='MR')){rows.splice(rows.indexOf(car),1);rows.splice(rows.indexOf(cwt),1);rows.splice(rows.indexOf(structure),0,car,cwt);}
+  if(structure&&fire){rows.splice(rows.indexOf(fire),1);rows.splice(rows.indexOf(structure)+1,0,fire);}
  }
  if(section==='IV'){for(const rows of buckets.values())rows.sort((a,b)=>hallSummaryPlacement(a.f).rank-hallSummaryPlacement(b.f).rank);const ordered=hallSummaryGroups.map(g=>[g,buckets.get(g)]).filter(([,rows])=>rows);buckets.clear();for(const [g,rows] of ordered)buckets.set(g,rows);}
  if(terms.length&&!buckets.size){matrix.remove();return;}
@@ -614,7 +619,7 @@ function drawSection(section,cache,matrix,from,to,view){
   for(const {f,row,owner,id} of rows){
    const tr=table.insertRow();if(terms.length)tr.classList.add('r127-result');
    if(!mrL(owner)&&section==='II'&&['D36','D37','D38'].includes(f.sourceCell||f.key))tr.classList.add('mr-room-dimension');
-   if(section==='IV'&&/cửa chống cháy|fireproof\s*door|^GHCL/i.test(f.title))tr.classList.add('fireproof-door-row');
+   if(f.semantic==='K36_FireproofDoor'||/cửa chống cháy|fireproof\s*door|^GHCL/i.test(f.title))tr.classList.add('fireproof-door-row');
    const displayTitle=mixed()&&f.semantic==='K5_Capacity'?'Tải trọng / Capacity':mixed()&&f.semantic==='K18_CarHH'?'HH – Chiều cao cửa / Door height (mm)':summaryFieldTitle(f,section,owner);
    const label=tr.insertCell();label.textContent=displayTitle;
    if(f.key==='MAIN_FLOOR_NAME'){const note=make('small','Thường trên cốt ±0.000, cao hơn mặt đường; tầng đặt điện thoại ITP, hộp FER…');note.style.cssText='display:block;color:#64748b;font-weight:400;font-size:11px;line-height:1.35';label.append(note);}
