@@ -982,7 +982,7 @@ function itpFeatureCell(model=$('model').value){return model==='MR'?'A175':'A177
 function itpOptions(model=$('model').value){
  const db=workbookEngineData(),group=String(currentValue(model==='MR'?'D21':'D22')).trim();
  const fire=sourceFeatureRows().some(x=>/^(?:FE|FE[- ]C30|FE[- ]HK)$/i.test(x.code)&&featureIsSelected(x))||(model==='MR'&&window.SPEC_CEILING_EXIT.c30Selected(changes));
- return window.SPEC_ITP_RULE.options(db,group,fire);
+ return window.SPEC_ITP_RULE.options(db,group,fire,{model,nonAlpha:nonAlphaActive(),confirmed:String(changes.ITP_CONFIRMED_24V10)==='1'&&String(currentValue('C7')).trim()==='DOANH TRAI DONG QUAN CONG AN TINH THANH HOA'});
 }
 function renderITPOptions(line){
  const cell=itpCell();const options=itpOptions();

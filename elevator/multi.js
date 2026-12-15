@@ -1029,7 +1029,7 @@ async function run(format){
 
   for(const car of cars){
    const controlKey=control(car),model=car.model;
-   try{book.push({bankLabel:!car.group&&internalBanks([car],groupFields.get(car)?.find(f=>f.key===controlKey)?.value)?internalLabel(car,parseInt(groupFields.get(car).find(f=>f.key===controlKey).value,10),columnCount(car)):'',onlyVi:!el('only-vi').checked,noFeatureDescription:el('no-feature-description').checked,unmerge:el('summary-unmerge').checked,orientation,model,operation:groupFields.get(car)?.find(f=>f.key===controlKey)?.value,name:car.name,hoistwayPartition:car.hoistwayPartition===true,ownerFlooring:car.ownerFlooring===true,groupLabel:car.group?groupLabel(car,c=>Number(groupFields.get(c)?.find(f=>f.key==='D11')?.value)):'',commercialExpanded,commercial:commercialValues(car),location:car.location.text,locationId:locationId(car),hasLocations:cars.some(c=>c.location.text),groupId:car.group?cars.indexOf(car.group[0]):null,servedFloors:groupFields.get(car)?.find(f=>f.key===floors(car)||f.sourceCell===floors(car))?.value,stopCount:Number(groupFields.get(car)?.find(f=>f.key===stops(car))?.value),liftCount:Number(groupFields.get(car)?.find(f=>f.key==='D11')?.value),twoGate:groupFields.get(car)?.some(f=>f.key==='D19_FRONT')||false,rows:await request(car,'pairRows',{includeTechDetails:el('export-tech-details').checked})})}
+   try{book.push({bankLabel:!car.group&&internalBanks([car],groupFields.get(car)?.find(f=>f.key===controlKey)?.value)?internalLabel(car,parseInt(groupFields.get(car).find(f=>f.key===controlKey).value,10),columnCount(car)):'',onlyVi:!el('only-vi').checked,noFeatureDescription:el('no-feature-description').checked,unmerge:el('summary-unmerge').checked,orientation,model,operation:groupFields.get(car)?.find(f=>f.key===controlKey)?.value,name:car.name,hoistwayPartition:car.hoistwayPartition===true,ownerFlooring:car.ownerFlooring===true,groupLabel:car.group?groupLabel(car,c=>Number(groupFields.get(c)?.find(f=>f.key==='D11')?.value)):'',commercialExpanded,commercial:commercialValues(car),location:car.location.text,locationId:locationId(car),hasLocations:cars.some(c=>c.location.text),groupId:car.group?cars.indexOf(car.group[0]):null,sourceMerge:car.sourceMerge===true,itpMerge:car.itpMerge||null,servedFloors:groupFields.get(car)?.find(f=>f.key===floors(car)||f.sourceCell===floors(car))?.value,stopCount:Number(groupFields.get(car)?.find(f=>f.key===stops(car))?.value),liftCount:Number(groupFields.get(car)?.find(f=>f.key==='D11')?.value),twoGate:groupFields.get(car)?.some(f=>f.key==='D19_FRONT')||false,rows:await request(car,'pairRows',{includeTechDetails:el('export-tech-details').checked})})}
    catch(e){failures.push({car,errors:[e.message]})}
   }
   if(failures.length){window.SPEC_PDF_PREVIEW.close(preview);await reportErrors(failures);main.inert=false;await checkPopup('Check Spec · Cần sửa lỗi',failures);return}
@@ -1106,7 +1106,7 @@ async function saveSummaryDraft(){
  const inputs=await Promise.all(cars.map(c=>request(c,'draft')));
  const d={format:'SpecWebTool.summary',version:1,model,project:[...project],onlyVi:!el('only-vi').checked,
   details:el('export-tech-details').checked,noFeatureDescription:el('no-feature-description').checked,unmerge:el('summary-unmerge').checked,commercialExpanded,groups:summaryDraftGroups(),selected:cars.indexOf(current()),
-  cars:cars.map((c,i)=>({name:c.name,hoistwayPartition:c.hoistwayPartition===true,ownerFlooring:c.ownerFlooring===true,commercial:commercialValues(c),location:c.location.text,locationId:locationId(c),input:inputs[i]}))};
+  cars:cars.map((c,i)=>({name:c.name,hoistwayPartition:c.hoistwayPartition===true,ownerFlooring:c.ownerFlooring===true,commercial:commercialValues(c),location:c.location.text,locationId:locationId(c),sourceMerge:c.sourceMerge===true,itpMerge:c.itpMerge||null,input:inputs[i]}))};
  const name=await request(cars[0],'draftName',project.get('C7')||'Cong trinh');
  const url=URL.createObjectURL(new Blob([JSON.stringify(d,null,2)],{type:'application/json'}));
  const a=make('a');a.href=url;a.download=name;document.body.append(a);a.click();a.remove();
@@ -1117,7 +1117,7 @@ async function openSummaryDraft(file){
  const next=[];
  try{
   for(const c of d.cars){
-   const car=createFrame(c.name,c.input.model);car.commercial=commercialValues(c);car.hoistwayPartition=c.hoistwayPartition===true;car.ownerFlooring=c.ownerFlooring===true;next.push(car);await request(car,'openDraft',c.input);
+   const car=createFrame(c.name,c.input.model);car.commercial=commercialValues(c);car.hoistwayPartition=c.hoistwayPartition===true;car.ownerFlooring=c.ownerFlooring===true;car.sourceMerge=c.sourceMerge===true;car.itpMerge=typeof c.itpMerge==='string'?c.itpMerge:null;next.push(car);await request(car,'openDraft',c.input);
    for(const [key,value] of d.project)await request(car,'set',{section:'P',key,value});
   }
   restoreLocations(next,d.cars);

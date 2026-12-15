@@ -307,7 +307,7 @@ function compactSummaryFeatureRows(rows,onlyVi,cars=[]){
    }
    return onlyVi?'Cung cấp':'Cung cấp (Provide)';
   });
-  out.push({...r,a:label,b:'',values,parts:values.map(()=>[]),itpTypes:values.map(()=>null),upper:false,lower:false,compactFeature:true,compactEnglish:labelEn});
+  out.push({...r,a:label,b:'',values,parts:values.map(()=>[]),itpTypes:cars.some(c=>c.sourceMerge)?r.itpTypes.map((t,i)=>t||lower?.itpTypes[i]||null):values.map(()=>null),upper:false,lower:false,compactFeature:true,compactEnglish:labelEn});
  }
  return out;
 }
@@ -434,6 +434,18 @@ function groupSheet(template,cars,featureNotes,wideExcel=false){
   if(basicSection&&/^(?:Mã hiệu|Model)(?:\s|\(|$)/iu.test(r.a.trim()))modelReached=true;
   const separate=cars[0].unmerge===true&&modelReached;
   if(featureHeading){line(headingCells(),'feature_heading');continue}
+  const sourceITP=cars.some(c=>c.sourceMerge)&&r.itpTypes?.some(Boolean);
+  if(sourceITP){
+   const cells=[[0,r.a,2,'label']];
+   for(let i=0;i<cars.length;){let j=i+1;const type=r.itpTypes[i];
+    while(j<cars.length&&type&&r.itpTypes[j]===type&&cars[i].itpMerge&&cars[i].itpMerge===cars[j].itpMerge&&sameControlGroup(cars[i],cars[j]))j++;
+    const vi=type?type+' / nhóm':(r.values[i]||'—'),en=type?type+' / group':'';
+    const addEnglish=!!type&&!cars[0].onlyVi&&!r.upper&&!r.lower;
+    const value=r.lower&&type?en:vi+(addEnglish?'\n'+en:'');
+    cells.push([2+i,value,j-i,r.lower?'feature_en':'feature_value',1,15,false,addEnglish?[en]:[]]);i=j;
+   }
+   line(cells);labelEnd=index;continue;
+  }
   if(r.compactFeature){
    line([[0,r.a,2,'label',1,15,false,r.compactEnglish?[r.compactEnglish]:[]],...r.values.map((v,i)=>[2+i,v,1,'feature_value'])],'value',true);
    labelEnd=index;continue;
@@ -510,7 +522,7 @@ function groupSheet(template,cars,featureNotes,wideExcel=false){
     if(qty&&Number.isSafeInteger(Number(qty[1])))value=Number(qty[1]);
    }
    const style=(inFeatures?'feature_':'')+(r.lower||/^\s*\(/.test(r.values[i]||'')?'en':'value');
-   if(separate){
+   if(separate&&!(groupControl&&cars[i].sourceMerge===true)){
     // Retain the shared equipment count for grouped fixtures. Do not copy a
     // scoped feature description into an elevator where it is not supplied.
     for(let k=i;k<j;k++){
