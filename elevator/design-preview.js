@@ -282,7 +282,7 @@ function fireSwitchImage(code){return new Promise((resolve,reject)=>{const img=n
 function hallSpec(v,lib,level='main'){
  v=normalizeDesign(v);
  const val=k=>norm(v[k]), main=level==='main', j=main?'71':'72',d=main?'73':'74',f=level==='top'?75:main?78:81;
- const missing=[],layers=[],key=val('D15')==='CO'?'png_co':/^2S(?:L)?$/.test(val('D15'))?'png_2s':null;
+ const missing=[],unillustrated=[],layers=[],key=val('D15')==='CO'?'png_co':/^2S(?:L)?$/.test(val('D15'))?'png_2s':null;
  const fail=(name,value)=>missing.push({name,value:value||'Chưa nhập / Blank'});
  function add(name,label,value){if(name&&Object.hasOwn(lib.images,name))layers.push(name);else fail(label,value);}
  function row(group,text){return lib.db[group]?.find(r=>r.text===text);}
@@ -316,7 +316,15 @@ function hallSpec(v,lib,level='main'){
   const type=m[1].toUpperCase();let code=m[2].toUpperCase();if(type==='HBV')code=({C720:'C710',F610:'F716'})[code]||code;
   place('HallButtons',type+'*-'+code,'Hộp gọi tầng / Hall button',value,Boolean(m[3]));
  }
- function fixture(value){if(!absent(value))place('HallOtherfixtures',value,'Đèn báo tầng / Hall fixture',value);}
+ function fixture(value){
+  if(absent(value))return;
+  // R174.135: a missing optional fixture bitmap must not suppress the entrance.
+  // Do not substitute a different PID/PIH model; disclose the omitted artwork.
+  if(v._nonAlpha&&['MR','MRL'].includes(v._model)&&key&&!['A','B'].some(pos=>{const art=row('HallOtherfixtures'+pos,value)?.[key];return art&&Object.hasOwn(lib.images,art);})){
+   if(!unillustrated.includes(value))unillustrated.push(value);return;
+  }
+  place('HallOtherfixtures',value,'Đèn báo tầng / Hall fixture',value);
+ }
  panel(piv);
  if(v._model==='MRL'&&!absent(hbv)&&mrlHBVGeometry(hbv,level)){
   let placed=false;
@@ -326,7 +334,7 @@ function hallSpec(v,lib,level='main'){
   if(!placed)fail('Hộp gọi tầng / Hall button',hbv);
  }else panel(hbv);
  fixture(indicator);if(reveal.transom&&reveal.pid&&reveal.pid!==indicator)fixture(reveal.pid);fixture(lantern);if(v._model==='MR'&&v._nonAlpha){const suf=main?'MAIN':'OTHER',wh=val('MR_NA_WHEEL_'+suf);if(!absent(wh))panel(wh);fixture(val('MR_NA_PIE_'+suf));fixture(val('MR_NA_SN_'+suf));}
- return {layers,missing,hbvOverlays,doorWindow,hallDepth:{...reveal,pair:hallPair(v,level),fireSwitches:fireSwitches(v,level)},details:[['Jamb',jamb+' · '+jf+ ((jamb==='E-202'||jamb==='E-302'||reveal.transom)&&reveal.selected?' · JD='+reveal.metal+' mm':'')],...(reveal.transom?[['Hall transom',reveal.finish+' · MH='+reveal.mh+' mm'],...(reveal.pid?[['Incorporated indicator',reveal.pid]]:[])]:[]),['Doors',df+' · '+val('D15')],['PIV',piv],['HBV',hbv],['PIH / PID',indicator],['Hall Lantern',lantern],...(v._model==='MR'&&v._nonAlpha?[['Wheelchair hall button',val('MR_NA_WHEEL_'+(main?'MAIN':'OTHER'))],['PIE',val('MR_NA_PIE_'+(main?'MAIN':'OTHER'))],['No-entry indicator',val('MR_NA_SN_'+(main?'MAIN':'OTHER'))]]:[])]};
+ return {layers,missing,hbvOverlays,doorWindow,hallDepth:{...reveal,pair:hallPair(v,level),fireSwitches:fireSwitches(v,level)},details:[['Jamb',jamb+' · '+jf+ ((jamb==='E-202'||jamb==='E-302'||reveal.transom)&&reveal.selected?' · JD='+reveal.metal+' mm':'')],...(reveal.transom?[['Hall transom',reveal.finish+' · MH='+reveal.mh+' mm'],...(reveal.pid?[['Incorporated indicator',reveal.pid]]:[])]:[]),['Doors',df+' · '+val('D15')],['PIV',piv],['HBV',hbv],['PIH / PID',indicator],['Hall Lantern',lantern],...(unillustrated.length?[['Fixtures not illustrated',unillustrated.join(', ')]]:[]),...(v._model==='MR'&&v._nonAlpha?[['Wheelchair hall button',val('MR_NA_WHEEL_'+(main?'MAIN':'OTHER'))],['PIE',val('MR_NA_PIE_'+(main?'MAIN':'OTHER'))],['No-entry indicator',val('MR_NA_SN_'+(main?'MAIN':'OTHER'))]]:[])]};
 }
 // Adaptive cabin rendering: MR S00 and MRL Version2 original artwork. Equipment layers remain independent.
 // Source quadrilaterals correspond to the two views of the original 705 x 570 image.
@@ -1320,7 +1328,7 @@ const designCSS=`.design-en{color:#245a86;font-style:italic;font-weight:400}.r10
 .r107-design-page .r107-design .r107-hall.paired img{height:100%;aspect-ratio:auto;min-height:0;}
 .r107-design .r107-hall.paired dl{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 2mm;}
 `;
-const detailLabels={'ITP handset':'Điện thoại liên lạc (ITP)','FER switch':'Công tắc hồi tầng khi cháy (FER)','FE switch':'Công tắc chữa cháy (FE/FE-HK)','COP location':'Vị trí COP','Auxiliary COP':'COP phụ','Wheelchair COP':'COP cho người sử dụng xe lăn','SDE':'Thanh an toàn cửa (SDE)','Observation':'Cabin quan sát','Ceiling':'Trần cabin','Doors':'Cửa','Walls':'Vách cabin','Transom':'Đố cửa trên','Front return':'Vách trước','Kick plate':'Viền chân vách','Flooring (reference)':'Sàn đá (tham khảo)','COP':'Bảng điều khiển','Handrails':'Tay vịn','Mirror':'Gương','Jamb':'Khung bao','PIV':'Hộp gọi có hiển thị (PIV)','HBV':'Hộp gọi (HBV)','PIH / PID':'Đèn báo tầng (PIH / PID)','Hall Lantern':'Đèn báo chiều'};
+const detailLabels={'ITP handset':'Điện thoại liên lạc (ITP)','FER switch':'Công tắc hồi tầng khi cháy (FER)','FE switch':'Công tắc chữa cháy (FE/FE-HK)','COP location':'Vị trí COP','Auxiliary COP':'COP phụ','Wheelchair COP':'COP cho người sử dụng xe lăn','SDE':'Thanh an toàn cửa (SDE)','Observation':'Cabin quan sát','Ceiling':'Trần cabin','Doors':'Cửa','Walls':'Vách cabin','Transom':'Đố cửa trên','Front return':'Vách trước','Kick plate':'Viền chân vách','Flooring (reference)':'Sàn đá (tham khảo)','COP':'Bảng điều khiển','Handrails':'Tay vịn','Mirror':'Gương','Jamb':'Khung bao','PIV':'Hộp gọi có hiển thị (PIV)','HBV':'Hộp gọi (HBV)','PIH / PID':'Đèn báo tầng (PIH / PID)','Hall Lantern':'Đèn báo chiều','Fixtures not illustrated':'Thiết bị chưa có ảnh minh họa'};
 const vocab=[['Hairline stainless-steel','Inox sọc nhuyễn'],['Mirror stainless-steel','Inox gương'],['SUS-HL','Inox sọc nhuyễn'],['SUS-M','Inox gương'],['SUS-Shiny vibration','Inox hoa văn rung bóng'],['Shiny vibration','Inox hoa văn rung bóng'],['Pattern-printed steel sheet PPS','Thép in hoa văn PPS'],['Laminated steel sheet','Thép phủ màng trang trí'],['Painted steel sheet','Thép phủ sơn'],['Painted','Phủ sơn'],['Dark gray','Xám đậm'],['Aluminum','Nhôm'],['1 pc on rear wall','1 thanh tại vách sau'],['1 pc on right side wall','1 thanh tại vách phải'],['1 pc on left side wall','1 thanh tại vách trái'],['2 pcs on both side walls','2 thanh tại hai vách bên'],['2 pcs on rear & right side wall','2 thanh tại vách sau và phải'],['2 pcs on rear & left side wall','2 thanh tại vách sau và trái'],['3 pcs on 3 walls','3 thanh tại ba vách'],['Large window','Kính quan sát lớn'],['with DSJ1','có DSJ1'],['with DS1','có DS1'],['By local','Cung cấp trong nước'],['Not supplied','Không cung cấp']];
 function viValue(s){let r=norm(s);for(const [en,vi] of vocab)r=r.replace(new RegExp(en.replace(/[.*+?^${}()|[\]\\]/g,'\\$&'),'gi'),vi);return r;}
 function enValue(s){return norm(s).replace(/Mẫu (\d+)/g,'Sample $1');}
@@ -1359,6 +1367,6 @@ async function openCombined(v){
 // while exposing the actual build separately for diagnostics and new callers.
 const requestedRevision=new URLSearchParams(document.currentScript?.src?.split('?')[1]||'').get('v');
 const legacyRevision=['R174M69','R174M70'].includes(requestedRevision)?requestedRevision:'R174M101';
-window.R105_CABIN_PREVIEW={revision:legacyRevision,buildRevision:'R174M134',buildNumber:134,apiVersion:1,emergencyExitPlan,emergencyExitFootprint,open:openCombined,resolveSpec,hallSpec,collectDesign,cabinImage,designMarkup,designCSS,designKey,adaptiveCabin,cabinGeometry,cabinMesh,hallGeometry,hallCOLeafMap,entranceMap,hallDepth,hallPanels,hallPair,composite,largeWindowSize,windowRects,ceilingLightProfile,needsSDEHardware,ny40RailSpans,ny40SidePanel,dsj1Rects,s00Size,s00Footprints,mrlHBVGeometry,hbvThumbnail};
+window.R105_CABIN_PREVIEW={revision:legacyRevision,buildRevision:'R174M135',buildNumber:135,apiVersion:1,emergencyExitPlan,emergencyExitFootprint,open:openCombined,resolveSpec,hallSpec,collectDesign,cabinImage,designMarkup,designCSS,designKey,adaptiveCabin,cabinGeometry,cabinMesh,hallGeometry,hallCOLeafMap,entranceMap,hallDepth,hallPanels,hallPair,composite,largeWindowSize,windowRects,ceilingLightProfile,needsSDEHardware,ny40RailSpans,ny40SidePanel,dsj1Rects,s00Size,s00Footprints,mrlHBVGeometry,hbvThumbnail};
 
 })();

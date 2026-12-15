@@ -761,5 +761,5 @@ async function buildPairBook(cars,compactHidden=true,splitForPrint=false){
   start+=size;
  }
  zip.file(wb,(await read(wb)).replace(/<sheets>.*?<\/sheets>/s,'<sheets>'+sheets+'</sheets>').replace(/<definedNames>.*?<\/definedNames>/s,'<definedNames>'+titles+'</definedNames>'));
- zip.file(rels,relationships);zip.file(types,content);return zip.generateAsync({type:'blob'});
+ zip.file(rels,relationships);zip.file(types,content);if(!splitForPrint)await window.SPEC_EXPORT.appendPONote(zip,cars);return zip.generateAsync({type:'blob'});
 }

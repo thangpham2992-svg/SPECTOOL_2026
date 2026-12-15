@@ -3724,7 +3724,7 @@ async function buildFinalExport(includeTechDetails=Boolean($('export-tech-detail
   const bytes=sourceFiles[model]?.bytes||bytesFromB64(window.SPEC_WORKBOOKS[model]);
   const zip=await JSZip.loadAsync(bytes);
   const packageResult=await window.SPEC_EXPORT.xlsxFromModel(zip,model,db,evaluation);
-  if(model==='MRL'&&compactHidden)await appendSERailSheet(zip);
+  if(model==='MRL'&&compactHidden)await window.SPEC_EXPORT.appendPONote(zip,[{model,standard:currentValue('D26')}]);
   const data=await zip.generateAsync({type:'uint8array',compression:'DEFLATE',compressionOptions:{level:6}});
   const project=projectExportName(currentValue('C7')||evaluation.cells.B8);
   return {model,evaluation,data,filename:project};
@@ -3762,7 +3762,7 @@ async function exportFinalExcel(){
 // R107: optional read-only graphics. Only loaded on explicit preview or single MRL PDF export.
 // Renderer compatibility is based on its public API, not exact release equality.
 // A newer compatible engine may be served during a GitHub Pages deployment.
-const DESIGN_ENGINE_REVISION='R174M134';
+const DESIGN_ENGINE_REVISION='R174M135';
 const DESIGN_ENGINE_API=1;
 let designPreviewLoading;
 function loadDesignPreview(){
