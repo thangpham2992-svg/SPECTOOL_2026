@@ -964,8 +964,8 @@ function renderFeatures(){
   };
   let op=document.createElement('span');op.className='option';op.textContent=dynamicOption;let suggest=document.createElement('span');suggest.className='suggest';suggest.textContent=f.suggestion;line.append(addr,code,desc,chk,op,suggest);if(f.code==='ITP'&&chk.checked&&!chk.disabled)renderITPOptions(line);main.append(line);
   if(specialActive()&&['MELD','MELDH'].includes(fCode)&&chk.checked&&+currentValue('D18')>2){
-   const gap=document.createElement('label');gap.className='feature-dependency-note';gap.textContent=fCode==='MELD'?'Khoảng cách tầng lớn nhất (mm) — nếu đã biết; MELD < 11 m / Max. floor spacing (optional): ':'Khoảng cách tầng lớn nhất (mm) / Maximum floor spacing (MELD-H): ';
-   const inp=document.createElement('input');inp.type='number';inp.min='1';inp.step='1';inp.value=changes.NA_MELD_GAP||'';inp.dataset.cell='NA_MELD_GAP';inp.placeholder=fCode==='MELD'?'Không bắt buộc / Optional':'mm';inp.onchange=()=>{changes.NA_MELD_GAP=inp.value;invalidateCheck();};gap.append(inp);main.append(gap);
+   const gap=document.createElement('label');gap.className='feature-dependency-note';gap.textContent='Khoảng cách tầng lớn nhất (mm) / Maximum floor spacing: ';
+   const inp=document.createElement('input');inp.type='number';inp.min='1';inp.step='1';inp.value=changes.NA_MELD_GAP||'';inp.dataset.cell='NA_MELD_GAP';inp.placeholder='mm';inp.onchange=()=>{changes.NA_MELD_GAP=inp.value;invalidateCheck();};gap.append(inp);main.append(gap);
   }
   if(fCode==='MBS'  && chk.checked && !chk.disabled && shouldShowMBSNaturalLightNote()){
    const advisory=document.createElement('div');advisory.className='mbs-natural-light-note';advisory.setAttribute('role','note');
@@ -1052,8 +1052,6 @@ function mrlCeilingHeightTransition(previous,next,value){
  return to.includes(v)?v:to[0];
 }
 function workbookChoices(field,engine=null){
- const floor=String(field.name||'').match(/^K36_PIH_PID(TopFloor|MainFloor|OtherFloor)$/)?.[1];
- if(nonAlphaActive()&&floor){const model=$('model').value,main=floor==='MainFloor',jamb=String(currentValue(model==='MR'?(main?'D74':'D75'):(main?'D71':'D72')));if(['E-212','E-312'].includes(jamb)){const piv=current.fields.find(f=>f.name==='K36_PIV'+floor);if(model==='MRL'&&piv&&hallCodeBody(currentValue(piv.cell)))return ['Not supplied'];return ['Not supplied','PIH-C117',...(model==='MR'?['PID-D415','PID-D417']:['PID-D455','PID-D457'])];}}
  const mr=mrSpecialChoices(field);if(mr!==null)return mr;
  const sp=specialChoices(field);if(sp!==null)return sp;
  // Full SUS-HL is a global finish choice, not a prohibition on local SUS304 doors.
@@ -1234,7 +1232,6 @@ function refreshR160Inputs(){
 }
 
 function syncDropdownOptions(){
- if(mrSpecialActive()){for(const suf of ['MAIN','OTHER']){const jamb=String(currentValue(suf==='MAIN'?'D74':'D75'));const transom=['E-212','E-312'].includes(jamb);for(const [k,all,limited] of [['MR_NA_PIE_'+suf,['Not supplied','PIE-B45','PIE-B47'],['Not supplied']],...(suf==='OTHER'?[['MR_NA_PIH_OTHER',['Not supplied',...MR_NA_INDICATORS],['Not supplied','PIH-C117','PID-D415','PID-D417']]]:[])]){const el=activeInput(k);if(!el)continue;const old=String(changes[k]||el.value||'Not supplied'),opts=transom?limited:all;if([...el.options].map(o=>o.value).join('|')!==opts.join('|')){el.replaceChildren(...opts.map(v=>new Option(v,v)));if(!opts.includes(old)){const o=new Option(old+' (không hợp lệ)',old);o.disabled=true;el.add(o);}el.value=old;}}}}
  const workbook=workbookEngineData();if(!workbook||!window.SpecExcelSourceEngine)return;
  const engine=new window.SpecExcelSourceEngine.SourceEngine(workbook,changes);
  for(const f of current.fields){
@@ -2396,7 +2393,7 @@ function refreshJambDepthFields(){
    if(extra.dataset.type!==selectedType){extra.replaceChildren();extra.dataset.type=selectedType;
     const field=(key,title,opts)=>{const l=document.createElement('label');l.className='nm';l.textContent=title;const el=document.createElement(opts?'select':'input');el.id='spec-'+key;el.dataset.cell=key;l.htmlFor=el.id;if(opts){el.add(new Option('— Chọn / Select —',''));for(const x of opts)el.add(new Option(x,x));}else{el.type='number';el.min=range.mhMin;el.max=range.mhMax;el.step=1;}el.value=changes[key]??'';el.onchange=()=>{changes[key]=el.value;invalidateCheck();};extra.append(l,el);};
     field('NA_MH_'+suffix,`MH – Chiều cao đố / Transom height (${range.mhMin}–${range.mhMax} mm)`);
-    if(specialActive()){field('NA_TRANSOM_'+suffix,'Vật liệu đố / Transom finish',['SUS-HL','Painted','SUS-HE']);}
+    if(specialActive()){field('NA_TRANSOM_'+suffix,'Vật liệu đố / Transom finish',['SUS-HL','Painted','SUS-HE']);if(selectedType==='E-312')field('NA_PID_'+suffix,'Hiển thị tích hợp / Incorporated indicator',['PID-D455','PID-D457']);}
    }
   }
  }
@@ -2837,7 +2834,7 @@ function renderAllSpecRows(){
     if(car&&cwt){
      car.querySelector('.spec-row-title').textContent='Thanh dẫn hướng Cabin (CAR Rail)';
      cwt.querySelector('.spec-row-title').textContent='Thanh dẫn hướng Đối trọng (CWT Rail)';
-     if(structure)car.after(cwt,structure);else car.after(cwt);
+     if(structure)car.after(structure,cwt);else car.after(cwt);
      car.classList.add('rail-vertical');cwt.classList.add('rail-vertical');
     }
    }else if(grid){
@@ -3032,14 +3029,6 @@ function renderAllSpecRows(){
    const fireRow=landingRows.querySelector('[data-row="'+($('model').value==='MRL'?84:83)+'"]');
    landingRows.insertBefore(panel,fireRow||null);
   }
- }
- // R165: GHCL is an early geometry input; keep its original workbook binding and export layout.
- {
-  const model=$('model').value;
-  const basic=root.querySelector('.spec-section[data-section="I"] .section-fields');
-  const structure=basic?.querySelector('.spec-row[data-row="'+(model==='MR'?'26':'25')+'"]');
-  const fire=root.querySelector('.spec-row[data-row="'+(model==='MR'?'83':'84')+'"]');
-  if(structure&&fire){structure.after(fire);fire.classList.add("ghcl-input-row");}
  }
  mountJambDepthFields();
  refreshMainFloorLabels();
@@ -3735,7 +3724,7 @@ async function buildFinalExport(includeTechDetails=Boolean($('export-tech-detail
   const bytes=sourceFiles[model]?.bytes||bytesFromB64(window.SPEC_WORKBOOKS[model]);
   const zip=await JSZip.loadAsync(bytes);
   const packageResult=await window.SPEC_EXPORT.xlsxFromModel(zip,model,db,evaluation);
-  if(model==='MRL'&&compactHidden)await window.SPEC_EXPORT.appendPONote(zip,[{model,standard:currentValue('D26')}]);
+  if(model==='MRL'&&compactHidden)await appendSERailSheet(zip);
   const data=await zip.generateAsync({type:'uint8array',compression:'DEFLATE',compressionOptions:{level:6}});
   const project=projectExportName(currentValue('C7')||evaluation.cells.B8);
   return {model,evaluation,data,filename:project};
@@ -3773,7 +3762,7 @@ async function exportFinalExcel(){
 // R107: optional read-only graphics. Only loaded on explicit preview or single MRL PDF export.
 // Renderer compatibility is based on its public API, not exact release equality.
 // A newer compatible engine may be served during a GitHub Pages deployment.
-const DESIGN_ENGINE_REVISION='R174M135';
+const DESIGN_ENGINE_REVISION='R174M139';
 const DESIGN_ENGINE_API=1;
 let designPreviewLoading;
 function loadDesignPreview(){
@@ -4016,7 +4005,7 @@ function singleDraftName(project,date=new Date()){
  const name=String(project||'').normalize('NFD').replace(/\p{M}/gu,'').replace(/đ/g,'d').replace(/Đ/g,'D')
   .replace(/[<>:"/\\|?*\u0000-\u001f]/g,' ').replace(/\s+/g,' ').trim().replace(/[. ]+$/,'')||'Cong trinh';
  const two=n=>String(n).padStart(2,'0');
- return name+' '+two(date.getDate())+two(date.getMonth()+1)+'.msp';
+ return name+' '+two(date.getDate())+two(date.getMonth()+1)+'.json';
 }
 function singleDraft(){
  return {format:'SpecWebTool.single',version:1,model:$('model').value,values:{...changes},
@@ -4053,7 +4042,7 @@ function restoreSingleDraft(s){
 }
 if($('save-single-draft')){
  const feedback=text=>{$('draft-feedback').textContent=text};
- $('save-single-draft').onclick=async()=>{
+ $('save-single-draft').onclick=()=>{
   try{
    const s=singleDraft(),source=sourceFiles[s.model];
    if(source){const bytes=new Uint8Array(source.bytes);let binary='';
@@ -4061,7 +4050,9 @@ if($('save-single-draft')){
     s.database={name:source.name,base64:btoa(binary)};
    }
    const project=$('project-fields').querySelector('[data-cell]')?.value;
-   const name=await window.SPEC_MSP.save(s,singleDraftName(project));
+   const name=singleDraftName(project),a=document.createElement('a');
+   const url=URL.createObjectURL(new Blob([JSON.stringify(s,null,2)],{type:'application/json'}));
+   a.href=url;a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),60000);
    feedback('Đã tạo bản nhập '+name);
   }catch(e){feedback('Lưu bản nhập chưa thành công. '+e.message)}
  };
@@ -4070,7 +4061,7 @@ if($('save-single-draft')){
   const file=e.target.files[0];e.target.value='';if(!file)return;
   const main=document.querySelector('main');main.inert=true;
   try{
-   const s=await window.SPEC_MSP.read(file);checkSingleDraft(s);
+   const s=JSON.parse((await file.text()).replace(/^\uFEFF/,''));checkSingleDraft(s);
    const before=singleDraft(),priorModel=models[s.model],priorSource=sourceFiles[s.model];
    try{
     if(s.database)await applyWorkbook(s.model,s.database.name,bytesFromB64(s.database.base64),true);

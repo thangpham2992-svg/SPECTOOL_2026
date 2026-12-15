@@ -2,7 +2,7 @@
 'use strict';
 /* v5.8.68: common two-stop rule for inline Travel warning and Check Spec.
  * v5.8.65: additive Check Spec conditions. No change to inputs or dimension formulas.
- * MR: two-stop travel limit and minimum machine-room height (MH) validation.
+ * MR: only the two-stop travel limit is added.
  * MRL Version02: same travel limit, wheelchair COP and handrail location.
  * SETS-L remains governed by the native G11L1P DataTable!D520 and F36/F37.
  */
@@ -93,9 +93,6 @@ window.SPEC_ALPHA_5865 = Object.freeze({
       const code=value('D13');
       const row=window.SPEC_EMBEDDED?.MR?.capacity?.find(r=>String(r.EleCapacityName)===code);
       const add=(cell,message)=>errors.push({id:'MR_Table7!'+cell,cell,message});
-      // MR Alpha: machine-room height MH has the same 1800 mm minimum as Non Alpha.
-      const mh=Number(value('D38'));
-      if(!Number.isFinite(mh)||mh<1800)add('D38','Chiều cao phòng máy tối thiểu 1800 mm.');
       if(!row){add('D13','Không tìm thấy mã cấu hình chính xác trong Table 7 AES13-006 Rev. AM.');}
       else{
         for(const [cell,key] of [['D14','DoorType'],['D29','AA'],['D30','BB'],['D32','JJ']]){

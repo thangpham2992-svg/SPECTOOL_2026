@@ -6,58 +6,6 @@ function sharedMrCode(input){
  const code=input.closest('.feature-line')?.querySelector('.fcode')?.textContent.trim();
  return mrBankFeatures.has(code)?code:'';
 }
-// R159: read-only assessment of confirmed Alpha restrictions on the current spec.
-// A Non Alpha selection may be voluntary or due to group compatibility, so do
-// not fabricate a reason if the comparison cannot establish one.
-let alphaAssessmentKey='',alphaAssessmentCache=null;
-function alphaPackageAssessment(){
- if(!nonAlphaActive())return {nonAlpha:false,reasons:[],complete:true};
- const model=$('model').value, v=c=>String(currentValue(c)??'').trim();
- const key=model+'|'+JSON.stringify(changes);
- if(key===alphaAssessmentKey&&alphaAssessmentCache)return alphaAssessmentCache;
- const reasons=[],add=r=>{if(r&&!reasons.includes(r))reasons.push(r);};
- const save=complete=>{alphaAssessmentKey=key;return alphaAssessmentCache={nonAlpha:true,reasons,complete};};
- try{
-  const mr=model==='MR',db=workbookEngineData(),rows=models[model]?.capacity;
-  if(!db||!rows?.length)return save(false);
-  const p=mr?mrSpecialParams():specialParams(),cap=Number(p.capacity),aa=Number(p.aa),bb=Number(p.bb),jj=Number(p.jj);
-  const door=String(p.door).replace(/-L$/i,''),cwt=mr?p.cwt:'Side';
-  if(![cap,aa,bb,jj].every(n=>Number.isFinite(n)&&n>0))return save(false);
-  const loadRows=rows.filter(r=>Number(r.Capacity)===cap);
-  const planRows=loadRows.filter(r=>Number(r.AA)===aa&&Number(r.BB)===bb&&r.DoorType===door&&r['CWT-Position']===cwt);
-  const jjValid=r=>Number(r.JJ)===jj||(!mr&&Array.from({length:20},(_,i)=>1081+i).some(i=>String(db.sheets.DataTable['CA'+i])===String(r.EleCapacityName)&&Number(db.sheets.DataTable['CB'+i])===jj));
-  const match=planRows.find(jjValid);
-  if(!loadRows.length)add(cap+' kg');
-  else if(!planRows.length)add('AA/BB '+aa+'×'+bb+' / '+door+(mr?' / '+cwt:''));
-  else if(!match)add('JJ '+jj+' mm');
-  if(mr&&p.speed>105)add(p.speed+' m/phút');
-  if(mr&&p.hh!==2100)add('HH '+p.hh+' mm');
-  if(mr&&p.entrance!=='1D-1G')add(p.entrance);
-  if(mr&&p.safety)add('CWT Safety');
-  const group=Number(v(mr?'D21':'D22').match(/^([1-8])C/)?.[1]);
-  if(group>(mr?2:4))add('Group '+group+'C');
-  if(mr&&p.stops>24)add(p.stops+' stops');
-  if(!mr){const limits=window.SPEC_ALPHA_5865?.mrlV02Limits(cap,p.speed);if(limits?.applicable===false)add(p.speed+' m/phút / '+cap+' kg');}
-  if(!match)return save(true);
-  // Use the actual Alpha workbook rules with the exact matching P code.
-  // Do NOT substitute N300S for the eligibility check: that alias is only
-  // a vertical-dimension reference for MR Non Alpha FEVN10.
-  const input={...changes,D13:match.EleCapacityName};delete input.SPECIAL_NON_ALPHA;
-  if(mr&&/^EN81-58\(II\) E120$/.test(v('D83')))input.D83='EN81-58(II)';
-  const engine=new window.SpecExcelSourceEngine.SourceEngine(db,input);
-  const ceilingCell=mr?'D45':'D41',ceiling=v(ceilingCell);
-  if(mr&&ceiling==='FEVN10'){
-   const rule=engine.safe('DataTable','AR3');
-   if(rule.ok&&rule.value===false)add('FEVN10');
-   else if(!rule.ok||typeof rule.value!=='boolean')return save(false);
-  }
-  // Explicit source errors tied to the selected ceiling, rather than its
-  // dependent OH/PD fallback. Other restrictions not covered remain unverified.
-  const result=window.SPEC_SOURCE_CHECK(model,input,db);
-  if(result.errors?.some(e=>e.cell===ceilingCell&&/trần|ceiling/i.test(e.message||'')))add(ceiling);
-  return save(true);
- }catch(e){return save(false);}
-}
 window.addEventListener('message',async event=>{
  const data=event.data;
  if(window.parent===window||event.source!==window.parent||data?.channel!=='multi-spec')return;
@@ -136,7 +84,7 @@ window.addEventListener('message',async event=>{
     activeFeatureTable=previous;renderFeatures();
    }else readControls(section==='P'?$('project-fields'):document.querySelector('.spec-section[data-section="'+section+'"]'));
    if(section==='I'){
-    result.push({key:'ui:summary-package',title:'Non Alpha Package',group:'Thông số',value:nonAlphaActive()?'1':'0',alphaAssessment:alphaPackageAssessment(),locked:true});
+    result.push({key:'ui:summary-package',title:'Non Alpha Package',group:'Thông số',value:nonAlphaActive()?'1':'0',locked:true});
     if($('model').value==='MRL'&&String(currentValue('D16'))==='1D-2G'){const a=window.SPEC_TWO_GATE_FLOORS.analyze(changes.D19_FRONT,changes.D19_REAR,changes.D19_ORDER,currentValue('D18'));for(const f of result)if(/^D19_(?:FRONT|REAR)$/.test(f.key))f.topFloor=a.top;}
     const mr=$('model').value==='MR';
     const entrance=result.find(f=>f.key===(mr?'D20':'D16'));
@@ -183,15 +131,7 @@ window.addEventListener('message',async event=>{
    // Use the same default calculation as the normal local-granite input.
    const floor=flooringAddresses(),thickness=Number(String(currentValue(floor.type)).match(/\((\d+(?:\.\d+)?)\s*mm\)/i)?.[1]);
    const weight=computedFlooringWeight();
-   if(reply.result.length){
-     reply.result[0].flooringLimits={weight,thickness};
-     // Preserve source floor and fixture identity before hidden rows can shift labels.
-     if(x.model==='MR'){
-      const d=x.evaluation;
-      reply.result[0].mrHallMainFloor=String(currentValue('MAIN_FLOOR_NAME')||'1F');
-      reply.result[0].mrHallRows=[['main','PIV',76],['main','HBV',77],['main','PIH',78],['other','PIV',79],['other','HBV',80]].map(([floor,device,rn])=>({floor,device,value:d.hiddenRows.has(rn)?null:String(d.cells['C'+rn]??'').trim()}));
-     }
-   }
+   if(reply.result.length)reply.result[0].flooringLimits={weight,thickness};
     }else if(data.action==='interiorPrint'){
    const {entries,onlyVi,title}=data.payload,engine=await loadDesignPreview(),markups=[];
    // Keep one complete design per column so no item or location can be lost.

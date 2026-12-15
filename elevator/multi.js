@@ -5,15 +5,7 @@ let section='I',detail=false,token=0,version=0,cache={},editing=null,created=0;
 let leadTimes=new Map();
 const commercialFields=[["tiNo","T/I no."],["specialPrice","Special price list"],["nonStandard","Non-Standard list"],["alphaPackage","Alpha Package"]];
 let commercialExpanded=false;
-function alphaPackageValue(car){
- const a=car.alphaAssessment;if(!a)return car.commercial?.alphaPackage??'';
- if(!a.nonAlpha)return 'Yes';
- if(a.reasons.length)return 'No ('+a.reasons.join('; ')+')';
- if(!a.complete)return 'No (Chưa xác định)';
- if(car.group?.some(c=>c!==car&&c.alphaAssessment?.reasons?.length))return 'No (Group '+car.group.map(c=>c.name).join(' + ')+')';
- return 'No (Chọn Non Alpha)';
-}
-function commercialValues(car){return Object.fromEntries(commercialFields.map(([key])=>[key,key==='alphaPackage'?alphaPackageValue(car):car.commercial?.[key]??"" ]));}
+function commercialValues(car){return Object.fromEntries(commercialFields.map(([key])=>[key,car.commercial?.[key]??"" ]));}
 const featureDisclosure=new Map();
 async function readLeadTime(car){
  try{const r=await request(car,'leadTime');return Number.isFinite(r?.days)&&r.days>0?r:null;}catch(e){return null;}
@@ -68,7 +60,7 @@ window.addEventListener('message',async e=>{
 function createFrame(name,frameModel){
  const frame=make('iframe');frame.title=name;frame.hidden=true;
  const ready=new Promise(resolve=>frame.addEventListener('load',resolve,{once:true}));
- frame.src='spec.html?v=R174M159&model='+frameModel;document.querySelector('main').append(frame);
+ frame.src='spec.html?v=R174M134&model='+frameModel;document.querySelector('main').append(frame);
  return {name,model:frameModel,frame,ready,location:{text:""},commercial:{},hoistwayPartition:false,ownerFlooring:false};
 }
 function add(){
@@ -102,7 +94,7 @@ const modelName=m=>m==='MRL'?'NEXIEZ-MRL Version2':'NEXIEZ-MR';
 const mrL=c=>c.model==='MRL';
 const nonAlpha=c=>c?.nonAlpha===true;
 const bankMax=c=>nonAlpha(c)?8:mrL(c)?4:2;
-function capturePackage(c,list){const f=list?.find(f=>f.key==='ui:summary-package');if(f){c.nonAlpha=f.value==='1';c.alphaAssessment=f.alphaAssessment||null;}return list?.filter(f=>f.key!=='ui:summary-package')||[];}
+function capturePackage(c,list){c.nonAlpha=list?.find(f=>f.key==='ui:summary-package')?.value==='1';return list?.filter(f=>f.key!=='ui:summary-package')||[];}
 async function syncBankContext(car){const bank=car.group;const size=bank&&bank.every(nonAlpha)&&bankLayout(bank,bank.mode)?parseInt(bank.mode,10):0;await request(car,'bankContext',size);}
 
 const control=c=>mrL(c)?'D22':'D21', speed=c=>mrL(c)?'D17':'D15', stops=c=>mrL(c)?'D18':'D16', floors=c=>mrL(c)?'D19':'D17';
@@ -130,15 +122,7 @@ function featureIdentity(f,car){
  const kind=toggle?'toggle':'detail:'+title.slice(split+3).trim();
  return 'feature:'+f.featureTable+':'+code+':'+kind;
 }
-// Alpha MR uses proxy dropdowns; map them to the same workbook fields as Non Alpha.
-const mrSummaryProxy={ 'ui:mr-capacity-group':['D13','K5_Capacity'], 'ui:mr-door-choice':['D14','K7_DoorType'], 'ui:mr-cwt-choice':['D22','K14_CWTLocation'], 'ui:mr-aa-choice':['D29','K17_CarW'], 'ui:mr-bb-choice':['D30','K17_CarD'], 'ui:mr-jj-choice':['D32','K18_CarJJ'] };
-function rowIdentity(f,car,section){
- if(f.semantic==='common:BN1-HC')return 'field:common:BN1-HC';
- const proxy=car.model==='MR'&&['I','II'].includes(section)?mrSummaryProxy[f.key]:null;
- if(!mixed())return proxy?proxy[0]:f.key;
- if(section==='V')return featureIdentity(f,car);
- return proxy?'field:'+proxy[1]:f.semantic?'field:'+f.semantic:car.model+':'+f.key;
-}
+function rowIdentity(f,car,section){if(f.semantic==='common:BN1-HC')return 'field:common:BN1-HC';if(!mixed())return f.key;if(section==='V')return featureIdentity(f,car);return f.semantic?'field:'+f.semantic:car.model+':'+f.key;}
 
 function setSummaryModel(value){
  model=value;isMRL=model==='MRL';controlKey=isMRL?'D22':'D21';speedKey=isMRL?'D17':'D15';
@@ -325,18 +309,10 @@ async function changeGroup(car,other){
  const members=other?[...(car.group||[car]),other]:car.group;
  const size=other?members.length:1;
  if(other&&other.model!==car.model){status('Không ghép nhóm khác Model.');return false;}
- const promote=!!other&&members.some(nonAlpha)&&members.some(c=>!nonAlpha(c));
- if(size>(members.some(nonAlpha)?8:bankMax(car))||other?.group)return false;
+ if(other&&nonAlpha(other)!==nonAlpha(car)){status('Không ghép Alpha và Non Alpha trong cùng nhóm.');return false;}
+ if(size>bankMax(car)||other?.group)return false;
  const main=document.querySelector('main');main.inert=true;
- let packageBackup=null;
  try{
-  if(promote){
-   packageBackup=await Promise.all(members.map(c=>request(c,'draft')));
-   for(const c of members)if(!nonAlpha(c)){
-    c.nonAlpha=await request(c,'nonAlpha',true);
-    if(!nonAlpha(c))throw Error(c.name+' · Không chuyển được sang Non Alpha.');
-   }
-  }
   let value=groupMode(size,car);
   if(other){
    const lists=await Promise.all(members.map(c=>request(c,'fields',{section:'I'})));
@@ -362,15 +338,8 @@ async function changeGroup(car,other){
   ordered.mode=value;
   for(const c of members)c.group=other?ordered:null;
   refreshColumnSelector(cars.indexOf(selected));
-  if(promote)commercialExpanded=true;
-  status(other?'Đã ghép '+groupLabel(car)+' · '+displayMode(value)+(promote?' · Toàn nhóm chuyển sang Non Alpha':''):'Đã tách nhóm · 1C-2BC');return true;
- }catch(e){
-  if(packageBackup){
-   const restored=await Promise.allSettled(members.map(async(c,i)=>{await request(c,'openDraft',packageBackup[i]);capturePackage(c,await request(c,'fields',{section:'I'}));}));
-   status(e.message+(restored.some(r=>r.status==='rejected')?' · Khôi phục chưa đầy đủ':' · Đã hoàn tác Package'));
-  }else status(e.message);
-  return false;
- }finally{main.inert=false;await refresh()}
+  status(other?'Đã ghép '+groupLabel(car)+' · '+displayMode(value):'Đã tách nhóm · 1C-2BC');return true;
+ }catch(e){status(e.message);return false}finally{main.inert=false;await refresh()}
 }
 function renderGroup(cell,car,view){
  if(!car.group){
@@ -383,10 +352,10 @@ function renderGroup(cell,car,view){
   cell.append(make('strong',displayMode(car.group.mode)+' · '+groupLabel(car)));
   const split=make('button','Tách nhóm');split.onclick=()=>changeGroup(car,null);cell.append(split);
  }
- if((car.group?.length||1)>=8)return;
+ if((car.group?.length||1)>=bankMax(car))return;
  const select=make('select');select.setAttribute('aria-label','Group với thang khác cho '+car.name);
  select.add(new Option('Group với…',''));
- cars.forEach((other,i)=>{if(other!==car&&!other.group&&other.model===car.model&&(car.group?.length||1)<(nonAlpha(car)||nonAlpha(other)?8:bankMax(car)))select.add(new Option(other.name,String(i)))});
+ cars.forEach((other,i)=>{if(other!==car&&!other.group&&other.model===car.model&&nonAlpha(other)===nonAlpha(car))select.add(new Option(other.name,String(i)))});
  select.onchange=async()=>{if(select.value==='')return;const other=cars[Number(select.value)];if(!other)return;await changeGroup(car,other)};cell.append(select);
 }
 // All input columns share the same geometry; export pagination is independent.
@@ -522,8 +491,6 @@ function drawSection(section,cache,matrix,from,to,view){
  // In mixed feature view, use Version2's more complete ordering, independent of column order.
  const order=cache.map((_,i)=>i);
  if(section==='V'&&mixed())order.sort((a,b)=>Number(mrL(cars[b]))-Number(mrL(cars[a])));
- // Prefer the native field order when MR Alpha and Non Alpha are displayed together.
- if(['I','II'].includes(section)&&cars.some(c=>c.model==='MR'&&nonAlpha(c))&&cars.some(c=>c.model==='MR'&&!nonAlpha(c)))order.sort((a,b)=>Number(cars[b].model==='MR'&&nonAlpha(cars[b]))-Number(cars[a].model==='MR'&&nonAlpha(cars[a])));
  for(const i of order)for(const f of cache[i]){if(!mixed()&&!mrL(cars[i])&&/^K36_(?:PIV|HBV|PIH_PID)TopFloor/.test(f.semantic||''))continue;const id=rowIdentity(f,cars[i],section);if(!seen.has(id))seen.set(id,{f,owner:cars[i]});}
  const buckets=new Map();
  for(const [id,{f,owner}] of seen){
@@ -539,11 +506,6 @@ function drawSection(section,cache,matrix,from,to,view){
   const car=rows.find(x=>x.f.semantic==='common:car-rail');
   const cwt=rows.find(x=>x.f.semantic==='common:cwt-rail');
   if(car&&cwt){rows.splice(rows.indexOf(cwt),1);rows.splice(rows.indexOf(car)+1,0,cwt);}
-  // R165: maintain adjacency after the rail rows are rearranged.
-  const structure=rows.find(x=>x.f.semantic==='K16_Hoistway'||/Cấu trúc hố thang|Hoistway structure/i.test(x.f.title||''));
-  const fire=rows.find(x=>x.f.semantic==='K36_FireproofDoor'||/^GHCL\b/i.test(x.f.title||''));
-  if(structure&&car&&cwt&&cars.some(c=>c.model==='MR')){rows.splice(rows.indexOf(car),1);rows.splice(rows.indexOf(cwt),1);rows.splice(rows.indexOf(structure),0,car,cwt);}
-  if(structure&&fire){rows.splice(rows.indexOf(fire),1);rows.splice(rows.indexOf(structure)+1,0,fire);}
  }
  if(section==='IV'){for(const rows of buckets.values())rows.sort((a,b)=>hallSummaryPlacement(a.f).rank-hallSummaryPlacement(b.f).rank);const ordered=hallSummaryGroups.map(g=>[g,buckets.get(g)]).filter(([,rows])=>rows);buckets.clear();for(const [g,rows] of ordered)buckets.set(g,rows);}
  if(terms.length&&!buckets.size){matrix.remove();return;}
@@ -577,7 +539,7 @@ function drawSection(section,cache,matrix,from,to,view){
   const extra=summaryTableColumns(make('table'),view.length);extra.className='commercial-info-table';
   for(const [key,label] of commercialFields){
    const row=extra.insertRow();row.insertCell().textContent=label;
-   for(const car of view){const td=row.insertCell(),input=make('textarea');input.rows=1;input.value=key==='alphaPackage'?alphaPackageValue(car):car.commercial?.[key]??'';if(key==='alphaPackage'){input.readOnly=true;input.title='Tự kiểm tra theo cấu hình và rule Alpha hiện có';}input.placeholder='Nhập…';input.setAttribute('aria-label',label+' · '+car.name);input.dataset.commercialKey=key;input.oninput=()=>{(car.commercial??={})[key]=input.value};td.append(input);}
+   for(const car of view){const td=row.insertCell(),input=make('textarea');input.rows=1;input.value=car.commercial?.[key]??'';input.placeholder='Nhập…';input.setAttribute('aria-label',label+' · '+car.name);input.dataset.commercialKey=key;input.oninput=()=>{(car.commercial??={})[key]=input.value};td.append(input);}
   }matrix.append(extra);
  }
  const groupTable=summaryTableColumns(make('table'),view.length);
@@ -619,7 +581,7 @@ function drawSection(section,cache,matrix,from,to,view){
   for(const {f,row,owner,id} of rows){
    const tr=table.insertRow();if(terms.length)tr.classList.add('r127-result');
    if(!mrL(owner)&&section==='II'&&['D36','D37','D38'].includes(f.sourceCell||f.key))tr.classList.add('mr-room-dimension');
-   if(f.semantic==='K36_FireproofDoor'||/cửa chống cháy|fireproof\s*door|^GHCL/i.test(f.title))tr.classList.add('fireproof-door-row');
+   if(section==='IV'&&/cửa chống cháy|fireproof\s*door|^GHCL/i.test(f.title))tr.classList.add('fireproof-door-row');
    const displayTitle=mixed()&&f.semantic==='K5_Capacity'?'Tải trọng / Capacity':mixed()&&f.semantic==='K18_CarHH'?'HH – Chiều cao cửa / Door height (mm)':summaryFieldTitle(f,section,owner);
    const label=tr.insertCell();label.textContent=displayTitle;
    if(f.key==='MAIN_FLOOR_NAME'){const note=make('small','Thường trên cốt ±0.000, cao hơn mặt đường; tầng đặt điện thoại ITP, hộp FER…');note.style.cssText='display:block;color:#64748b;font-weight:400;font-size:11px;line-height:1.35';label.append(note);}
@@ -734,24 +696,14 @@ async function applyColumnDraft(sourceDraft,target){
  const operation=fields.find(f=>f.key===control(target))?.value;
  draft.values[control(target)]=operation;
  if(target.group)draft.values.D11=fields.find(f=>f.key==='D11').value;
- const wasNonAlpha=nonAlpha(target);
  await request(target,'openDraft',draft);
- capturePackage(target,await request(target,'fields',{section:'I'}));
- if(target.group&&(wasNonAlpha||target.group.some(nonAlpha))){
-  for(const c of target.group)if(!nonAlpha(c)){
-   c.nonAlpha=await request(c,'nonAlpha',true);
-   if(!nonAlpha(c))throw Error(c.name+' · Không chuyển được sang Non Alpha.');
-  }
-  commercialExpanded=true;
-  await writeGroupMode(target.group,operation);
- }
  const actual=(await request(target,'fields',{section:'I'})).find(f=>f.key===control(target))?.value;
  if(actual!==operation)throw Error(target.name+' · Không giữ được hệ điều khiển hiện tại.');
  if(target.group){
   const speed=(await readBankSpeeds([target]))[0]?.value;
   await writeBankSpeed(target.group,speed);
-  if(!mrL(target)&&!nonAlpha(target))await copyGroupFeatures(target,target.group);
-  if(target.group.mode==='2C-2BC'&&!nonAlpha(target))await syncPivs(target,target.group,null,true);
+  if(!mrL(target))await copyGroupFeatures(target,target.group);
+  if(target.group.mode==='2C-2BC')await syncPivs(target,target.group,null,true);
   await assertBankSpeed(target.group,speed);
  }
 }
@@ -1011,7 +963,7 @@ async function run(format){
    try{
     await syncProject([car]);await syncBankContext(car);leadTimes.set(car,await readLeadTime(car));
     errors=await request(car,'validate');
-    {const fields=capturePackage(car,await request(car,'fields',{section:'I'}));groupFields.set(car,fields);
+    {const fields=await request(car,'fields',{section:'I'});groupFields.set(car,fields);
      const field=fields.find(x=>x.key===control(car));
      const count=Number(fields.find(f=>f.key==='D11')?.value),required=parseInt(field?.value,10);
      if(car.group&&field?.value!==car.group.mode)errors.push({cell:control(car),message:'Hệ điều khiển chưa đồng bộ với nhóm '+groupLabel(car)+'.'});
@@ -1077,7 +1029,7 @@ async function run(format){
 
   for(const car of cars){
    const controlKey=control(car),model=car.model;
-   try{book.push({bankLabel:!car.group&&internalBanks([car],groupFields.get(car)?.find(f=>f.key===controlKey)?.value)?internalLabel(car,parseInt(groupFields.get(car).find(f=>f.key===controlKey).value,10),columnCount(car)):'',onlyVi:!el('only-vi').checked,noFeatureDescription:el('no-feature-description').checked,unmerge:el('summary-unmerge').checked,orientation,model,standard:groupFields.get(car)?.find(f=>f.key==='D26'||f.sourceCell==='D26')?.value,operation:groupFields.get(car)?.find(f=>f.key===controlKey)?.value,name:car.name,hoistwayPartition:car.hoistwayPartition===true,ownerFlooring:car.ownerFlooring===true,groupLabel:car.group?groupLabel(car,c=>Number(groupFields.get(c)?.find(f=>f.key==='D11')?.value)):'',commercialExpanded,commercial:commercialValues(car),location:car.location.text,locationId:locationId(car),hasLocations:cars.some(c=>c.location.text),groupId:car.group?cars.indexOf(car.group[0]):null,servedFloors:groupFields.get(car)?.find(f=>f.key===floors(car)||f.sourceCell===floors(car))?.value,stopCount:Number(groupFields.get(car)?.find(f=>f.key===stops(car))?.value),liftCount:Number(groupFields.get(car)?.find(f=>f.key==='D11')?.value),twoGate:groupFields.get(car)?.some(f=>f.key==='D19_FRONT')||false,rows:await request(car,'pairRows',{includeTechDetails:el('export-tech-details').checked})})}
+   try{book.push({bankLabel:!car.group&&internalBanks([car],groupFields.get(car)?.find(f=>f.key===controlKey)?.value)?internalLabel(car,parseInt(groupFields.get(car).find(f=>f.key===controlKey).value,10),columnCount(car)):'',onlyVi:!el('only-vi').checked,noFeatureDescription:el('no-feature-description').checked,unmerge:el('summary-unmerge').checked,orientation,model,operation:groupFields.get(car)?.find(f=>f.key===controlKey)?.value,name:car.name,hoistwayPartition:car.hoistwayPartition===true,ownerFlooring:car.ownerFlooring===true,groupLabel:car.group?groupLabel(car,c=>Number(groupFields.get(c)?.find(f=>f.key==='D11')?.value)):'',commercialExpanded,commercial:commercialValues(car),location:car.location.text,locationId:locationId(car),hasLocations:cars.some(c=>c.location.text),groupId:car.group?cars.indexOf(car.group[0]):null,servedFloors:groupFields.get(car)?.find(f=>f.key===floors(car)||f.sourceCell===floors(car))?.value,stopCount:Number(groupFields.get(car)?.find(f=>f.key===stops(car))?.value),liftCount:Number(groupFields.get(car)?.find(f=>f.key==='D11')?.value),twoGate:groupFields.get(car)?.some(f=>f.key==='D19_FRONT')||false,rows:await request(car,'pairRows',{includeTechDetails:el('export-tech-details').checked})})}
    catch(e){failures.push({car,errors:[e.message]})}
   }
   if(failures.length){window.SPEC_PDF_PREVIEW.close(preview);await reportErrors(failures);main.inert=false;await checkPopup('Check Spec · Cần sửa lỗi',failures);return}
@@ -1152,15 +1104,16 @@ function validateSummaryDraft(d){
 }
 async function saveSummaryDraft(){
  const inputs=await Promise.all(cars.map(c=>request(c,'draft')));
- await Promise.all(cars.map(async c=>capturePackage(c,await request(c,'fields',{section:'I'}))));
  const d={format:'SpecWebTool.summary',version:1,model,project:[...project],onlyVi:!el('only-vi').checked,
   details:el('export-tech-details').checked,noFeatureDescription:el('no-feature-description').checked,unmerge:el('summary-unmerge').checked,commercialExpanded,groups:summaryDraftGroups(),selected:cars.indexOf(current()),
   cars:cars.map((c,i)=>({name:c.name,hoistwayPartition:c.hoistwayPartition===true,ownerFlooring:c.ownerFlooring===true,commercial:commercialValues(c),location:c.location.text,locationId:locationId(c),input:inputs[i]}))};
- const name=await window.SPEC_MSP.save(d,await request(cars[0],'draftName',project.get('C7')||'Cong trinh'));
- el('draft-feedback').textContent='Đã tạo bản nhập '+name;
+ const name=await request(cars[0],'draftName',project.get('C7')||'Cong trinh');
+ const url=URL.createObjectURL(new Blob([JSON.stringify(d,null,2)],{type:'application/json'}));
+ const a=make('a');a.href=url;a.download=name;document.body.append(a);a.click();a.remove();
+ setTimeout(()=>URL.revokeObjectURL(url),60000);el('draft-feedback').textContent='Đã tạo bản nhập '+name;
 }
 async function openSummaryDraft(file){
- const d=await window.SPEC_MSP.read(file);validateSummaryDraft(d);
+ const d=JSON.parse((await file.text()).replace(/^\uFEFF/,''));validateSummaryDraft(d);
  const next=[];
  try{
   for(const c of d.cars){
