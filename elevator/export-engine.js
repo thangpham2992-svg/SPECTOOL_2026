@@ -871,7 +871,7 @@
    if(isSpecial&&['MR','MRL'].includes(model)){
      for(const f of window.SPEC_JAMB_DEPTH.floorsForModel(model)){
        const val=k=>String(changes[k]??eng.safe('SpecForm',k).value??'');const code=val(f.cell);if(!['E-212','E-312'].includes(code))continue;
-       const suffix=f.key.slice(3),r=f.exportRow,grade=val(model==='MR'?(suffix==='MAIN'?'E74':'E75'):(suffix==='MAIN'?'E71':'E72')),finish=val((model==='MR'?'MR_NA_TRANSOM_':'NA_TRANSOM_')+suffix),mh=val('NA_MH_'+suffix),pid=model==='MRL'&&code==='E-312'?val('NA_PID_'+suffix):'';
+       const suffix=f.key.slice(3),r=f.exportRow,grade=val(model==='MR'?(suffix==='MAIN'?'E74':'E75'):(suffix==='MAIN'?'E71':'E72')),finish=val((model==='MR'?'MR_NA_TRANSOM_':'NA_TRANSOM_')+suffix),mh=val('NA_MH_'+suffix),pid=(()=>{const x=val(suffix==='MAIN'?'E80':model==='MR'?'MR_NA_PIH_OTHER':'E83');return /^PID-D(?:415|417|455|457)$/.test(x)?x:'';})();
        const square=code==='E-212';cells['C'+r]=`Model ${code}, khung bản rộng ${square?'vuông':'nghiêng'} có đố, ${grade}.\nĐố cửa tầng: ${finish}, MH=${mh} mm.${pid?' Hiển thị tích hợp '+pid+'.':''}`;
        cells['C'+r]+=`\n(Model ${code}, ${square?'square':'splayed'} jamb with transom, ${grade}. Transom: ${finish}, MH=${mh} mm.${pid?' Incorporated indicator '+pid+'.':''})`;cells['C'+(r+1)]='';
        for(let i=unresolved.length-1;i>=0;i--)if(['C'+r,'C'+(r+1)].includes(unresolved[i].addr))unresolved.splice(i,1);

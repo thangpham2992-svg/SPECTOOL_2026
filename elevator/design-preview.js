@@ -154,7 +154,7 @@ async function open(values){
 let hallLoading;
 function loadHall(){
  if(window.R107_HALL_LIBRARY)return Promise.resolve(window.R107_HALL_LIBRARY);
- if(!hallLoading)hallLoading=new Promise((resolve,reject)=>{const s=document.createElement('script');s.src='design-hall-assets.js?v=R174M79';s.onload=()=>window.R107_HALL_LIBRARY?resolve(window.R107_HALL_LIBRARY):reject(Error('Invalid hall library'));s.onerror=()=>{s.remove();reject(Error('Không tải được thư viện cửa tầng.'))};document.head.append(s);}).catch(e=>{hallLoading=null;throw e});
+ if(!hallLoading)hallLoading=new Promise((resolve,reject)=>{const s=document.createElement('script');s.src='design-hall-assets.js?v=R174M151';s.onload=()=>window.R107_HALL_LIBRARY?resolve(window.R107_HALL_LIBRARY):reject(Error('Invalid hall library'));s.onerror=()=>{s.remove();reject(Error('Không tải được thư viện cửa tầng.'))};document.head.append(s);}).catch(e=>{hallLoading=null;throw e});
  return hallLoading;
 }
 const absent=v=>!norm(v)||none(norm(v));
@@ -224,10 +224,10 @@ async function hbvThumbnail(code,level){
 function hallDepth(v,level='main'){
  const suffix=level==='main'?'MAIN':'OTHER';
  const transomCode=norm(v[level==='main'?'D71':'D72']);
- if(v._nonAlpha&&['MR','MRL'].includes(v._model)&&['E-212','E-312'].includes(transomCode)){
+ if((v._nonAlpha||v._fit)&&['MR','MRL'].includes(v._model)&&['E-212','E-312'].includes(transomCode)){
   const raw=norm(v['JD_'+suffix]),n=Number(raw),mhRaw=norm(v['NA_MH_'+suffix]),mh=Number(mhRaw),mhMin=transomCode==='E-212'?150:200;
   const selected=!!raw&&Number.isFinite(n)&&n>=160&&n<=500&&(n-160)%5===0;
-  return {metal:selected?n:160,depth:selected?n:160,code:transomCode,selected,transom:true,mh:mhRaw&&mh>=mhMin&&mh<=1500?mh:mhMin,mhSelected:!!mhRaw&&mh>=mhMin&&mh<=1500,finish:norm(v[(v._model==='MR'?'MR_NA_TRANSOM_':'NA_TRANSOM_')+suffix]),jambFinish:norm(v[level==='main'?'E71':'E72']),pid:transomCode==='E-312'?norm(v['NA_PID_'+suffix]):''};
+  return {metal:selected?n:160,depth:selected?n:160,code:transomCode,selected,transom:true,mh:mhRaw&&mh>=mhMin&&mh<=1500?mh:mhMin,mhSelected:!!mhRaw&&mh>=mhMin&&mh<=1500,finish:norm(v[(v._model==='MR'?'MR_NA_TRANSOM_':'NA_TRANSOM_')+suffix]),jambFinish:norm(v[level==='main'?'E71':'E72']),pid:(()=>{const selected=norm(v[level==='top'?'E77':level==='main'?'E80':'E83']);const legacy=norm(v['NA_PID_'+suffix]);return /^PID-D(?:415|417|455|457)$/.test(selected)?selected:level!=='top'&&absent(selected)&&/^PID-D(?:415|417|455|457)$/.test(legacy)?legacy:'';})()};
  }
  const read=(main)=>{
   const code=norm(v[main?'D71':'D72']).replace(/-/g,'');
@@ -320,7 +320,7 @@ function hallSpec(v,lib,level='main'){
   if(absent(value))return;
   // R174.135: a missing optional fixture bitmap must not suppress the entrance.
   // Do not substitute a different PID/PIH model; disclose the omitted artwork.
-  if(v._nonAlpha&&['MR','MRL'].includes(v._model)&&key&&!['A','B'].some(pos=>{const art=row('HallOtherfixtures'+pos,value)?.[key];return art&&Object.hasOwn(lib.images,art);})){
+  if((v._nonAlpha||v._fit)&&['MR','MRL'].includes(v._model)&&key&&!['A','B'].some(pos=>{const art=row('HallOtherfixtures'+pos,value)?.[key];return art&&Object.hasOwn(lib.images,art);})){
    if(!unillustrated.includes(value))unillustrated.push(value);return;
   }
   place('HallOtherfixtures',value,'Đèn báo tầng / Hall fixture',value);
@@ -1142,7 +1142,7 @@ async function adaptiveHall(layers,images,lib,v,hbvOverlays,doorWindow,reveal){
   let x=rx<0?rx:rx>800?jj+rx-800:rx*jj/800,y=ry<0?ry:hh+ry-2100;
   if(rx< -left)x=Math.min(x,-left-flange-trim-110);else if(rx>800+right)x=Math.max(x,jj+right+flange+trim+110);
   const overhead=/^hall_07_hf_(?:pi[hd]_d|pie_b|hlh)/i.test(name||'');
-  if(overhead){x=jj/2;y=transom&&depth.pid&&name===`hall_07_hf_pid_${depth.pid.slice(4).toLowerCase()}`?-(headroom+top)/2:Math.min(ry,-Math.max(top+flange+trim,headroom)-75);}else if(ry< -top)y=Math.min(y,-top-flange-trim-75);
+  if(overhead){x=jj/2;y=transom&&/^hall_07_hf_pid_d(?:415|417|455|457)$/.test(name)?-(headroom+top)/2:Math.min(ry,-Math.max(top+flange+trim,headroom)-75);}else if(ry< -top)y=Math.min(y,-top-flange-trim-75);
   return {cx,cy,rx,ry,x,y};
  }
  function affineAt(map,cx,cy){

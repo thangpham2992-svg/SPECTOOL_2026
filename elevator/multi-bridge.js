@@ -131,7 +131,14 @@ window.addEventListener('message',async event=>{
    // Use the same default calculation as the normal local-granite input.
    const floor=flooringAddresses(),thickness=Number(String(currentValue(floor.type)).match(/\((\d+(?:\.\d+)?)\s*mm\)/i)?.[1]);
    const weight=computedFlooringWeight();
-   if(reply.result.length)reply.result[0].flooringLimits={weight,thickness};
+   if(reply.result.length){
+     reply.result[0].flooringLimits={weight,thickness};
+     // Preserve source floor and fixture identity before hidden rows can shift labels.
+     if(x.model==='MR'){
+      const d=x.evaluation;
+      reply.result[0].mrHallRows=[['main','PIV',76],['main','HBV',77],['main','PIH',78],['other','PIV',79],['other','HBV',80]].map(([floor,device,rn])=>({floor,device,value:d.hiddenRows.has(rn)?null:String(d.cells['C'+rn]??'').trim()}));
+     }
+   }
     }else if(data.action==='interiorPrint'){
    const {entries,onlyVi,title}=data.payload,engine=await loadDesignPreview(),markups=[];
    // Keep one complete design per column so no item or location can be lost.

@@ -1052,6 +1052,8 @@ function mrlCeilingHeightTransition(previous,next,value){
  return to.includes(v)?v:to[0];
 }
 function workbookChoices(field,engine=null){
+ const floor=String(field.name||'').match(/^K36_PIH_PID(TopFloor|MainFloor|OtherFloor)$/)?.[1];
+ if(nonAlphaActive()&&floor){const model=$('model').value,main=floor==='MainFloor',jamb=String(currentValue(model==='MR'?(main?'D74':'D75'):(main?'D71':'D72')));if(['E-212','E-312'].includes(jamb)){const piv=current.fields.find(f=>f.name==='K36_PIV'+floor);if(model==='MRL'&&piv&&hallCodeBody(currentValue(piv.cell)))return ['Not supplied'];return ['Not supplied','PIH-C117',...(model==='MR'?['PID-D415','PID-D417']:['PID-D455','PID-D457'])];}}
  const mr=mrSpecialChoices(field);if(mr!==null)return mr;
  const sp=specialChoices(field);if(sp!==null)return sp;
  // Full SUS-HL is a global finish choice, not a prohibition on local SUS304 doors.
@@ -1232,6 +1234,7 @@ function refreshR160Inputs(){
 }
 
 function syncDropdownOptions(){
+ if(mrSpecialActive()){for(const suf of ['MAIN','OTHER']){const jamb=String(currentValue(suf==='MAIN'?'D74':'D75'));const transom=['E-212','E-312'].includes(jamb);for(const [k,all,limited] of [['MR_NA_PIE_'+suf,['Not supplied','PIE-B45','PIE-B47'],['Not supplied']],...(suf==='OTHER'?[['MR_NA_PIH_OTHER',['Not supplied',...MR_NA_INDICATORS],['Not supplied','PIH-C117','PID-D415','PID-D417']]]:[])]){const el=activeInput(k);if(!el)continue;const old=String(changes[k]||el.value||'Not supplied'),opts=transom?limited:all;if([...el.options].map(o=>o.value).join('|')!==opts.join('|')){el.replaceChildren(...opts.map(v=>new Option(v,v)));if(!opts.includes(old)){const o=new Option(old+' (không hợp lệ)',old);o.disabled=true;el.add(o);}el.value=old;}}}}
  const workbook=workbookEngineData();if(!workbook||!window.SpecExcelSourceEngine)return;
  const engine=new window.SpecExcelSourceEngine.SourceEngine(workbook,changes);
  for(const f of current.fields){
@@ -2393,7 +2396,7 @@ function refreshJambDepthFields(){
    if(extra.dataset.type!==selectedType){extra.replaceChildren();extra.dataset.type=selectedType;
     const field=(key,title,opts)=>{const l=document.createElement('label');l.className='nm';l.textContent=title;const el=document.createElement(opts?'select':'input');el.id='spec-'+key;el.dataset.cell=key;l.htmlFor=el.id;if(opts){el.add(new Option('— Chọn / Select —',''));for(const x of opts)el.add(new Option(x,x));}else{el.type='number';el.min=range.mhMin;el.max=range.mhMax;el.step=1;}el.value=changes[key]??'';el.onchange=()=>{changes[key]=el.value;invalidateCheck();};extra.append(l,el);};
     field('NA_MH_'+suffix,`MH – Chiều cao đố / Transom height (${range.mhMin}–${range.mhMax} mm)`);
-    if(specialActive()){field('NA_TRANSOM_'+suffix,'Vật liệu đố / Transom finish',['SUS-HL','Painted','SUS-HE']);if(selectedType==='E-312')field('NA_PID_'+suffix,'Hiển thị tích hợp / Incorporated indicator',['PID-D455','PID-D457']);}
+    if(specialActive()){field('NA_TRANSOM_'+suffix,'Vật liệu đố / Transom finish',['SUS-HL','Painted','SUS-HE']);}
    }
   }
  }

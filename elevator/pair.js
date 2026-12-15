@@ -152,12 +152,35 @@ function duplexExclusiveRows(rows,cars){
  }
  return out;
 }
+// R154: MR Alpha and Non Alpha share source hall slots even when PIV is absent.
+// Use the source export model's floor/device identity, not visible-row occurrence.
+function mrHallReportRows(source){
+ const slots=source[0]?.mrHallRows;
+ if(!Array.isArray(slots)||slots.length!==5)return source;
+ const hallLabel='Hiển thị và nút bấm (Hall indicators & buttons)';
+ const end=source.findIndex(r=>/^(?:GHCL|Cửa chống cháy|Fireproof door|Fire resistance rating)/i.test(String(r.a||'').trim()));
+ if(end<0)return source;
+ let lastDoor=-1;
+ for(let i=0;i<end;i++){
+  const r=source[i];let label=r.a||'';
+  try{const key=String(r.key||'');const fields=JSON.parse(key.slice(0,key.lastIndexOf(']')+1));label=fields[1]||label;}catch{}
+  if(/Landing door|^Cửa tầng(?:\s|\(|$)/i.test(label)&&!/Fireproof|chịu lửa|thoát hiểm|emergency|Jamb/i.test(label))lastDoor=i;
+ }
+ if(lastDoor<0||lastDoor>=end)return source;
+ const mainLabel=source.slice(lastDoor+1,end).map(r=>r.b).find(b=>/Tầng chính|Main floor/i.test(b||''))||'Tầng chính (Main floor)';
+ const rows=slots.map(({floor,device,value})=>({
+  a:hallLabel,b:floor==='main'?mainLabel:'Tầng khác (Other floors)',
+  key:'MR Hall indicators & buttons::'+floor+'::'+device, mrHallFloor:floor,
+  value:value||null,englishParts:[],upper:false,lower:false,heading:false,preamble:false
+ }));
+ return [...source.slice(0,lastDoor+1),...rows,...source.slice(end)];
+}
 function alignedRows(cars){
  const order=[],rows=new Map(),isMixed=new Set(cars.map(c=>c.model)).size>1||cars.some(c=>c.mixedReport);
  const indices=cars.map((_,i)=>i);if(isMixed)indices.sort((a,b)=>Number(cars[b].model==='MRL')-Number(cars[a].model==='MRL'));
  indices.forEach(i=>{const car=cars[i];
   let cursor=0;
-  const source=ownerFlooringRows(car);
+  const source=cars.every(c=>c.model==='MR')?mrHallReportRows(ownerFlooringRows(car)):ownerFlooringRows(car);
   let reportRows=isMixed?mixedReportRows(source):source;
   // MR uses other-floor fixtures at the top floor; no independent MR setting.
   if(isMixed&&car.model==='MR'){
@@ -173,13 +196,21 @@ function alignedRows(cars){
    cursor=order.indexOf(r.key)+1;rows.get(r.key).itpTypes[i]=r.itpType??null;const normalized=canonicalSummaryValue(r,r.value);rows.get(r.key).values[i]=normalized;rows.get(r.key).parts[i]=normalized===r.value?(r.englishParts||[]):[];
   }
  });
- return duplexExclusiveRows(order.map(key=>rows.get(key)).filter(r=>{
+ const result=duplexExclusiveRows(order.map(key=>rows.get(key)).filter(r=>{
+  if(r.mrHallFloor)return r.values.some(v=>v!=null&&String(v).trim());
   if(!/Wheelchair COP|Bảng điều khiển cho người khuyết tật/i.test(r.a))return true;
   const absent=v=>v==null||/^(?:[-—–]|Không cung cấp(?:[.\s]*(?:Not supplied)[.]?)?|Not supplied\.?|No)$/i.test(String(v).trim());
   if(r.values.every(absent))return false;
   r.values=r.values.map(v=>absent(v)?'Không cung cấp.\nNot supplied.':v);
   return true;
  }),cars);
+ // Keep the group label and each floor label only on its first visible row.
+ let hallSeen=false,lastFloor='';
+ for(const r of result){if(!r.mrHallFloor||r.exclusivePanel)continue;
+  if(hallSeen)r.a='';else hallSeen=true;
+  if(lastFloor===r.mrHallFloor)r.b='';else lastFloor=r.mrHallFloor;
+ }
+ return result;
 }
 const hasVN=text=>/[đĐ]|\p{Script=Latin}\p{M}/u.test(text.normalize('NFD'));
 function englishText(text){
