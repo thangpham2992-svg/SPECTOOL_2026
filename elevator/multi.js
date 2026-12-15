@@ -122,7 +122,15 @@ function featureIdentity(f,car){
  const kind=toggle?'toggle':'detail:'+title.slice(split+3).trim();
  return 'feature:'+f.featureTable+':'+code+':'+kind;
 }
-function rowIdentity(f,car,section){if(f.semantic==='common:BN1-HC')return 'field:common:BN1-HC';if(!mixed())return f.key;if(section==='V')return featureIdentity(f,car);return f.semantic?'field:'+f.semantic:car.model+':'+f.key;}
+// Alpha MR uses proxy dropdowns; map them to the same workbook fields as Non Alpha.
+const mrSummaryProxy={ 'ui:mr-capacity-group':['D13','K5_Capacity'], 'ui:mr-door-choice':['D14','K7_DoorType'], 'ui:mr-cwt-choice':['D22','K14_CWTLocation'], 'ui:mr-aa-choice':['D29','K17_CarW'], 'ui:mr-bb-choice':['D30','K17_CarD'], 'ui:mr-jj-choice':['D32','K18_CarJJ'] };
+function rowIdentity(f,car,section){
+ if(f.semantic==='common:BN1-HC')return 'field:common:BN1-HC';
+ const proxy=car.model==='MR'&&['I','II'].includes(section)?mrSummaryProxy[f.key]:null;
+ if(!mixed())return proxy?proxy[0]:f.key;
+ if(section==='V')return featureIdentity(f,car);
+ return proxy?'field:'+proxy[1]:f.semantic?'field:'+f.semantic:car.model+':'+f.key;
+}
 
 function setSummaryModel(value){
  model=value;isMRL=model==='MRL';controlKey=isMRL?'D22':'D21';speedKey=isMRL?'D17':'D15';
@@ -309,10 +317,18 @@ async function changeGroup(car,other){
  const members=other?[...(car.group||[car]),other]:car.group;
  const size=other?members.length:1;
  if(other&&other.model!==car.model){status('Không ghép nhóm khác Model.');return false;}
- if(other&&nonAlpha(other)!==nonAlpha(car)){status('Không ghép Alpha và Non Alpha trong cùng nhóm.');return false;}
- if(size>bankMax(car)||other?.group)return false;
+ const promote=!!other&&members.some(nonAlpha)&&members.some(c=>!nonAlpha(c));
+ if(size>(members.some(nonAlpha)?8:bankMax(car))||other?.group)return false;
  const main=document.querySelector('main');main.inert=true;
+ let packageBackup=null;
  try{
+  if(promote){
+   packageBackup=await Promise.all(members.map(c=>request(c,'draft')));
+   for(const c of members)if(!nonAlpha(c)){
+    c.nonAlpha=await request(c,'nonAlpha',true);
+    if(!nonAlpha(c))throw Error(c.name+' · Không chuyển được sang Non Alpha.');
+   }
+  }
   let value=groupMode(size,car);
   if(other){
    const lists=await Promise.all(members.map(c=>request(c,'fields',{section:'I'})));
@@ -338,8 +354,15 @@ async function changeGroup(car,other){
   ordered.mode=value;
   for(const c of members)c.group=other?ordered:null;
   refreshColumnSelector(cars.indexOf(selected));
-  status(other?'Đã ghép '+groupLabel(car)+' · '+displayMode(value):'Đã tách nhóm · 1C-2BC');return true;
- }catch(e){status(e.message);return false}finally{main.inert=false;await refresh()}
+  if(promote)commercialExpanded=true;
+  status(other?'Đã ghép '+groupLabel(car)+' · '+displayMode(value)+(promote?' · Toàn nhóm chuyển sang Non Alpha':''):'Đã tách nhóm · 1C-2BC');return true;
+ }catch(e){
+  if(packageBackup){
+   const restored=await Promise.allSettled(members.map(async(c,i)=>{await request(c,'openDraft',packageBackup[i]);capturePackage(c,await request(c,'fields',{section:'I'}));}));
+   status(e.message+(restored.some(r=>r.status==='rejected')?' · Khôi phục chưa đầy đủ':' · Đã hoàn tác Package'));
+  }else status(e.message);
+  return false;
+ }finally{main.inert=false;await refresh()}
 }
 function renderGroup(cell,car,view){
  if(!car.group){
@@ -352,10 +375,10 @@ function renderGroup(cell,car,view){
   cell.append(make('strong',displayMode(car.group.mode)+' · '+groupLabel(car)));
   const split=make('button','Tách nhóm');split.onclick=()=>changeGroup(car,null);cell.append(split);
  }
- if((car.group?.length||1)>=bankMax(car))return;
+ if((car.group?.length||1)>=8)return;
  const select=make('select');select.setAttribute('aria-label','Group với thang khác cho '+car.name);
  select.add(new Option('Group với…',''));
- cars.forEach((other,i)=>{if(other!==car&&!other.group&&other.model===car.model&&nonAlpha(other)===nonAlpha(car))select.add(new Option(other.name,String(i)))});
+ cars.forEach((other,i)=>{if(other!==car&&!other.group&&other.model===car.model&&(car.group?.length||1)<(nonAlpha(car)||nonAlpha(other)?8:bankMax(car)))select.add(new Option(other.name,String(i)))});
  select.onchange=async()=>{if(select.value==='')return;const other=cars[Number(select.value)];if(!other)return;await changeGroup(car,other)};cell.append(select);
 }
 // All input columns share the same geometry; export pagination is independent.
@@ -491,6 +514,8 @@ function drawSection(section,cache,matrix,from,to,view){
  // In mixed feature view, use Version2's more complete ordering, independent of column order.
  const order=cache.map((_,i)=>i);
  if(section==='V'&&mixed())order.sort((a,b)=>Number(mrL(cars[b]))-Number(mrL(cars[a])));
+ // Prefer the native field order when MR Alpha and Non Alpha are displayed together.
+ if(['I','II'].includes(section)&&cars.some(c=>c.model==='MR'&&nonAlpha(c))&&cars.some(c=>c.model==='MR'&&!nonAlpha(c)))order.sort((a,b)=>Number(cars[b].model==='MR'&&nonAlpha(cars[b]))-Number(cars[a].model==='MR'&&nonAlpha(cars[a])));
  for(const i of order)for(const f of cache[i]){if(!mixed()&&!mrL(cars[i])&&/^K36_(?:PIV|HBV|PIH_PID)TopFloor/.test(f.semantic||''))continue;const id=rowIdentity(f,cars[i],section);if(!seen.has(id))seen.set(id,{f,owner:cars[i]});}
  const buckets=new Map();
  for(const [id,{f,owner}] of seen){
@@ -696,14 +721,24 @@ async function applyColumnDraft(sourceDraft,target){
  const operation=fields.find(f=>f.key===control(target))?.value;
  draft.values[control(target)]=operation;
  if(target.group)draft.values.D11=fields.find(f=>f.key==='D11').value;
+ const wasNonAlpha=nonAlpha(target);
  await request(target,'openDraft',draft);
+ capturePackage(target,await request(target,'fields',{section:'I'}));
+ if(target.group&&(wasNonAlpha||target.group.some(nonAlpha))){
+  for(const c of target.group)if(!nonAlpha(c)){
+   c.nonAlpha=await request(c,'nonAlpha',true);
+   if(!nonAlpha(c))throw Error(c.name+' · Không chuyển được sang Non Alpha.');
+  }
+  commercialExpanded=true;
+  await writeGroupMode(target.group,operation);
+ }
  const actual=(await request(target,'fields',{section:'I'})).find(f=>f.key===control(target))?.value;
  if(actual!==operation)throw Error(target.name+' · Không giữ được hệ điều khiển hiện tại.');
  if(target.group){
   const speed=(await readBankSpeeds([target]))[0]?.value;
   await writeBankSpeed(target.group,speed);
-  if(!mrL(target))await copyGroupFeatures(target,target.group);
-  if(target.group.mode==='2C-2BC')await syncPivs(target,target.group,null,true);
+  if(!mrL(target)&&!nonAlpha(target))await copyGroupFeatures(target,target.group);
+  if(target.group.mode==='2C-2BC'&&!nonAlpha(target))await syncPivs(target,target.group,null,true);
   await assertBankSpeed(target.group,speed);
  }
 }
