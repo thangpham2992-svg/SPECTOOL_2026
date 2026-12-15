@@ -3030,6 +3030,22 @@ function renderAllSpecRows(){
    landingRows.insertBefore(panel,fireRow||null);
   }
  }
+ // R174.142: surface fire rating before dimension selection, without changing source cells.
+ {
+  const f=current.fields.find(x=>x.name==='K36_FireproofDoor');
+  const input=f&&activeInput(f.cell),fireRow=input?.closest('.spec-row');
+  const basic=root.querySelector('.spec-section[data-section="I"] .section-fields');
+  if(fireRow&&basic){
+   fireRow.classList.remove('span-full');
+   fireRow.classList.add('ghcl-prominent');
+   fireRow.querySelector('.spec-row-title').textContent='GHCL (Fire resistance rating)';
+   input.setAttribute('aria-label','GHCL (Fire resistance rating)');
+   const note=document.createElement('small');note.className='ghcl-guidance';note.id='ghcl-guidance';
+   note.textContent='Kiểm tra Note E30, E120… trên mặt đứng, mặt bằng cửa tầng và hồ sơ PCCC.';
+   const wrap=document.createElement('div');wrap.className='ghcl-control';input.replaceWith(wrap);wrap.append(input,note);input.setAttribute('aria-describedby',note.id);
+   basic.append(fireRow);
+  }
+ }
  mountJambDepthFields();
  refreshMainFloorLabels();
  // Build a compact section navigator without changing any workbook inputs or source-cell bindings.

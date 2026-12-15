@@ -447,7 +447,7 @@ function inactiveValue(item,section){
 function summaryFieldTitle(f,section,car){
  if(section==='IV')return hallSummaryPlacement(f).title;
  const title=String(f.title||'');
- if(section==='IV'&&/cửa chống cháy|fireproof\s*door|giới hạn chịu lửa/i.test(title))return 'GHCL / Fire resistance rating';
+ if(/GHCL|cửa chống cháy|fireproof\s*door|giới hạn chịu lửa|fire resistance rating/i.test(title)||f.semantic==='K36_FireproofDoor')return 'GHCL / Fire resistance rating';
  if(section==='V'&&/^FE-C30(?:\s*·|\s*$)/i.test(title))return 'FE HK with MELCO switch FE-C30 · Vận hành khẩn cấp cho lực lượng chữa cháy QC06';
  const dimensionCells=(car?mrL(car):isMRL)?['D28','D29','D30','D31','D32','D33','D34','D35','D36','D37']:['D29','D30','D31','D32','D33','D34','D35','D36','D37','D38','D39','D40','D41'];
  const dimension=section==='II'&&(dimensionCells.includes(f.sourceCell||f.key)||/^(?:AA|BB|HL|JJ|HH|AH|BH|AM|BM|MH|TR|Travel|OH|PD)\s*[-–—]/i.test(title));
@@ -581,9 +581,9 @@ function drawSection(section,cache,matrix,from,to,view){
   for(const {f,row,owner,id} of rows){
    const tr=table.insertRow();if(terms.length)tr.classList.add('r127-result');
    if(!mrL(owner)&&section==='II'&&['D36','D37','D38'].includes(f.sourceCell||f.key))tr.classList.add('mr-room-dimension');
-   if(section==='IV'&&/cửa chống cháy|fireproof\s*door|^GHCL/i.test(f.title))tr.classList.add('fireproof-door-row');
+   const fireRow=f.semantic==='K36_FireproofDoor'||/cửa chống cháy|fireproof\s*door|^GHCL/i.test(f.title);if(fireRow)tr.classList.add('fireproof-door-row');
    const displayTitle=mixed()&&f.semantic==='K5_Capacity'?'Tải trọng / Capacity':mixed()&&f.semantic==='K18_CarHH'?'HH – Chiều cao cửa / Door height (mm)':summaryFieldTitle(f,section,owner);
-   const label=tr.insertCell();label.textContent=displayTitle;
+   const label=tr.insertCell();label.textContent=displayTitle;if(fireRow){const note=make('small','Kiểm tra mặt đứng, mặt bằng cửa tầng và hồ sơ yêu cầu PCCC xem có ghi E30, E120… hay không.');note.className='ghcl-guidance';label.append(note);}
    if(f.key==='MAIN_FLOOR_NAME'){const note=make('small','Thường trên cốt ±0.000, cao hơn mặt đường; tầng đặt điện thoại ITP, hộp FER…');note.style.cssText='display:block;color:#64748b;font-weight:400;font-size:11px;line-height:1.35';label.append(note);}
    const source=row[from];
    if(source&&!source.locked&&view.length>1&&source.key!==control(view[0])){const quick=make('button','»');quick.type='button';quick.className='quick-copy';quick.title='Copy '+view[0].name+' sang tất cả các cột bên phải';quick.setAttribute('aria-label',quick.title+' · '+displayTitle);quick.onclick=()=>copyRow(id,section,view);label.append(quick)}
