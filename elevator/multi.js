@@ -5,7 +5,15 @@ let section='I',detail=false,token=0,version=0,cache={},editing=null,created=0;
 let leadTimes=new Map();
 const commercialFields=[["tiNo","T/I no."],["specialPrice","Special price list"],["nonStandard","Non-Standard list"],["alphaPackage","Alpha Package"]];
 let commercialExpanded=false;
-function commercialValues(car){return Object.fromEntries(commercialFields.map(([key])=>[key,car.commercial?.[key]??"" ]));}
+function alphaPackageValue(car){
+ const a=car.alphaAssessment;if(!a)return car.commercial?.alphaPackage??'';
+ if(!a.nonAlpha)return 'Yes';
+ if(a.reasons.length)return 'No ('+a.reasons.join('; ')+')';
+ if(!a.complete)return 'No (Chưa xác định)';
+ if(car.group?.some(c=>c!==car&&c.alphaAssessment?.reasons?.length))return 'No (Group '+car.group.map(c=>c.name).join(' + ')+')';
+ return 'No (Chọn Non Alpha)';
+}
+function commercialValues(car){return Object.fromEntries(commercialFields.map(([key])=>[key,key==='alphaPackage'?alphaPackageValue(car):car.commercial?.[key]??"" ]));}
 const featureDisclosure=new Map();
 async function readLeadTime(car){
  try{const r=await request(car,'leadTime');return Number.isFinite(r?.days)&&r.days>0?r:null;}catch(e){return null;}
@@ -60,7 +68,7 @@ window.addEventListener('message',async e=>{
 function createFrame(name,frameModel){
  const frame=make('iframe');frame.title=name;frame.hidden=true;
  const ready=new Promise(resolve=>frame.addEventListener('load',resolve,{once:true}));
- frame.src='spec.html?v=R174M134&model='+frameModel;document.querySelector('main').append(frame);
+ frame.src='spec.html?v=R174M159&model='+frameModel;document.querySelector('main').append(frame);
  return {name,model:frameModel,frame,ready,location:{text:""},commercial:{},hoistwayPartition:false,ownerFlooring:false};
 }
 function add(){
@@ -94,7 +102,7 @@ const modelName=m=>m==='MRL'?'NEXIEZ-MRL Version2':'NEXIEZ-MR';
 const mrL=c=>c.model==='MRL';
 const nonAlpha=c=>c?.nonAlpha===true;
 const bankMax=c=>nonAlpha(c)?8:mrL(c)?4:2;
-function capturePackage(c,list){c.nonAlpha=list?.find(f=>f.key==='ui:summary-package')?.value==='1';return list?.filter(f=>f.key!=='ui:summary-package')||[];}
+function capturePackage(c,list){const f=list?.find(f=>f.key==='ui:summary-package');if(f){c.nonAlpha=f.value==='1';c.alphaAssessment=f.alphaAssessment||null;}return list?.filter(f=>f.key!=='ui:summary-package')||[];}
 async function syncBankContext(car){const bank=car.group;const size=bank&&bank.every(nonAlpha)&&bankLayout(bank,bank.mode)?parseInt(bank.mode,10):0;await request(car,'bankContext',size);}
 
 const control=c=>mrL(c)?'D22':'D21', speed=c=>mrL(c)?'D17':'D15', stops=c=>mrL(c)?'D18':'D16', floors=c=>mrL(c)?'D19':'D17';
@@ -564,7 +572,7 @@ function drawSection(section,cache,matrix,from,to,view){
   const extra=summaryTableColumns(make('table'),view.length);extra.className='commercial-info-table';
   for(const [key,label] of commercialFields){
    const row=extra.insertRow();row.insertCell().textContent=label;
-   for(const car of view){const td=row.insertCell(),input=make('textarea');input.rows=1;input.value=car.commercial?.[key]??'';input.placeholder='Nhập…';input.setAttribute('aria-label',label+' · '+car.name);input.dataset.commercialKey=key;input.oninput=()=>{(car.commercial??={})[key]=input.value};td.append(input);}
+   for(const car of view){const td=row.insertCell(),input=make('textarea');input.rows=1;input.value=key==='alphaPackage'?alphaPackageValue(car):car.commercial?.[key]??'';if(key==='alphaPackage'){input.readOnly=true;input.title='Tự kiểm tra theo cấu hình và rule Alpha hiện có';}input.placeholder='Nhập…';input.setAttribute('aria-label',label+' · '+car.name);input.dataset.commercialKey=key;input.oninput=()=>{(car.commercial??={})[key]=input.value};td.append(input);}
   }matrix.append(extra);
  }
  const groupTable=summaryTableColumns(make('table'),view.length);
@@ -998,7 +1006,7 @@ async function run(format){
    try{
     await syncProject([car]);await syncBankContext(car);leadTimes.set(car,await readLeadTime(car));
     errors=await request(car,'validate');
-    {const fields=await request(car,'fields',{section:'I'});groupFields.set(car,fields);
+    {const fields=capturePackage(car,await request(car,'fields',{section:'I'}));groupFields.set(car,fields);
      const field=fields.find(x=>x.key===control(car));
      const count=Number(fields.find(f=>f.key==='D11')?.value),required=parseInt(field?.value,10);
      if(car.group&&field?.value!==car.group.mode)errors.push({cell:control(car),message:'Hệ điều khiển chưa đồng bộ với nhóm '+groupLabel(car)+'.'});
@@ -1139,16 +1147,15 @@ function validateSummaryDraft(d){
 }
 async function saveSummaryDraft(){
  const inputs=await Promise.all(cars.map(c=>request(c,'draft')));
+ await Promise.all(cars.map(async c=>capturePackage(c,await request(c,'fields',{section:'I'}))));
  const d={format:'SpecWebTool.summary',version:1,model,project:[...project],onlyVi:!el('only-vi').checked,
   details:el('export-tech-details').checked,noFeatureDescription:el('no-feature-description').checked,unmerge:el('summary-unmerge').checked,commercialExpanded,groups:summaryDraftGroups(),selected:cars.indexOf(current()),
   cars:cars.map((c,i)=>({name:c.name,hoistwayPartition:c.hoistwayPartition===true,ownerFlooring:c.ownerFlooring===true,commercial:commercialValues(c),location:c.location.text,locationId:locationId(c),input:inputs[i]}))};
- const name=await request(cars[0],'draftName',project.get('C7')||'Cong trinh');
- const url=URL.createObjectURL(new Blob([JSON.stringify(d,null,2)],{type:'application/json'}));
- const a=make('a');a.href=url;a.download=name;document.body.append(a);a.click();a.remove();
- setTimeout(()=>URL.revokeObjectURL(url),60000);el('draft-feedback').textContent='Đã tạo bản nhập '+name;
+ const name=await window.SPEC_MSP.save(d,await request(cars[0],'draftName',project.get('C7')||'Cong trinh'));
+ el('draft-feedback').textContent='Đã tạo bản nhập '+name;
 }
 async function openSummaryDraft(file){
- const d=JSON.parse((await file.text()).replace(/^\uFEFF/,''));validateSummaryDraft(d);
+ const d=await window.SPEC_MSP.read(file);validateSummaryDraft(d);
  const next=[];
  try{
   for(const c of d.cars){

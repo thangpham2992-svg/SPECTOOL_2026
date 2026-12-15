@@ -877,6 +877,22 @@
        for(let i=unresolved.length-1;i>=0;i--)if(['C'+r,'C'+(r+1)].includes(unresolved[i].addr))unresolved.splice(i,1);
      }
    }
+   // R159: standalone position indicators belong to each elevator, not the control group.
+   // Attach the quantity to each PIH/PID description (after its bilingual lines).
+   // Do not change the selected call-panel (PIV/HBV) quantity.
+   for(const rn of (model==='MR'?[76,77,78,79,80]:[76,79,82])){
+     const addr='C'+rn;if(hiddenRows.has(rn)||!cells[addr])continue;
+     const lines=text(cells[addr]).split(/\r?\n/),out=[];
+     const code=line=>line.match(/\b(?:PIH|PID)-[A-Z0-9]+\b/i)?.[0]?.toUpperCase();
+     for(let i=0;i<lines.length;i++){
+       const ln=lines[i],id=code(ln);out.push(ln);
+       if(!id||!/Hiển thị tầng|Hall position indicators?|Position indicator/i.test(ln))continue;
+       // The next line may be the translation of the same indicator.
+       if(code(lines[i+1]||'')===id)continue;
+       out.push('1 hộp / 1 thang / 1 tầng');
+     }
+     cells[addr]=out.join('\n');
+   }
    for(const addr of Object.keys(cells))if(/^[ABC]\d+$/.test(addr)&&typeof cells[addr]==='string')cells[addr]=sigmaControlLabel(cells[addr]);
    const fatal=unresolved.filter(e=>!hiddenRows.has(cellRow(e.addr))&&/^[ABC]/.test(e.addr));
    if(fatal.length)throw Error('Công thức Export chưa tính được / Cannot evaluate '+fatal.slice(0,5).map(x=>x.addr+' '+x.error).join(' | '));

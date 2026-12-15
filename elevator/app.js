@@ -4008,7 +4008,7 @@ function singleDraftName(project,date=new Date()){
  const name=String(project||'').normalize('NFD').replace(/\p{M}/gu,'').replace(/đ/g,'d').replace(/Đ/g,'D')
   .replace(/[<>:"/\\|?*\u0000-\u001f]/g,' ').replace(/\s+/g,' ').trim().replace(/[. ]+$/,'')||'Cong trinh';
  const two=n=>String(n).padStart(2,'0');
- return name+' '+two(date.getDate())+two(date.getMonth()+1)+'.json';
+ return name+' '+two(date.getDate())+two(date.getMonth()+1)+'.msp';
 }
 function singleDraft(){
  return {format:'SpecWebTool.single',version:1,model:$('model').value,values:{...changes},
@@ -4045,7 +4045,7 @@ function restoreSingleDraft(s){
 }
 if($('save-single-draft')){
  const feedback=text=>{$('draft-feedback').textContent=text};
- $('save-single-draft').onclick=()=>{
+ $('save-single-draft').onclick=async()=>{
   try{
    const s=singleDraft(),source=sourceFiles[s.model];
    if(source){const bytes=new Uint8Array(source.bytes);let binary='';
@@ -4053,9 +4053,7 @@ if($('save-single-draft')){
     s.database={name:source.name,base64:btoa(binary)};
    }
    const project=$('project-fields').querySelector('[data-cell]')?.value;
-   const name=singleDraftName(project),a=document.createElement('a');
-   const url=URL.createObjectURL(new Blob([JSON.stringify(s,null,2)],{type:'application/json'}));
-   a.href=url;a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),60000);
+   const name=await window.SPEC_MSP.save(s,singleDraftName(project));
    feedback('Đã tạo bản nhập '+name);
   }catch(e){feedback('Lưu bản nhập chưa thành công. '+e.message)}
  };
@@ -4064,7 +4062,7 @@ if($('save-single-draft')){
   const file=e.target.files[0];e.target.value='';if(!file)return;
   const main=document.querySelector('main');main.inert=true;
   try{
-   const s=JSON.parse((await file.text()).replace(/^\uFEFF/,''));checkSingleDraft(s);
+   const s=await window.SPEC_MSP.read(file);checkSingleDraft(s);
    const before=singleDraft(),priorModel=models[s.model],priorSource=sourceFiles[s.model];
    try{
     if(s.database)await applyWorkbook(s.model,s.database.name,bytesFromB64(s.database.base64),true);
