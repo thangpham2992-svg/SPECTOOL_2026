@@ -180,9 +180,19 @@ function specialCheck(){const r=specialRefresh(false),errors=[],unverified=[],ve
  if(specialSelectedFeature('MELD')||specialSelectedFeature('MELDH')){
   const high=specialSelectedFeature('MELDH'),stops=+currentValue('D18'),travel=+currentValue('D35'),raw=String(changes.NA_MELD_GAP||'').trim(),limit=high?40000:11000;
   if(high&&specialSelectedFeature('MELD'))add('NA_MELDH','Chỉ chọn một loại MELD hoặc MELD-H.');
-  const gap=stops===2?travel:raw?+raw:travel<(high?40001:11000)?travel:NaN;
-  if(!Number.isFinite(gap)||gap<=0||(stops>2&&raw&&(gap>travel||gap*(stops-1)<travel)))add('NA_MELD_GAP','Nhập khoảng cách tầng lớn nhất hợp lệ để kiểm tra MELD/MELD-H.');
-  else if(high?gap>limit:gap>=limit)add(high?'NA_MELDH':'D35',high?'MELD-H: khoảng cách tầng vượt khoảng 40 m; cần xác nhận S-90-Y500-E.':'MELD: khoảng cách tầng phải dưới 11 m.');
+  // Table 6.2: MELD applies to the actual floor-to-floor distance, not total travel.
+  // For normal MELD a blank optional input is not a failure. Do not fabricate a gap.
+  // If even the average gap exceeds the limit, a compliant layout is impossible.
+  const known=stops===2||raw!=='';
+  const gap=stops===2?travel:raw?+raw:NaN;
+  if(known){
+   if(!Number.isFinite(gap)||gap<=0||(stops>2&&raw&&(gap>travel||gap*(stops-1)<travel)))add('NA_MELD_GAP','Nhập khoảng cách tầng lớn nhất hợp lệ.');
+   else if(high?gap>limit:gap>=limit)add(stops===2?'D35':'NA_MELD_GAP',high?'MELD-H: khoảng cách tầng vượt khoảng 40 m; cần xác nhận S-90-Y500-E.':'MELD: khoảng cách tầng phải dưới 11 m.');
+  }else if(Number.isFinite(travel)&&Number.isInteger(stops)&&stops>2&&travel>0){
+   const average=travel/(stops-1);
+   if(high?average>limit:average>=limit)add('D35',high?'MELD-H: khoảng cách tầng trung bình vượt 40 m.':'MELD: khoảng cách tầng trung bình từ 11 m trở lên; không thể đáp ứng giới hạn dưới 11 m.');
+   else if(high&&travel>limit)add('NA_MELD_GAP','Nhập khoảng cách tầng lớn nhất để kiểm tra MELD-H.');
+  }
   if(high){const detail=evaluateMRLDecoration()?.info?.detail;const machine=detail?.selected?.machine;const voltage=+detail?.inputs?.PowerSupplyVoltage||400; // Technical Study uses 400 V system in this tool.
    if(machine==='PM3P7SS'&&voltage>=380&&voltage<=480)add('NA_MELDH','MELD-H không áp dụng máy kéo PM3P7SS (hệ 400 V).');
    else if(!machine)unverified.push('MELD-H: chưa xác định được loại máy kéo từ Technical Study.');

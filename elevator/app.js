@@ -964,8 +964,8 @@ function renderFeatures(){
   };
   let op=document.createElement('span');op.className='option';op.textContent=dynamicOption;let suggest=document.createElement('span');suggest.className='suggest';suggest.textContent=f.suggestion;line.append(addr,code,desc,chk,op,suggest);if(f.code==='ITP'&&chk.checked&&!chk.disabled)renderITPOptions(line);main.append(line);
   if(specialActive()&&['MELD','MELDH'].includes(fCode)&&chk.checked&&+currentValue('D18')>2){
-   const gap=document.createElement('label');gap.className='feature-dependency-note';gap.textContent='Khoảng cách tầng lớn nhất (mm) / Maximum floor spacing: ';
-   const inp=document.createElement('input');inp.type='number';inp.min='1';inp.step='1';inp.value=changes.NA_MELD_GAP||'';inp.dataset.cell='NA_MELD_GAP';inp.placeholder='mm';inp.onchange=()=>{changes.NA_MELD_GAP=inp.value;invalidateCheck();};gap.append(inp);main.append(gap);
+   const gap=document.createElement('label');gap.className='feature-dependency-note';gap.textContent=fCode==='MELD'?'Khoảng cách tầng lớn nhất (mm) — nếu đã biết; MELD < 11 m / Max. floor spacing (optional): ':'Khoảng cách tầng lớn nhất (mm) / Maximum floor spacing (MELD-H): ';
+   const inp=document.createElement('input');inp.type='number';inp.min='1';inp.step='1';inp.value=changes.NA_MELD_GAP||'';inp.dataset.cell='NA_MELD_GAP';inp.placeholder=fCode==='MELD'?'Không bắt buộc / Optional':'mm';inp.onchange=()=>{changes.NA_MELD_GAP=inp.value;invalidateCheck();};gap.append(inp);main.append(gap);
   }
   if(fCode==='MBS'  && chk.checked && !chk.disabled && shouldShowMBSNaturalLightNote()){
    const advisory=document.createElement('div');advisory.className='mbs-natural-light-note';advisory.setAttribute('role','note');
