@@ -223,9 +223,9 @@ function alignedRows(cars){
  const result=duplexExclusiveRows((cars.every(c=>c.model==='MR')?mergeMrHallCallRows(orderedRows):orderedRows).filter(r=>{
   if(r.mrHallFloor)return r.values.some(v=>v!=null&&String(v).trim());
   if(!/Wheelchair COP|Bảng điều khiển cho người khuyết tật/i.test(r.a))return true;
-  const absent=v=>v==null||/^(?:[-—–]|Không cung cấp(?:[.\s]*(?:Not supplied)[.]?)?|Not supplied\.?|No)$/i.test(String(v).trim());
+  const absent=v=>{if(v==null)return true;const t=String(v).replace(/[().]/g,' ').replace(/\s+/g,' ').trim();return /^(?:[-—–]|Không cung cấp(?: Not supplied|Not provided)?|Not supplied|Not provided|No|None|Không|Không có|Không sử dụng|N)$/i.test(t);};
   if(r.values.every(absent))return false;
-  r.values=r.values.map(v=>absent(v)?'Không cung cấp.\nNot supplied.':v);
+  r.values=r.values.map(v=>absent(v)?'':v);
   return true;
  }),cars);
  // Keep the group label and each floor label only on its first visible row.

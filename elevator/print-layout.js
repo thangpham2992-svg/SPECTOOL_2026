@@ -402,6 +402,7 @@
        let style=formatStyle(val.style,styles,true);
        // Explicit inline background prevents theme tint and browser print defaults
        // from suppressing the original pale-blue I/II/III/IV section headers.
+       if(!blueRomanRows.has(rowNum)&&!featureGroupRows.has(rowNum))style+=';text-align:left';
        if(blueRomanRows.has(rowNum))style+=';background-color:#d9edf7;color:#173c56;font-weight:700';
        if(featureGroupRows.has(rowNum))style+=';background-color:#edf7fc;font-weight:700';
        rowCells.push('<td'+extra+vextra+' data-cell="'+key+'" style="'+style+'">'+printableDescription(val.value,col,val.richHtml||'')+'</td>');

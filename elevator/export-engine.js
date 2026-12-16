@@ -895,6 +895,18 @@
      cells[addr]=out.join('\n');
    }
    for(const addr of Object.keys(cells))if(/^[ABC]\d+$/.test(addr)&&typeof cells[addr]==='string')cells[addr]=sigmaControlLabel(cells[addr]);
+   // Hide wheelchair COP when the input is No, even if the export formula
+   // renders the localized phrase 'Không cung cấp.' (single Excel and PDF).
+   const wheelchairAbsent=value=>/^(?:no|none|n|not supplied|not provided|không cung cấp|không có|không sử dụng)(?:\s*\([^)]*\))?\s*[.]?$/i.test(text(value).trim());
+   for(let rn=1;rn<=120;rn++){
+     const label=text(cells['A'+rn]);
+     if(!/(?:Bảng điều khiển cho người khuyết tật|Wheelchair COP)/i.test(label))continue;
+     const input=model==='MRL'?eng.safe('SpecForm','D62').value:null;
+     if((input!=null&&wheelchairAbsent(input))||(input==null&&wheelchairAbsent(cells['C'+rn]))){
+       hiddenRows.add(rn);
+       for(const col of ['A','B','C'])cells[col+rn]='';
+     }
+   }
    const fatal=unresolved.filter(e=>!hiddenRows.has(cellRow(e.addr))&&/^[ABC]/.test(e.addr));
    if(fatal.length)throw Error('Công thức Export chưa tính được / Cannot evaluate '+fatal.slice(0,5).map(x=>x.addr+' '+x.error).join(' | '));
    const twoGate=model==='MRL'&&String(eng.safe('SpecForm','D16').value)==='1D-2G'?window.SPEC_TWO_GATE_FLOORS.analyze(changes.D19_FRONT,changes.D19_REAR,changes.D19_ORDER,eng.safe('SpecForm','D18').value):null;
@@ -5480,6 +5492,47 @@ async function styleHoistwayPartitionNote(zip,x){
    await machineRoomAccessNote(zip,x,doc.onlyVi===true);
    await insertFeederRow(zip,x,workbook,doc);
    await insertFlooringWeightRow(zip,x,workbook,doc);
+   // Left-align all specification detail cells in both MR and MRL Version2 exports.
+   // Preserve merged section headings, fonts, fills, borders and numeric formats.
+   {
+     const stylePath='xl/styles.xml',styleDoc=parse(await zip.file(stylePath).async('string'));
+     const xfs=all(styleDoc,'cellXfs')[0], original=all(xfs,'xf'), cache=new Map();
+     const mergedHeadings=new Set(all(x,'mergeCell').map(m=>(m.getAttribute('ref')||'').split(':')[0]));
+     for(const row of all(x,'row'))for(const c of Array.from(row.children).filter(e=>e.localName==='c')){
+       const ref=c.getAttribute('r')||'';
+       if(!/^[ABC]\d+$/.test(ref)||mergedHeadings.has(ref))continue;
+       const id=Number(c.getAttribute('s'))||0;
+       if(!cache.has(id)){
+         const xf=(original[id]||original[0]).cloneNode(true);
+         let align=child(xf,'alignment');
+         if(!align){align=styleDoc.createElementNS(n,'alignment');xf.insertBefore(align,child(xf,'protection'));}
+         align.setAttribute('horizontal','left');align.setAttribute('vertical','center');align.setAttribute('wrapText','1');
+         xf.setAttribute('applyAlignment','1');
+         const next=all(xfs,'xf').length;xfs.append(xf);cache.set(id,next);
+       }
+       c.setAttribute('s',String(cache.get(id)));
+     }
+     xfs.setAttribute('count',String(all(xfs,'xf').length));zip.file(stylePath,serial(styleDoc));
+   }
+   // Keep the decoration-weight label on two complete lines in Excel and
+   // in the PDF print view generated from the same exported worksheet.
+   // Avoid browser line breaking inside the parenthetical phrase.
+   {
+     const sf=zip.file('xl/sharedStrings.xml');
+     const shared=sf?all(parse(await sf.async('string')),'si'):[];
+     const readLabel=c=>!c?'':c.getAttribute('t')==='s'?all(shared[Number(child(c,'v')?.textContent)||0],'t').map(t=>t.textContent).join(''):all(c,'t').map(t=>t.textContent).join('');
+     for(const row of all(x,'row')){
+       const labelCell=Array.from(row.children).find(c=>c.localName==='c'&&/^A\d+$/.test(c.getAttribute('r')||''));
+       if(!labelCell||!/^Khối lượng trang trí thêm tối đa\s*\(Không bao gồm sàn đá\)\s*\(kg\)/i.test(readLabel(labelCell).replace(/\s+/g,' ').trim()))continue;
+       const label='Khối lượng trang trí thêm tối đa\n(Không bao gồm sàn đá) (kg)';
+       labelCell.setAttribute('t','inlineStr');
+       for(const node of Array.from(labelCell.children))if(['is','v'].includes(node.localName))node.remove();
+       const is=x.createElementNS(n,'is'),t=x.createElementNS(n,'t');
+       t.setAttribute('xml:space','preserve');t.textContent=label;is.append(t);labelCell.append(is);
+       row.setAttribute('ht',String(Math.max(40,Number(row.getAttribute('ht'))||0)));
+       row.setAttribute('customHeight','1');
+     }
+   }
    if(doc.compactHidden)doc.compacted=await compactHiddenExport(zip,x,finalpath,all(workbook,'definedName'));
    zip.file(finalpath,serial(x));zip.file('xl/workbook.xml',serial(workbook));zip.file('xl/_rels/workbook.xml.rels',serial(rels));
    // remove unused worksheets and their sheet relationships; keep style and drawing parts.
