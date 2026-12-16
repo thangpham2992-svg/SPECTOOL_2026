@@ -13,7 +13,9 @@ function alphaPackageValue(car){
  if(car.group?.some(c=>c!==car&&c.alphaAssessment?.reasons?.length))return 'No (Group '+car.group.map(c=>c.name).join(' + ')+')';
  return 'No (Chọn Non Alpha)';
 }
-function commercialValues(car){return Object.fromEntries(commercialFields.map(([key])=>[key,key==='alphaPackage'?alphaPackageValue(car):car.commercial?.[key]??"" ]));}
+function autoCommercial(car,key){return key==='tiNo'?car.specialSize?.tiNo||'':key==='specialPrice'?car.specialSize?.specialPrice||'':'';}
+function mergeCommercial(manual,automatic){const value=String(manual??'');if(!automatic)return value;const known=new Set(value.split(/\r?\n/).map(x=>x.trim()));const extra=String(automatic).split(/\r?\n/).map(x=>x.trim()).filter(x=>x&&!known.has(x));return extra.length?[value.trim(),...extra].filter(Boolean).join('\n'):value;}
+function commercialValues(car,includeAuto=true){return Object.fromEntries(commercialFields.map(([key])=>[key,key==='alphaPackage'?alphaPackageValue(car):mergeCommercial(car.commercial?.[key],includeAuto?autoCommercial(car,key):'')]));}
 const featureDisclosure=new Map();
 async function readLeadTime(car){
  try{const r=await request(car,'leadTime');return Number.isFinite(r?.days)&&r.days>0?r:null;}catch(e){return null;}
@@ -102,7 +104,7 @@ const modelName=m=>m==='MRL'?'NEXIEZ-MRL Version2':'NEXIEZ-MR';
 const mrL=c=>c.model==='MRL';
 const nonAlpha=c=>c?.nonAlpha===true;
 const bankMax=c=>nonAlpha(c)?8:mrL(c)?4:2;
-function capturePackage(c,list){const f=list?.find(f=>f.key==='ui:summary-package');if(f){c.nonAlpha=f.value==='1';c.alphaAssessment=f.alphaAssessment||null;}return list?.filter(f=>f.key!=='ui:summary-package')||[];}
+function capturePackage(c,list){const f=list?.find(f=>f.key==='ui:summary-package');if(f){c.nonAlpha=f.value==='1';c.alphaAssessment=f.alphaAssessment||null;if(f.specialSize&&!c.specialSize)commercialExpanded=true;c.specialSize=f.specialSize||null;}return list?.filter(f=>f.key!=='ui:summary-package')||[];}
 async function syncBankContext(car){const bank=car.group;const size=bank&&bank.every(nonAlpha)&&bankLayout(bank,bank.mode)?parseInt(bank.mode,10):0;await request(car,'bankContext',size);}
 
 const control=c=>mrL(c)?'D22':'D21', speed=c=>mrL(c)?'D17':'D15', stops=c=>mrL(c)?'D18':'D16', floors=c=>mrL(c)?'D19':'D17';
@@ -577,7 +579,7 @@ function drawSection(section,cache,matrix,from,to,view){
   const extra=summaryTableColumns(make('table'),view.length);extra.className='commercial-info-table';
   for(const [key,label] of commercialFields){
    const row=extra.insertRow();row.insertCell().textContent=label;
-   for(const car of view){const td=row.insertCell(),input=make('textarea');input.rows=1;input.value=key==='alphaPackage'?alphaPackageValue(car):car.commercial?.[key]??'';if(key==='alphaPackage'){input.readOnly=true;input.title='Tự kiểm tra theo cấu hình và rule Alpha hiện có';}input.placeholder='Nhập…';input.setAttribute('aria-label',label+' · '+car.name);input.dataset.commercialKey=key;input.oninput=()=>{(car.commercial??={})[key]=input.value};td.append(input);}
+   for(const car of view){const td=row.insertCell(),input=make('textarea');input.rows=1;input.value=key==='alphaPackage'?alphaPackageValue(car):car.commercial?.[key]??'';if(key==='alphaPackage'){input.readOnly=true;input.title='Tự kiểm tra theo cấu hình và rule Alpha hiện có';}input.placeholder='Nhập…';input.setAttribute('aria-label',label+' · '+car.name);input.dataset.commercialKey=key;input.oninput=()=>{(car.commercial??={})[key]=input.value};td.append(input);const automatic=autoCommercial(car,key);if(automatic){const note=make('small',automatic);note.style.cssText='display:block;color:#854b16;font-weight:700;white-space:normal;line-height:1.35;margin-top:3px';note.title=car.specialSize?.reference?.source||'Technical Study 1830 — outside size range';td.append(note);}}
   }matrix.append(extra);
  }
  const groupTable=summaryTableColumns(make('table'),view.length);
@@ -989,10 +991,11 @@ function checkPopup(title,failures=[],canExport=false){
    body.append(node);
   }
  }
+ if(canExport)for(const c of cars.filter(c=>c.specialSize)){const note=make('p',c.name+' · '+([c.specialSize.tiNo?'T/I No.: '+c.specialSize.tiNo:'',c.specialSize.specialPrice?'Special price list: '+c.specialSize.specialPrice:''].filter(Boolean).join(' · '))+' — Kích thước sơ bộ, cần xác nhận nhà máy.');note.style.color='#81521d';body.append(note);}
  if(canExport)body.append(make('p',cars.map(c=>c.name).join(' · ')+' · '+(el('only-vi').checked?'Song ngữ Anh – Việt':'Tiếng Việt')+(el('export-tech-details').checked?' · Có trích xuất chi tiết':'')+(el('no-feature-description').checked?' · Không diễn giải tính năng':'')+(el('summary-unmerge').checked?' · Unmerge':'')+' · A3 ngang · Chọn định dạng xuất'));
  if(canExport){const label=make('label');label.style.display='block';const check=make('input');check.type='checkbox';check.id='r122-design-export';check.checked=true;label.append(check,document.createTextNode(' Xuất kèm phối cảnh thiết kế (PDF)'));const {wrap,select:floor}=window.SPEC_GRANITE.picker('r122-design-floor');body.append(label,wrap);check.onchange=()=>floor.disabled=!check.checked;}
  if(canExport||failures.some(f=>cars.includes(f.car)))appendLeadTimeResults(body);
- for(const id of ['confirmExport','confirmPdf','exportOrientation'])el(id).hidden=!canExport;
+ for(const id of ['confirmExport','confirmPdf','confirmPO','exportOrientation'])el(id).hidden=!canExport;
  dialog.returnValue='';if(!dialog.open)dialog.showModal();
  return new Promise(resolve=>dialog.addEventListener('close',()=>resolve(canExport?dialog.returnValue:''),{once:true}));
 }
@@ -1002,7 +1005,7 @@ async function run(format){
  const dialog=el('checkExportDialog');
  el('checkExportTitle').textContent='Đang kiểm tra Spec';
  el('checkExportBody').replaceChildren();
- for(const id of ['confirmExport','confirmPdf','exportOrientation'])el(id).hidden=true;
+ for(const id of ['confirmExport','confirmPdf','confirmPO','exportOrientation'])el(id).hidden=true;
  el('confirmPdf').onclick=()=>{preview=window.SPEC_PDF_PREVIEW.reserve()};
  dialog.returnValue='';dialog.showModal();
  try{
@@ -1073,13 +1076,40 @@ async function run(format){
   draw();
   if(failures.length){window.SPEC_PDF_PREVIEW.close(preview);await reportErrors(failures);main.inert=false;await checkPopup('Check Spec · Cần sửa lỗi',failures);return}
   status('Check Spec đạt · '+cars.map(c=>c.name).join(', '));
-  const choice=await checkPopup('Check Spec đạt · '+cars.length+' cột thang',[],true);
-  if(!['xlsx','pdf'].includes(choice))return;
+  const choice=await checkPopup('Check Spec đạt'+(cars.some(c=>c.specialSize)?' để lập spec (cần xác nhận nhà máy)':'')+' · '+cars.length+' cột thang',[],true);
+  if(!['xlsx','pdf','po'].includes(choice))return;
+  if(choice==='po'){
+   if(cars.some(c=>!['MR','MRL'].includes(c.model)||nonAlpha(c)))throw Error('Main spec PO chỉ áp dụng 2 model Alpha; không được trộn FIT/Non Alpha.');
+   const drafts=[];
+   for(const car of cars){
+    let banks=[];
+    if(car.group){
+     const layout=bankLayout(car.group,car.group.mode,c=>Number(groupFields.get(c)?.find(f=>f.key==='D11')?.value));
+     if(!layout)throw Error('Chưa xác định nhóm '+car.name);
+     const ns=car.group.map(liftNames);
+     if(layout.count===1){const all=ns.flat();if(all.length!==layout.size)throw Error('Nhập đủ Lift No. trong nhóm '+car.name);banks=[all];}
+     else {if(ns.some(x=>x.length!==layout.count))throw Error('Nhập đủ Lift No. trong nhóm '+car.name);banks=Array.from({length:layout.count},(_,i)=>ns.map(x=>x[i]));}
+    }
+    drafts.push(await request(car,'poDraft',{lifts:car.name,banks}));
+   }
+   const grouped=window.SPEC_PO.groupDrafts(drafts);
+   main.inert=false;
+   await window.SPEC_PO.preview(grouped,async docs=>{
+    const archive=new JSZip();const mime='application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+    for(const [idx,d] of docs.entries()){
+     const bytes=await window.SPEC_PO.docx(d),name=projectExportName(d.values.project)+(docs.length>1?'_'+projectExportName(d.values.lifts):'')+'.docx';
+     if(docs.length===1){const url=URL.createObjectURL(new Blob([bytes],{type:mime})),a=make('a');a.download=name;a.href=url;a.click();setTimeout(()=>URL.revokeObjectURL(url),60000);}
+     else archive.file(String(idx+1).padStart(2,'0')+'_'+name,bytes);
+    }
+    if(docs.length>1){const blob=await archive.generateAsync({type:'blob',compression:'DEFLATE'}),url=URL.createObjectURL(blob),a=make('a');a.download=projectExportName(project.get('C7'))+'.zip';a.href=url;a.click();setTimeout(()=>URL.revokeObjectURL(url),60000);}
+    status('Đã xuất '+docs.length+' Main spec PO Word.');
+   });return;
+  }
   format=choice;const orientation='landscape';const paper='A3 ngang';
 
   for(const car of cars){
    const controlKey=control(car),model=car.model;
-   try{book.push({bankLabel:!car.group&&internalBanks([car],groupFields.get(car)?.find(f=>f.key===controlKey)?.value)?internalLabel(car,parseInt(groupFields.get(car).find(f=>f.key===controlKey).value,10),columnCount(car)):'',onlyVi:!el('only-vi').checked,noFeatureDescription:el('no-feature-description').checked,unmerge:el('summary-unmerge').checked,orientation,model,standard:groupFields.get(car)?.find(f=>f.key==='D26'||f.sourceCell==='D26')?.value,operation:groupFields.get(car)?.find(f=>f.key===controlKey)?.value,name:car.name,hoistwayPartition:car.hoistwayPartition===true,ownerFlooring:car.ownerFlooring===true,groupLabel:car.group?groupLabel(car,c=>Number(groupFields.get(c)?.find(f=>f.key==='D11')?.value)):'',commercialExpanded,commercial:commercialValues(car),location:car.location.text,locationId:locationId(car),hasLocations:cars.some(c=>c.location.text),groupId:car.group?cars.indexOf(car.group[0]):null,servedFloors:groupFields.get(car)?.find(f=>f.key===floors(car)||f.sourceCell===floors(car))?.value,stopCount:Number(groupFields.get(car)?.find(f=>f.key===stops(car))?.value),liftCount:Number(groupFields.get(car)?.find(f=>f.key==='D11')?.value),twoGate:groupFields.get(car)?.some(f=>f.key==='D19_FRONT')||false,rows:await request(car,'pairRows',{includeTechDetails:el('export-tech-details').checked})})}
+   try{book.push({bankLabel:!car.group&&internalBanks([car],groupFields.get(car)?.find(f=>f.key===controlKey)?.value)?internalLabel(car,parseInt(groupFields.get(car).find(f=>f.key===controlKey).value,10),columnCount(car)):'',onlyVi:!el('only-vi').checked,noFeatureDescription:el('no-feature-description').checked,unmerge:el('summary-unmerge').checked,orientation,model,standard:groupFields.get(car)?.find(f=>f.key==='D26'||f.sourceCell==='D26')?.value,operation:groupFields.get(car)?.find(f=>f.key===controlKey)?.value,name:car.name,hoistwayPartition:car.hoistwayPartition===true,ownerFlooring:car.ownerFlooring===true,groupLabel:car.group?groupLabel(car,c=>Number(groupFields.get(c)?.find(f=>f.key==='D11')?.value)):'',commercialExpanded:commercialExpanded||cars.some(c=>c.specialSize),commercial:commercialValues(car),location:car.location.text,locationId:locationId(car),hasLocations:cars.some(c=>c.location.text),groupId:car.group?cars.indexOf(car.group[0]):null,servedFloors:groupFields.get(car)?.find(f=>f.key===floors(car)||f.sourceCell===floors(car))?.value,stopCount:Number(groupFields.get(car)?.find(f=>f.key===stops(car))?.value),liftCount:Number(groupFields.get(car)?.find(f=>f.key==='D11')?.value),twoGate:groupFields.get(car)?.some(f=>f.key==='D19_FRONT')||false,rows:await request(car,'pairRows',{includeTechDetails:el('export-tech-details').checked})})}
    catch(e){failures.push({car,errors:[e.message]})}
   }
   if(failures.length){window.SPEC_PDF_PREVIEW.close(preview);await reportErrors(failures);main.inert=false;await checkPopup('Check Spec · Cần sửa lỗi',failures);return}
@@ -1120,6 +1150,7 @@ for(const id of ['desktop-export-cabin','m-cabin'])el(id)?.addEventListener('cli
 for(const id of ['check','desktop-check-floating','m-check'])el(id).onclick=()=>run('check');
 for(const id of ['desktop-export-xlsx','m-xlsx'])el(id).onclick=()=>run('xlsx');
 for(const id of ['desktop-export-pdf','m-pdf'])el(id).onclick=()=>run('pdf');
+for(const id of ['desktop-export-po','m-po'])el(id).onclick=()=>run('po');
 document.querySelectorAll('main button:not(.active)').forEach(b=>b.classList.add('btn','btn-secondary'));
 for(let i=0;i<4;i++)add();el('car').selectedIndex=0;show();
 
@@ -1157,7 +1188,7 @@ async function saveSummaryDraft(){
  await Promise.all(cars.map(async c=>capturePackage(c,await request(c,'fields',{section:'I'}))));
  const d={format:'SpecWebTool.summary',version:1,model,project:[...project],onlyVi:!el('only-vi').checked,
   details:el('export-tech-details').checked,noFeatureDescription:el('no-feature-description').checked,unmerge:el('summary-unmerge').checked,commercialExpanded,groups:summaryDraftGroups(),selected:cars.indexOf(current()),
-  cars:cars.map((c,i)=>({name:c.name,hoistwayPartition:c.hoistwayPartition===true,ownerFlooring:c.ownerFlooring===true,commercial:commercialValues(c),location:c.location.text,locationId:locationId(c),input:inputs[i]}))};
+  cars:cars.map((c,i)=>({name:c.name,hoistwayPartition:c.hoistwayPartition===true,ownerFlooring:c.ownerFlooring===true,commercial:commercialValues(c,false),location:c.location.text,locationId:locationId(c),input:inputs[i]}))};
  const name=await window.SPEC_MSP.save(d,await request(cars[0],'draftName',project.get('C7')||'Cong trinh'));
  el('draft-feedback').textContent='Đã tạo bản nhập '+name;
 }
@@ -1176,7 +1207,7 @@ async function openSummaryDraft(file){
   ++version;const old=cars.splice(0,cars.length,...next);for(const car of old)car.frame.remove();
   setSummaryModel(d.model);cache=nextCache;if(cache.I)cache.I=cache.I.map((list,i)=>capturePackage(next[i],list));created=cars.length;
  }catch(e){for(const c of next)if(!cars.includes(c))c.frame.remove();throw e}
- commercialExpanded=d.commercialExpanded===true;
+ commercialExpanded=d.commercialExpanded===true||cars.some(c=>c.specialSize);
  project.clear();for(const [k,v] of d.project)project.set(k,v);
  const selected=Number.isInteger(d.selected)&&cars[d.selected]?d.selected:0;
  refreshColumnSelector(selected);section='I';detail=false;

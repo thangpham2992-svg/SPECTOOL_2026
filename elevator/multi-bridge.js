@@ -136,7 +136,7 @@ window.addEventListener('message',async event=>{
     activeFeatureTable=previous;renderFeatures();
    }else readControls(section==='P'?$('project-fields'):document.querySelector('.spec-section[data-section="'+section+'"]'));
    if(section==='I'){
-    result.push({key:'ui:summary-package',title:'Non Alpha Package',group:'Thông số',value:nonAlphaActive()?'1':'0',alphaAssessment:alphaPackageAssessment(),locked:true});
+    result.push({key:'ui:summary-package',title:'Non Alpha Package',group:'Thông số',value:nonAlphaActive()?'1':'0',alphaAssessment:alphaPackageAssessment(),specialSize:mrSpecialActive()?mrSpecialResult()?.specialSize||null:null,locked:true});
     if($('model').value==='MRL'&&String(currentValue('D16'))==='1D-2G'){const a=window.SPEC_TWO_GATE_FLOORS.analyze(changes.D19_FRONT,changes.D19_REAR,changes.D19_ORDER,currentValue('D18'));for(const f of result)if(/^D19_(?:FRONT|REAR)$/.test(f.key))f.topFloor=a.top;}
     const mr=$('model').value==='MR';
     const entrance=result.find(f=>f.key===(mr?'D20':'D16'));
@@ -197,6 +197,7 @@ window.addEventListener('message',async event=>{
    // Keep one complete design per column so no item or location can be lost.
    for(const {v} of entries){const items=await engine.collectDesign(v);markups.push(engine.designMarkup(items,v,onlyVi,true));}
    reply.result=window.SPEC_PRINT_LAYOUT.interiorFromDesign(markups,engine.designCSS,onlyVi,title);
+  }else if(data.action==='poDraft'){reply.result=poDraftSnapshot(data.payload||{});
   }else if(data.action==='designSnapshot'){reply.result=designSnapshot();
   }else if(data.action==='summaryPrint'){
    const book=await buildPairBook(data.payload,false,true);let design=null;

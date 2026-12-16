@@ -3549,12 +3549,13 @@ function renderSourceCheck(result){
    Number.isFinite(vertical.actualOH)&&Number.isFinite(vertical.actualPD)&&
    vertical.actualOH>=vertical.removed&&vertical.actualPD>=vertical.pd;
   top.textContent=failed?'Không đạt':incomplete?
-   (verticalOK?'OH/PD đạt — còn điều kiện khác chưa xác minh':'Chưa xác minh — xem chi tiết'):'Đạt';
-  top.className='check-top '+(failed?'fail':incomplete?'partial':'source-pass');
+   (verticalOK?'OH/PD đạt — còn điều kiện khác chưa xác minh':'Chưa xác minh — xem chi tiết'):result.specialSize?'Đạt để lập spec — cần xác nhận nhà máy':'Đạt';
+  top.className='check-top '+(failed?'fail':incomplete||result.specialSize?'partial':'source-pass');
  }
  if(!wrap)return;
  wrap.replaceChildren();
  const deferredSetsNotices=[];
+ if(result.specialSizeNotice){const note=document.createElement('div');note.className='check-hoisting-beam-notice';note.setAttribute('role','note');note.textContent=result.specialSizeNotice;wrap.append(note);}
  // Restore SETS-L size-reduction notice when entered OH/PD already meet minima.
  const setsAdvice=mrlSETSSavingAdvice();
  if(setsAdvice){
@@ -4176,3 +4177,30 @@ async function appendSERailSheet(zip){
  }
  search.addEventListener('input',showResults);search.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();results.querySelector('button')?.click();}});
 })();
+
+// R174.171: Main spec PO; read the same validated Alpha input and feature state as XLS/PDF.
+function poDraftSnapshot(meta={}){
+ const model=$('model').value;
+ if(!['MR','MRL'].includes(model)||nonAlphaActive())throw Error('Chỉ hỗ trợ NEXIEZ-MR và NEXIEZ-MRL Version2 Alpha.');
+ syncPaintInputs();ensureITPDefault(sourceFeatureRows());refreshHallQuantities();
+ const db=workbookEngineData();
+ const e=window.SPEC_EXPORT.exportModel(model,changes,db,model==='MRL'?()=>{check();return window.__lastCheck;}:undefined);
+ const values=designSnapshot();
+ for(const cell of ['F63','F59','C7','C8',...Object.keys(changes).filter(k=>k.startsWith('HALL_QTY_'))])values[cell]=activeInput(cell)?.value??currentValue(cell);
+ const mr=model==='MR',full=values[mr?'D44':'D40'],obs=values.D14;
+ const cop=String(e.cells[mr?'C60':'C59']||'').match(/\bCB[A-Z\d]+-[A-Z\d]+\b/i)?.[0];
+ const copGrade=String(e.cells[mr?'C60':'C59']||'').match(/Bề mặt inox sọc nhuyễn (SUS\d+)/i)?.[1];
+ const rails=mr?window.SPEC_EXPORT.mrGuideRails(values.D13,values.D15):e.rails;
+ return window.SPEC_PO.makeDraft(values,{model,nonAlpha:false,features:e.includedFeatures,itp:currentValue(itpCell()),rails,cop,copGrade,ceilingGrade:window.SPEC_EXPORT.ceilingMaterialGrade(model,values[mr?'D45':'D41'],values[mr?'D46':'D42'],full),ownerFlooring,...meta});
+}
+async function exportMainSpecPO(){
+ try{if(nonAlphaActive())throw Error('Main spec PO chỉ áp dụng Alpha.');if(!canExportBriefly())return;
+  const d=poDraftSnapshot();
+  await window.SPEC_PO.preview([d],async drafts=>{
+   const bytes=await window.SPEC_PO.docx(drafts[0]);
+   download(bytes,projectExportName(drafts[0].values.project)+'.docx','application/vnd.openxmlformats-officedocument.wordprocessingml.document');
+   status('Đã xuất Main spec PO Word.','ok');
+  });
+ }catch(e){alert('Main spec PO: '+e.message);}
+}
+for(const id of ['final-po','desktop-export-po','m-po'])$(id)?.addEventListener('click',exportMainSpecPO);
