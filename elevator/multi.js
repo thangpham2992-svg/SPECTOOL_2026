@@ -1193,7 +1193,24 @@ async function saveSummaryDraft(){
  el('draft-feedback').textContent='Đã tạo bản nhập '+name;
 }
 async function openSummaryDraft(file){
- const d=await window.SPEC_MSP.read(file);validateSummaryDraft(d);
+ const d=await window.SPEC_MSP.read(file);
+ if(d&&d.format==='SpecWebTool.single'){
+  if(!['MR','MRL'].includes(d.model)||!d.values||typeof d.values!=='object'||Array.isArray(d.values))throw Error('Spec đơn không hợp lệ.');
+  if(cars.length>=8)throw Error('Summary tối đa 8 cột.');
+  const originalCount=cars.length;
+  const nameKey=String(d.values.C8||d.values.C9||'').trim();
+  let name=nameKey||'P'+(created+1);const base=name;let n=2;while(cars.some(c=>c.name===name))name=base+'-'+n++;
+  const car=createFrame(name,d.model);
+  try{
+   await request(car,'openDraft',d);
+   for(const [key,value] of project)await request(car,'set',{section:'P',key,value});
+   cars.push(car);created=Math.max(created,cars.length);
+   refreshColumnSelector(cars.length-1);await refresh();status('Đã nhập Spec đơn vào cột '+cars.length);
+   el('draft-feedback').textContent='Đã thêm '+file.name+' vào cột '+cars.length+'.';
+  }catch(e){car.frame.remove();cars.splice(originalCount);throw e}
+  return;
+ }
+ validateSummaryDraft(d);
  const next=[];
  try{
   for(const c of d.cars){

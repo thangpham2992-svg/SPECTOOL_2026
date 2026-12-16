@@ -293,6 +293,16 @@ window.SPEC_COP_FRONT_RULE=Object.freeze({
   return aa-jj-this.offset(model);
  }
 });
+// Shared mechanical COP check: package does not change AA/JJ clearance.
+window.SPEC_NONALPHA_COP_CHECK=function(model,get){
+ const mr=model==='MR', door=String(get(mr?'D14':'D15')||'').trim();
+ const pos=String(get(mr?'D64':'D60')||'').trim();
+ if(door!=='2S'||pos!=='Front')return [];
+ const width=window.SPEC_COP_FRONT_RULE.width(model,get);
+ const offset=window.SPEC_COP_FRONT_RULE.offset(model);
+ if(Number.isFinite(width)&&width>=250)return [];
+ return [{id:'COP!FrontClearance',cell:mr?'D64':'D60',message:`COP Front (2S): AA − JJ − ${offset} ≥ 250 mm; hiện tại ${Number.isFinite(width)?width+' mm':'chưa có AA/JJ hợp lệ'}. Chọn Side hoặc điều chỉnh kích thước.`}];
+};
 // R174.25: Sales Manual Note 3 / workbook R46, R73, R74.
 window.SPEC_MRL_GLASS_CONTROL=Object.freeze({
  fields:Object.freeze([['D46','Cửa cabin'],['E73','Cửa tầng chính'],['E74','Cửa tầng khác']]),
@@ -309,7 +319,7 @@ window.SPEC_ITP_RULE=Object.freeze({
  upgrade(type){return String(type??'').replace(/(\b(?:6V\s+(?:Single|Multi)|24V\s*[-–—]\s*5\s+Lines)\s*[-–—]\s*)2(\s+Master Stations?)$/i,(_,prefix,suffix)=>prefix+'3'+suffix);},
  options(db,group,fire){
   const options=[];for(let r=2;r<=24;r++){
-   const op=String(db?.sheets?.DataTable?.['DN'+r]??'').trim();if(!op)break;if(op!==group)continue;
+   const op=String(db?.sheets?.DataTable?.['DN'+r]??'').trim();if(!op)break;if(op!==group && op.replace(/[^A-Z0-9]/gi,'').toUpperCase()!==String(group).replace(/[^A-Z0-9]/gi,'').toUpperCase())continue;
    const name=String(db.sheets.DataTable['DO'+r]??'').trim();if(!name)continue;
    const candidate=fire?this.upgrade(name):name;
    if(!fire||/\b3\s+Master Stations?$/i.test(candidate))options.push(candidate);

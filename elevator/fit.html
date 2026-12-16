@@ -20,9 +20,9 @@ window.SPEC_MSP=(()=>{
   q('msp-form').onsubmit=e=>{e.preventDefault();if(create&&pw.value!==confirm.value){q('msp-error').textContent='Hai mật khẩu không trùng nhau.';confirm.focus();return}done(pw.value)};
   document.body.append(dlg);try{dlg.showModal();pw.focus()}catch(e){dlg.remove();activeDialog=false;reject(e)}
  })}
- function filename(name){return String(name||'Specification').replace(/\.(json|msp)$/i,'')+'.msp'}
- async function save(data,name){cryptoAPI();name=filename(name);const pw=await ask(true,name);const bytes=await seal(data,pw);const url=URL.createObjectURL(new Blob([bytes],{type:'application/octet-stream'}));const a=document.createElement('a');a.href=url;a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),60000);return name}
- async function read(file){const bytes=new Uint8Array(await file.arrayBuffer());if(isMSP(bytes)){if(bytes.length<headerLength+16)throw Error('File MSP không hợp lệ.');cryptoAPI();const pw=await ask(false,file.name);return unseal(bytes,pw)}if(/\.json$/i.test(file.name)){try{return JSON.parse(decoder.decode(bytes).replace(/^\uFEFF/,''))}catch(e){throw Error('File JSON cũ không hợp lệ.')}}throw Error('File MSP không hợp lệ hoặc phiên bản chưa được hỗ trợ. Hãy chọn file .msp hoặc .json cũ.')}
+ function filename(name){return String(name||'Specification').replace(/\.(json|msp)$/i,'')+'.json'}
+ async function save(data,name){name=filename(name);const content=JSON.stringify(data,null,2);const url=URL.createObjectURL(new Blob([content],{type:'application/json;charset=utf-8'}));const a=document.createElement('a');a.href=url;a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),60000);return name}
+  async function read(file){const bytes=new Uint8Array(await file.arrayBuffer());if(isMSP(bytes)){if(bytes.length<headerLength+16)throw Error('File MSP không hợp lệ.');cryptoAPI();const pw=await ask(false,file.name);return unseal(bytes,pw)}if(/\.json$/i.test(file.name)){try{return JSON.parse(decoder.decode(bytes).replace(/^\uFEFF/,''))}catch(e){throw Error('File JSON cũ không hợp lệ.')}}throw Error('File MSP không hợp lệ hoặc phiên bản chưa được hỗ trợ. Hãy chọn file .msp hoặc .json cũ.')}
  return Object.freeze({save,read,filename});
 })();
 
