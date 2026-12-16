@@ -200,10 +200,12 @@
    // MRL Version02 uses A305. The previous 300-row cutoff silently lost it
    // in PDF even though the same value was preserved in XLSX.
    const isOriginDisclaimer=t => /Toàn bộ thiết bị thang máy được nhập khẩu|All main components are imported|Some auxiliary parts of the lifts|Yêu cầu điều kiện công trường thang máy|Elevator Site Requirements/i.test(String(t||''));
-   const isExtraRow=(rn,row)=>{
+   const extraFloorRow=model!=='FIT'&&rows.some(row=>{const c=Array.from(row.children).find(el=>el.localName==='c'&&/^A\d+$/.test(attr(el,'r')));return /^Khối lượng sàn thang \(kg\)/i.test(readText(c,strings));})?1:0;
+   const isExtraRow=(sourceRn,row)=>{
+     const rn=sourceRn-extraFloorRow;
      if(rn<=300)return true;
-     if(rn<=302&&model==='MRL'){const a=Array.from(row.children).find(el=>el.localName==='c'&&attr(el,'r')==='A'+rn);if(readText(a,strings).trim())return true;}
-     const c=Array.from(row.children).find(el=>el.localName==='c'&&attr(el,'r')==='A'+rn);
+     if(rn<=302&&model==='MRL'){const a=Array.from(row.children).find(el=>el.localName==='c'&&attr(el,'r')==='A'+sourceRn);if(readText(a,strings).trim())return true;}
+     const c=Array.from(row.children).find(el=>el.localName==='c'&&attr(el,'r')==='A'+sourceRn);
      const t=readText(c,strings).trim();
      if(isOriginDisclaimer(t))return true;
      if(rn<312||rn>475)return false;

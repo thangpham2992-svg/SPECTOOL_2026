@@ -99,14 +99,13 @@ function ownerFlooringRows(car){
  const {weight,thickness}=car.rows[0]?.flooringLimits||{};
  if(!Number.isFinite(weight)||weight<=0||!Number.isFinite(thickness)||thickness<=0)
   throw Error(car.name+': Chọn loại sàn đá và kiểm tra kích thước cabin để xác định khối lượng, chiều dày sàn do Chủ đầu tư cung cấp.');
- const vi=`Chủ đầu tư cung cấp, khối lượng sàn thang không vượt quá ${weight} kg, chiều dày sau hoàn thiện ${thickness} mm.`;
- const en=`Supplied by the Owner, flooring weight not exceeding ${weight} kg, finished thickness ${thickness} mm.`;
+ const vi=`Chủ đầu tư cung cấp, chiều dày sau hoàn thiện ${thickness} mm; khối lượng không vượt quá giá trị dòng dưới.`;
+ const en=`Supplied by the Owner, finished thickness ${thickness} mm; flooring weight not exceeding the value below.`;
  const rows=car.rows.map(r=>({...r}));
  const i=rows.findIndex(r=>/^(?:Sàn thang|Flooring)(?:\s|$)/i.test(r.a)&&!r.lower);
- if(i<0)throw Error(car.name+': Không tìm thấy hạng mục sàn thang khi xuất Spec.');
- const r=rows[i],lower=r.upper&&rows[i+1]?.lower&&!rows[i+1].a&&!rows[i+1].b;
- if(lower){r.value=vi;r.englishParts=[];rows[i+1].value=en;rows[i+1].englishParts=[en];}
- else{r.value=vi+'\n'+en;r.englishParts=[en];}
+ const w=rows.find(r=>/^Khối lượng sàn thang \(kg\)/i.test(r.a));
+ if(i<0||!w)throw Error(car.name+': Không tìm thấy hạng mục sàn thang khi xuất Spec.');
+ rows[i].value=vi+(car.onlyVi?'':'\n'+en);rows[i].englishParts=car.onlyVi?[]:[en];w.value=String(weight);w.englishParts=[];
  return rows;
 }
 // R177: only explicitly paired, one-lift columns with known service floor lists.
@@ -212,7 +211,10 @@ function alignedRows(cars){
     reportRows=[...reportRows];reportRows.splice(at<0?reportRows.indexOf(other[0]):at,0,...top);
    }
   }
-  for(const r of reportRows){
+  for(const item of reportRows){
+   const r={...item};
+   const floorIdx=window.SPEC_EXPORT.FLOOR_LABELS.findIndex(([vi])=>r.a.split('\n')[0].trim()===vi);
+   if(floorIdx>=0){const [vi,en]=window.SPEC_EXPORT.FLOOR_LABELS[floorIdx];r.a=vi+(car.onlyVi?'':'\n'+en);r.key='export::flooring:'+floorIdx;r.flooringItem=floorIdx+1;r.upper=false;r.lower=false;}
    if(!rows.has(r.key)){order.splice(cursor,0,r.key);rows.set(r.key,{...r,itpTypes:cars.map(()=>null),parts:cars.map(()=>[]),values:Array(cars.length).fill(null)})}
    cursor=order.indexOf(r.key)+1;rows.get(r.key).itpTypes[i]=r.itpType??null;const normalized=canonicalSummaryValue(r,r.value);rows.get(r.key).values[i]=normalized;rows.get(r.key).parts[i]=normalized===r.value?(r.englishParts||[]):[];
   }
@@ -378,7 +380,8 @@ function groupSheet(template,cars,featureNotes,wideExcel=false){
    const english=englishLabel||style==='en'||style==='feature_en';
    const mixed=['label','title','section','feature_heading','project','value','feature_value'].includes(style)||(style==='header'&&col===0);
    const dims=style==='label'&&col===1&&/^R[^\n]*\nW[^\n]*$/.test(value);
-   const runs=compactFeature?(col>=2?[{text:String(value),en:false}]:[{text:hints[0]?String(value).slice(0,-hints[0].length-1):String(value),en:false},...(hints[0]?[{text:'\n'+hints[0],en:true}]:[])]):dims?String(value).split('\n').map((text,i)=>({text:(i?'\n':'')+text,en:i===1})):displayRuns(value,english,mixed,hints);
+   const floorLabel=col===0&&window.SPEC_EXPORT.FLOOR_LABELS.some(([vi])=>String(value).split('\n')[0]===vi);
+   const runs=floorLabel?String(value).split('\n').map((text,i)=>({text:(i?'\n':'')+text,en:i>0})):compactFeature?(col>=2?[{text:String(value),en:false}]:[{text:hints[0]?String(value).slice(0,-hints[0].length-1):String(value),en:false},...(hints[0]?[{text:'\n'+hints[0],en:true}]:[])]):dims?String(value).split('\n').map((text,i)=>({text:(i?'\n':'')+text,en:i===1})):displayRuns(value,english,mixed,hints);
    if(scopeNote)runs.push({text:'\n'+scopeNote,scope:true});
    const t=text=>'<t xml:space="preserve">'+xmlText(text)+'</t>';
    const englishSize=style==='title'?'<sz val="16"/>':'';
@@ -386,7 +389,8 @@ function groupSheet(template,cars,featureNotes,wideExcel=false){
      const font=run.en?'<i/><color rgb="FF245A86"/><sz val="15"/>':'<b/><color rgb="FF17365D"/><sz val="24"/><u/>';
      return '<r><rPr><rFont val="Arial"/>'+font+'</rPr>'+t(run.text)+'</r>';
    }).join(''):bold?'<r><rPr><rFont val="Arial"/><b/></rPr>'+t(String(value))+'</r>':runs.some(run=>run.en||run.scope)?runs.map(run=>'<r>'+(run.scope?'<rPr><rFont val="Arial"/><b/><color rgb="FFCC0000"/></rPr>':run.en?'<rPr><rFont val="Arial"/><i/><color rgb="FF245A86"/>'+englishSize+'</rPr>':'<rPr><rFont val="Arial"/></rPr>')+t(run.text)+'</r>').join(''):t(runs.map(run=>run.text).join(''));
-   height=Math.max(height,(headingArea?13.5:compactFeature?14.5:16)*runs.map(run=>run.text).join('').split('\n').reduce((sum,t)=>sum+Math.max(1,Math.ceil(t.length/capacity)),0));
+   height=Math.max(height,(/^(?:Sàn thang|Khối lượng sàn thang|Khối lượng trang trí thêm tối đa)/i.test(String(values[0]?.[1]||''))?14:headingArea?13.5:compactFeature?14.5:16)*runs.map(run=>run.text).join('').split('\n').reduce((sum,t)=>sum+Math.max(1,Math.ceil(t.length/capacity)),0));
+
    for(let y=0;y<depth;y++)for(let x=0;x<span;x++){
     const mask=(x===0?1:0)|(x===span-1?2:0)|(y===0?4:0)|(y===depth-1?8:0);
     const anchor=x===0&&y===0;
@@ -445,7 +449,7 @@ function groupSheet(template,cars,featureNotes,wideExcel=false){
   if(r.quantity&&!r.a&&r.values.some(v=>/\bsets?\b/i.test(v||'')))r.lower=true;
   // R112: quantity stays on a single row in the Excel summary.
   if(r.quantity)return r.a?[{...r,upper:false,lower:false}]:[];
-  if(r.compactFeature||r.heading||r.upper||r.lower)return [r];
+  if(r.flooringItem||r.compactFeature||r.heading||r.upper||r.lower)return [r];
   const pairs=r.values.map(splitTranslation);
   if(!pairs.some(Boolean))return [r];
   return [{...r,upper:true,values:r.values.map((v,i)=>pairs[i]?.[0]??v)},
@@ -495,11 +499,11 @@ function groupSheet(template,cars,featureNotes,wideExcel=false){
   const groupControl=basicSection&&/group control operation|điều khiển (vận hành )?nhóm/i.test(r.key);
   if(groupControl)r.values=r.values.map((v,i)=>v!=null&&cars[i].bankLabel?v+'\n'+cars[i].bankLabel:v);
   if(groupControl)r.values=r.values.map((v,i)=>v!=null&&cars[i].groupId!=null?v+'\n'+(cars[i].groupLabel||cars.filter(c=>sameControlGroup(c,cars[i])).map(c=>c.name).join(' + ')):v);
-  if(!r.lower&&/^Khối lượng trang trí(?:\s|$)/i.test(r.a))r.a='Khối lượng trang trí tối đa (Không bao gồm sàn đá)'+(cars[0].onlyVi?'':'\nMaximum decoration weight (Excluding stone flooring)');
+
   const sill=/ngưỡng cửa phòng thang|car sill/i.test(r.key+' '+r.a);
   const cop=/Car operation panel|Bảng điều khiển/i.test(r.key+' '+r.a)&&!/Wheelchair COP|người khuyết tật/i.test(r.key+' '+r.a);
   const perLift=/Hoistway size|Machine room size/i.test(r.a);
-  const siteSpecific=(cars.some(c=>c.hoistwayPartition)&&/Hoistway size|Kích thước hố thang|Kích thước giếng thang/i.test(r.a))||(cars.some(c=>c.ownerFlooring)&&/Sàn thang|Flooring/i.test(r.key+' '+r.a))||/Thanh dẫn hướng|\b(?:CAR|CWT) Rail\b|\bRail đối trọng\b|\bGuide rail\b/i.test(r.a+' '+r.b+' '+r.key)||perLift||/^Hành trình(?:\n|$)|^Travel(?:\n|$)|Pit depth|Overhead/i.test(r.a);
+  const siteSpecific=Boolean(r.flooringItem&&r.flooringItem>1)||(cars.some(c=>c.hoistwayPartition)&&/Hoistway size|Kích thước hố thang|Kích thước giếng thang/i.test(r.a))||(cars.some(c=>c.ownerFlooring)&&/Sàn thang|Flooring/i.test(r.key+' '+r.a))||/Thanh dẫn hướng|\b(?:CAR|CWT) Rail\b|\bRail đối trọng\b|\bGuide rail\b/i.test(r.a+' '+r.b+' '+r.key)||perLift||/^Hành trình(?:\n|$)|^Travel(?:\n|$)|Pit depth|Overhead/i.test(r.a);
   const hall=/Hall indicators & buttons|Hiển thị và nút bấm/i.test(r.key);
   const hallCount=/\d+\s*hộp\s*\/\s*\d+\s*thang\s*\/\s*1\s*tầng/gi;
   // Match the PIV families in the single form. Only replace quantity notes for known models.
@@ -815,6 +819,7 @@ async function buildPairBook(cars,compactHidden=true,splitForPrint=false){
    content=content.replace('</Types>','<Override PartName="/'+drawingPath+'" ContentType="application/vnd.openxmlformats-officedocument.drawing+xml"/></Types>');
   }
   await window.SPEC_EXPORT.numericQuantityExport(zip,sheet);
+  await window.SPEC_EXPORT.centerFloorWeights(zip,sheet);
   await window.SPEC_EXPORT.alignProjectItemExport(zip,sheet);
   if(compactHidden)await window.SPEC_EXPORT.compactHiddenExport(zip,sheet,path);
   await window.SPEC_EXPORT.styleHoistwayPartitionNote(zip,sheet);

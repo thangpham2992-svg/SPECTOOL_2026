@@ -1051,6 +1051,8 @@ function mrlCeilingHeightTransition(previous,next,value){
  if(v==='2400'||v==='2500')return to[v==='2500'?1:0];
  return to.includes(v)?v:to[0];
 }
+// Display the rated duration without changing the legacy workbook lookup key.
+function fireOptionLabel(value){return value==='EN81-58(II)'?'EN81-58(II) E120':value;}
 function workbookChoices(field,engine=null){
  const floor=String(field.name||'').match(/^K36_PIH_PID(TopFloor|MainFloor|OtherFloor)$/)?.[1];
  if(nonAlphaActive()&&floor){const model=$('model').value,main=floor==='MainFloor',jamb=String(currentValue(model==='MR'?(main?'D74':'D75'):(main?'D71':'D72')));if(['E-212','E-312'].includes(jamb)){const piv=current.fields.find(f=>f.name==='K36_PIV'+floor);if(model==='MRL'&&piv&&hallCodeBody(currentValue(piv.cell)))return ['Not supplied'];return ['Not supplied','PIH-C117',...(model==='MR'?['PID-D415','PID-D417']:['PID-D455','PID-D457'])];}}
@@ -1264,9 +1266,10 @@ function syncDropdownOptions(){
   const before=[...el.options].map(o=>o.value);
   const isJJ=$('model').value==='MRL'&&f.name==='K18_CarJJ';
   if(before.length===opts.length&&before.every((v,i)=>v===opts[i]) &&
-     (!isJJ||[...el.options].every((op,i)=>op.textContent===jjOptionText(opts[i]))))continue;
+     (!isJJ||[...el.options].every((op,i)=>op.textContent===jjOptionText(opts[i]))) &&
+     (f.name!=='K36_FireproofDoor'||[...el.options].every((op,i)=>op.textContent===fireOptionLabel(opts[i]))))continue;
   el.replaceChildren();
-  for(const v of opts){const op=document.createElement('option');op.value=v;op.textContent=isJJ?jjOptionText(v):f.name==='K13_Operation'?sigmaControlLabel(v):v;el.append(op)}
+  for(const v of opts){const op=document.createElement('option');op.value=v;op.textContent=isJJ?jjOptionText(v):f.name==='K13_Operation'?sigmaControlLabel(v):f.name==='K36_FireproofDoor'?fireOptionLabel(v):v;el.append(op)}
   if(!opts.length){
    const op=document.createElement('option');op.value='';op.textContent='Không áp dụng';el.append(op);
    if(old&&Object.prototype.hasOwnProperty.call(changes,f.cell))changes[f.cell]='';
@@ -1626,7 +1629,7 @@ function row(field,displayName='',compact=false){
   if(!options.length)options.push('');
   for(const option of [...new Set(options)]){const opt=document.createElement('option');opt.value=option;
    const mrlHandrailNames={'No':'No','3 pcs on 3 walls':'Three side walls','2 pcs on both side walls':'Both side walls','1 pc on rear wall':'Rear wall'};
-   opt.textContent=$('model').value==='MRL'&&field.cell==='D65'?(mrlHandrailNames[option]||option):(window.SPEC_PROOFREAD?.(option||'— Chọn / Select —')??(option||'— Chọn / Select —'));if(field.name==='K13_Operation')opt.textContent=sigmaControlLabel(option);input.append(opt)}
+   opt.textContent=$('model').value==='MRL'&&field.cell==='D65'?(mrlHandrailNames[option]||option):(window.SPEC_PROOFREAD?.(option||'— Chọn / Select —')??(option||'— Chọn / Select —'));if(field.name==='K13_Operation')opt.textContent=sigmaControlLabel(option);if(field.name==='K36_FireproofDoor')opt.textContent=fireOptionLabel(option);input.append(opt)}
  }else input.placeholder='';
  if(field.cell==='C7'){
   value=String(changes.C7??(field.value==='AAA'?'':field.value??''));
@@ -2775,6 +2778,7 @@ function mountHallQuantity(item,input,kind){
   run(0);
  }
 function renderAllSpecRows(){
+ if(!nonAlphaActive()){const fireCell=$('model').value==='MR'?'D83':'D84';if(changes[fireCell]==='EN81-58(II) E120')changes[fireCell]='EN81-58(II)';}
  queueMicrotask(()=>{refreshR160Inputs();refreshChildVisibility();});
  const rows=current.layout||layouts[$('model').value]||[];
  const byRow=new Map();for(const f of current.fields){const n=split(f.cell)[1];if(!byRow.has(n))byRow.set(n,[]);byRow.get(n).push(f)}
@@ -3744,6 +3748,8 @@ async function buildFinalExport(includeTechDetails=Boolean($('export-tech-detail
   // Optional presentation-only detail rows; defaults OFF for both models.
   evaluation.automaticOperation=window.SPEC_EXPORT.automaticOperationFeatures(model,currentValue('D26'),mrlVerticalBufferCap);
   evaluation.includeTechDetails=includeTechDetails; evaluation.onlyVi=onlyVi; evaluation.compactHidden=compactHidden;
+  evaluation.flooringWeight=currentValue(flooringAddresses(model).weight);
+  evaluation.decorationWeight=currentValue(model==='MR'?'D61':'D57');
   if(window.parent===window&&ownerFlooring){
    const floor=flooringAddresses(),weight=computedFlooringWeight(),thickness=Number(String(currentValue(floor.type)).match(/\((\d+(?:\.\d+)?)\s*mm\)/i)?.[1]);
    if(!Number.isFinite(weight)||weight<=0||!Number.isFinite(thickness)||thickness<=0)throw Error('Chọn loại sàn đá và kiểm tra kích thước cabin để xác định khối lượng, chiều dày sàn do Chủ đầu tư cung cấp.');
@@ -4186,12 +4192,28 @@ function poDraftSnapshot(meta={}){
  const db=workbookEngineData();
  const e=window.SPEC_EXPORT.exportModel(model,changes,db,model==='MRL'?()=>{check();return window.__lastCheck;}:undefined);
  const values=designSnapshot();
- for(const cell of ['F63','F59','C7','C8',...Object.keys(changes).filter(k=>k.startsWith('HALL_QTY_'))])values[cell]=activeInput(cell)?.value??currentValue(cell);
- const mr=model==='MR',full=values[mr?'D44':'D40'],obs=values.D14;
+ for(const cell of ['F63','F59','F62','C7','C8',...Object.keys(changes).filter(k=>k.startsWith('HALL_QTY_'))])values[cell]=activeInput(cell)?.value??currentValue(cell);
+ const mr=model==='MR';
+ // The UI snapshot omits some fixed/derived source fields. Read only the
+ // specific PO fields that can be absent, preserving explicit UI selections.
+ const sourceEngine=new window.SpecExcelSourceEngine.SourceEngine(db,changes);
+ for(const cell of (mr?['D20','D62']:['D14','D16','D26','D58','D62'])){
+  if(String(values[cell]??'').trim())continue;
+  const result=sourceEngine.safe('SpecForm',cell);
+  if(result.ok&&result.value!=null)values[cell]=result.value;
+ }
+ const full=values[mr?'D44':'D40'];
  const cop=String(e.cells[mr?'C60':'C59']||'').match(/\bCB[A-Z\d]+-[A-Z\d]+\b/i)?.[0];
  const copGrade=String(e.cells[mr?'C60':'C59']||'').match(/Bề mặt inox sọc nhuyễn (SUS\d+)/i)?.[1];
  const rails=mr?window.SPEC_EXPORT.mrGuideRails(values.D13,values.D15):e.rails;
- return window.SPEC_PO.makeDraft(values,{model,nonAlpha:false,features:e.includedFeatures,itp:currentValue(itpCell()),rails,cop,copGrade,ceilingGrade:window.SPEC_EXPORT.ceilingMaterialGrade(model,values[mr?'D45':'D41'],values[mr?'D46':'D42'],full),ownerFlooring,...meta});
+ // Car sill is a fixed workbook field: it is not always exposed as a UI input.
+ const sillLabel=Object.keys(e.cells).find(a=>/^A\d+$/.test(a)&&/\bCar sill\b/i.test(String(e.cells[a])));
+ const carSill=sillLabel?e.cells['C'+sillLabel.slice(1)]:undefined;
+ const lanterns=[],hallMaterials=e.poHallMaterials;
+ if(!mr&&window.SPEC_HALL_LANTERN)for(const [key,scope] of [['HL_TOP','top floor'],['HL_MAIN','main floor'],['HL_OTHER','other floors']]){
+  const h=window.SPEC_HALL_LANTERN,choice=h.selection(changes,key),desc=choice!==h.none&&h.exportDescription(choice);if(desc?.en)lanterns.push({description:desc.en,scope});
+ }
+ return window.SPEC_PO.makeDraft(values,{model,nonAlpha:false,features:e.includedFeatures,itp:currentValue(itpCell()),rails,cop,copGrade,ceilingGrade:window.SPEC_EXPORT.ceilingMaterialGrade(model,values[mr?'D45':'D41'],values[mr?'D46':'D42'],full),ownerFlooring,ownerFloorWeight:computedFlooringWeight(),twoGate:e.twoGate,jambDepths:e.jambDepths,lanterns,hallMaterials,carSill,emergencyFloor:changes[window.SPEC_EMER_DOOR?.floorKey],emergencyExit:window.SPEC_CEILING_EXIT?.sized(model,values[mr?'D45':'D41'])?'Provided on the ceiling 500x700 mm; telescopic ladder supplied locally':undefined,automaticOperation:window.SPEC_EXPORT.automaticOperationFeatures?.(model,values.D26,mrlVerticalBufferCap),...meta});
 }
 async function exportMainSpecPO(){
  try{if(nonAlphaActive())throw Error('Main spec PO chỉ áp dụng Alpha.');if(!canExportBriefly())return;

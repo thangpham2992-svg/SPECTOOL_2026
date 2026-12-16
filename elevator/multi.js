@@ -1090,7 +1090,7 @@ async function run(format){
      if(layout.count===1){const all=ns.flat();if(all.length!==layout.size)throw Error('Nhập đủ Lift No. trong nhóm '+car.name);banks=[all];}
      else {if(ns.some(x=>x.length!==layout.count))throw Error('Nhập đủ Lift No. trong nhóm '+car.name);banks=Array.from({length:layout.count},(_,i)=>ns.map(x=>x[i]));}
     }
-    drafts.push(await request(car,'poDraft',{lifts:car.name,banks}));
+    drafts.push(await request(car,'poDraft',{lifts:car.name,banks,ownerFlooring:car.ownerFlooring===true}));
    }
    const grouped=window.SPEC_PO.groupDrafts(drafts);
    main.inert=false;
