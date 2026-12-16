@@ -176,13 +176,23 @@ function specialCompatibility(){const v=c=>String(currentValue(c)||''),a=+v('D28
 function specialCheck(){const r=specialRefresh(false),errors=[],unverified=[],verified=[];const add=(cell,message)=>errors.push({id:'Special!'+cell,cell,message});for(const [c,label] of [['C7','Tên dự án'],['C8','Hạng mục'],['MAIN_FLOOR_NAME','Tên tầng chính']])if(!String(currentValue(c)).trim())add(c,'Chưa nhập '+label+'.');
  if(!r?.ok){for(const msg of r?.errors||['Chưa tính được kích thước.'])add(/loại trần|kích thước trần|FL1 ngoài|DL5:|HL không áp dụng/i.test(msg)?'D41':/diện tích|AA/i.test(msg)?'D28':/BB/i.test(msg)?'D29':/JJ/i.test(msg)?'D31':/HL/i.test(msg)?'D30':/HH/i.test(msg)?'D32':/Travel/i.test(msg)?'D35':/CWT/i.test(msg)?'D23':'D13',msg);}
  else{for(const [c,k] of [['D33','AH'],['D34','BH'],['D36','PD'],['D37','OH']])if(!Number.isFinite(+currentValue(c))||+currentValue(c)<r[k])add(c,`${k} tối thiểu ${r[k]} mm; hiện tại ${currentValue(c)} mm.`);const maxAH=r.details.ASxx+r.details.MaxAL+r.details.MaxAR;if(Number.isFinite(maxAH)&&+currentValue('D33')>maxAH)add('D33',`AH vượt Maximum ${maxAH} mm.`);verified.push(`G11L1: AH ${r.AH}, BH ${r.BH}, PD ${r.PD}, OH ${r.OH} mm`);}
- const comp=specialCompatibility();errors.push(...comp.errors);errors.push(...(window.SPEC_JAMB_DEPTH?.validate('MRL',currentValue,true)||[]));
+ const comp=specialCompatibility();errors.push(...comp.errors);for(const [cell,jamb] of [['E77','D72'],['E80','D71'],['E83','D72']]){if(['E-212','E-312'].includes(String(currentValue(jamb)))&&!/^(?:Not supplied|No|PIH-C117|PID-D455|PID-D457|)$/i.test(String(currentValue(cell)??'')))add(cell,'E-212/E-312: chỉ dùng C117 hoặc PID-D455/D457.');}errors.push(...(window.SPEC_JAMB_DEPTH?.validate('MRL',currentValue,true)||[]));
  if(specialSelectedFeature('MELD')||specialSelectedFeature('MELDH')){
   const high=specialSelectedFeature('MELDH'),stops=+currentValue('D18'),travel=+currentValue('D35'),raw=String(changes.NA_MELD_GAP||'').trim(),limit=high?40000:11000;
   if(high&&specialSelectedFeature('MELD'))add('NA_MELDH','Chỉ chọn một loại MELD hoặc MELD-H.');
-  const gap=stops===2?travel:raw?+raw:travel<(high?40001:11000)?travel:NaN;
-  if(!Number.isFinite(gap)||gap<=0||(stops>2&&raw&&(gap>travel||gap*(stops-1)<travel)))add('NA_MELD_GAP','Nhập khoảng cách tầng lớn nhất hợp lệ để kiểm tra MELD/MELD-H.');
-  else if(high?gap>limit:gap>=limit)add(high?'NA_MELDH':'D35',high?'MELD-H: khoảng cách tầng vượt khoảng 40 m; cần xác nhận S-90-Y500-E.':'MELD: khoảng cách tầng phải dưới 11 m.');
+  // Table 6.2: MELD applies to the actual floor-to-floor distance, not total travel.
+  // For normal MELD a blank optional input is not a failure. Do not fabricate a gap.
+  // If even the average gap exceeds the limit, a compliant layout is impossible.
+  const known=stops===2||raw!=='';
+  const gap=stops===2?travel:raw?+raw:NaN;
+  if(known){
+   if(!Number.isFinite(gap)||gap<=0||(stops>2&&raw&&(gap>travel||gap*(stops-1)<travel)))add('NA_MELD_GAP','Nhập khoảng cách tầng lớn nhất hợp lệ.');
+   else if(high?gap>limit:gap>=limit)add(stops===2?'D35':'NA_MELD_GAP',high?'MELD-H: khoảng cách tầng vượt khoảng 40 m; cần xác nhận S-90-Y500-E.':'MELD: khoảng cách tầng phải dưới 11 m.');
+  }else if(Number.isFinite(travel)&&Number.isInteger(stops)&&stops>2&&travel>0){
+   const average=travel/(stops-1);
+   if(high?average>limit:average>=limit)add('D35',high?'MELD-H: khoảng cách tầng trung bình vượt 40 m.':'MELD: khoảng cách tầng trung bình từ 11 m trở lên; không thể đáp ứng giới hạn dưới 11 m.');
+   else if(high&&travel>limit)add('NA_MELD_GAP','Nhập khoảng cách tầng lớn nhất để kiểm tra MELD-H.');
+  }
   if(high){const detail=evaluateMRLDecoration()?.info?.detail;const machine=detail?.selected?.machine;const voltage=+detail?.inputs?.PowerSupplyVoltage||400; // Technical Study uses 400 V system in this tool.
    if(machine==='PM3P7SS'&&voltage>=380&&voltage<=480)add('NA_MELDH','MELD-H không áp dụng máy kéo PM3P7SS (hệ 400 V).');
    else if(!machine)unverified.push('MELD-H: chưa xác định được loại máy kéo từ Technical Study.');

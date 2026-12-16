@@ -152,12 +152,56 @@ function duplexExclusiveRows(rows,cars){
  }
  return out;
 }
+// R157: rebuild only the MR hall fixture block from source slot metadata.
+// The single-sheet renderer can hide its first hall row, so inherited labels
+// and row numbers in the rendered workbook are not reliable floor identities.
+function mrHallReportRows(source){
+ const slots=source[0]?.mrHallRows;
+ if(!Array.isArray(slots)||slots.length!==5)return source;
+ const start=source.findIndex(r=>r.heading&&/^IV\./i.test(r.a));
+ const finish=source.findIndex((r,i)=>i>start&&r.heading&&/^V\./i.test(r.a));
+ if(start<0||finish<0)return source;
+ const hallLabel='Hiển thị và nút bấm (Hall indicators & buttons)';
+ const isFire=r=>/^(?:GHCL|Cửa chống cháy|Giới hạn chịu lửa cửa tầng|Fireproof door|Fire resistance rating)/i.test(String(r.a||'').trim());
+ const isHall=r=>/Hiển thị và nút bấm|Hall indicators & buttons/i.test(r.a||'')||
+  /^(?:\(?\s*)(?:Hiển thị(?:\s*&\s*nút gọi tầng| tầng)|Hộp gọi tầng|Nút gọi tầng|Đèn báo chiều|Đèn báo không vào|Hall (?:indicators?|buttons?|position indicator|lantern)|No-entry indicator|\d+\s*hộp\s*\/|\d+\s*panels?\s*\/)/i.test(String(r.value||'').trim());
+ const section=source.slice(start+1,finish);
+ const fire=section.findIndex(isFire),hall=section.findIndex(isHall);
+ if(fire<0)return source;
+ // Preserve actual jamb and door rows, including translated continuation rows.
+ const boundary=hall<0?fire:Math.min(hall,fire);
+ const prefix=section.slice(0,boundary);
+ let fireEnd=fire+1;
+ while(fireEnd<section.length&&!section[fireEnd].a&&!section[fireEnd].b&&!isHall(section[fireEnd]))fireEnd++;
+ const fireRows=section.slice(fire,fireEnd);
+ const floorName=String(source[0].mrHallMainFloor||'1F').replace(/^(?:Tầng|Floor)\s+/i,'').trim()||'1F';
+ const rows=slots.map(({floor,device,value})=>({
+  a:hallLabel,b:floor==='main'?'Tầng chính (Tầng '+floorName+') (Main floor)':'Tầng khác (Other floors)',
+  key:'MR Hall indicators & buttons::'+floor+'::'+device,mrHallFloor:floor,mrHallDevice:device,
+  value:value||null,englishParts:[],upper:false,lower:false,heading:false,preamble:false
+ }));
+ return [...source.slice(0,start+1),...prefix,...fireRows,...rows,...source.slice(finish)];
+}
+// A combined indicator/button (PIV) and separate call button (HBV) occupy
+// the same primary call-device row when they are alternatives in each car.
+// Keep separate rows if any car actually has both; never discard either.
+function mergeMrHallCallRows(rows){
+ for(const floor of ['main','other']){
+  const piv=rows.find(r=>r.mrHallFloor===floor&&r.mrHallDevice==='PIV');
+  const hbv=rows.find(r=>r.mrHallFloor===floor&&r.mrHallDevice==='HBV');
+  if(!piv||!hbv||piv.values.some((v,i)=>v&&hbv.values[i]))continue;
+  piv.values=piv.values.map((v,i)=>v||hbv.values[i]);
+  piv.parts=piv.parts.map((v,i)=>piv.values[i]&&v.length?v:(hbv.parts[i]||[]));
+  rows.splice(rows.indexOf(hbv),1);
+ }
+ return rows;
+}
 function alignedRows(cars){
  const order=[],rows=new Map(),isMixed=new Set(cars.map(c=>c.model)).size>1||cars.some(c=>c.mixedReport);
  const indices=cars.map((_,i)=>i);if(isMixed)indices.sort((a,b)=>Number(cars[b].model==='MRL')-Number(cars[a].model==='MRL'));
  indices.forEach(i=>{const car=cars[i];
   let cursor=0;
-  const source=ownerFlooringRows(car);
+  const source=cars.every(c=>c.model==='MR')?mrHallReportRows(ownerFlooringRows(car)):ownerFlooringRows(car);
   let reportRows=isMixed?mixedReportRows(source):source;
   // MR uses other-floor fixtures at the top floor; no independent MR setting.
   if(isMixed&&car.model==='MR'){
@@ -173,13 +217,22 @@ function alignedRows(cars){
    cursor=order.indexOf(r.key)+1;rows.get(r.key).itpTypes[i]=r.itpType??null;const normalized=canonicalSummaryValue(r,r.value);rows.get(r.key).values[i]=normalized;rows.get(r.key).parts[i]=normalized===r.value?(r.englishParts||[]):[];
   }
  });
- return duplexExclusiveRows(order.map(key=>rows.get(key)).filter(r=>{
+ const orderedRows=order.map(key=>rows.get(key));
+ const result=duplexExclusiveRows((cars.every(c=>c.model==='MR')?mergeMrHallCallRows(orderedRows):orderedRows).filter(r=>{
+  if(r.mrHallFloor)return r.values.some(v=>v!=null&&String(v).trim());
   if(!/Wheelchair COP|Bảng điều khiển cho người khuyết tật/i.test(r.a))return true;
   const absent=v=>v==null||/^(?:[-—–]|Không cung cấp(?:[.\s]*(?:Not supplied)[.]?)?|Not supplied\.?|No)$/i.test(String(v).trim());
   if(r.values.every(absent))return false;
   r.values=r.values.map(v=>absent(v)?'Không cung cấp.\nNot supplied.':v);
   return true;
  }),cars);
+ // Keep the group label and each floor label only on its first visible row.
+ let hallSeen=false,lastFloor='';
+ for(const r of result){if(!r.mrHallFloor||r.exclusivePanel)continue;
+  if(hallSeen)r.a='';else hallSeen=true;
+  if(lastFloor===r.mrHallFloor)r.b='';else lastFloor=r.mrHallFloor;
+ }
+ return result;
 }
 const hasVN=text=>/[đĐ]|\p{Script=Latin}\p{M}/u.test(text.normalize('NFD'));
 function englishText(text){
@@ -307,7 +360,7 @@ function compactSummaryFeatureRows(rows,onlyVi,cars=[]){
    }
    return onlyVi?'Cung cấp':'Cung cấp (Provide)';
   });
-  out.push({...r,a:label,b:'',values,parts:values.map(()=>[]),itpTypes:cars.some(c=>c.sourceMerge)?r.itpTypes.map((t,i)=>t||lower?.itpTypes[i]||null):values.map(()=>null),upper:false,lower:false,compactFeature:true,compactEnglish:labelEn});
+  out.push({...r,a:label,b:'',values,parts:values.map(()=>[]),itpTypes:values.map(()=>null),upper:false,lower:false,compactFeature:true,compactEnglish:labelEn});
  }
  return out;
 }
@@ -434,18 +487,6 @@ function groupSheet(template,cars,featureNotes,wideExcel=false){
   if(basicSection&&/^(?:Mã hiệu|Model)(?:\s|\(|$)/iu.test(r.a.trim()))modelReached=true;
   const separate=cars[0].unmerge===true&&modelReached;
   if(featureHeading){line(headingCells(),'feature_heading');continue}
-  const sourceITP=cars.some(c=>c.sourceMerge)&&r.itpTypes?.some(Boolean);
-  if(sourceITP){
-   const cells=[[0,r.a,2,'label']];
-   for(let i=0;i<cars.length;){let j=i+1;const type=r.itpTypes[i];
-    while(j<cars.length&&type&&r.itpTypes[j]===type&&cars[i].itpMerge&&cars[i].itpMerge===cars[j].itpMerge&&sameControlGroup(cars[i],cars[j]))j++;
-    const vi=type?type+' / nhóm':(r.values[i]||'—'),en=type?type+' / group':'';
-    const addEnglish=!!type&&!cars[0].onlyVi&&!r.upper&&!r.lower;
-    const value=r.lower&&type?en:vi+(addEnglish?'\n'+en:'');
-    cells.push([2+i,value,j-i,r.lower?'feature_en':'feature_value',1,15,false,addEnglish?[en]:[]]);i=j;
-   }
-   line(cells);labelEnd=index;continue;
-  }
   if(r.compactFeature){
    line([[0,r.a,2,'label',1,15,false,r.compactEnglish?[r.compactEnglish]:[]],...r.values.map((v,i)=>[2+i,v,1,'feature_value'])],'value',true);
    labelEnd=index;continue;
@@ -465,6 +506,7 @@ function groupSheet(template,cars,featureNotes,wideExcel=false){
   function hallPattern(value){
    let capacity=0;
    return String(value).split('\n').filter(line=>!/^\s*\d+ panels? \/ \d+ elevators? \/ 1 floor\.?\s*$/i.test(line)).map(line=>{
+    if(/\b(?:PIH|PID)-[A-Z0-9]+\b/i.test(line))capacity=0;
     const model=line.match(/\b(PIV\d*|HBV\d*)[- ]?([AC]\d{3,4})/i);
     if(model){
      const family=model[2].toUpperCase();
@@ -504,9 +546,29 @@ function groupSheet(template,cars,featureNotes,wideExcel=false){
   if(r.b){
    let end=index;
    while(end<labelEnd&&!body[end+1].b)end++;
-   values.push([1,r.b,1,'label',end-index+1,end===index?edges:15]);
+   // Explicit two-line floor label: never wrap between 'Tầng' and its name.
+   const floorLabel=r.b.replace(/Tầng chính[ \t]+(\(Tầng [^)]+\))/gi,'Tầng chính\n$1');
+   values.push([1,floorLabel,1,'label',end-index+1,end===index?edges:15]);
   }
-  for(let i=0;i<cars.length;){let j=i+1;while(j<cars.length&&!r.quantity&&!cop&&!siteSpecific&&compare[i]!=null&&summaryRowCompare(r,compare[i])===summaryRowCompare(r,compare[j])&&(hall?sharedDoublePanel(i,j):groupControl?sameControlGroup(cars[i],cars[j]):sill?Boolean(compare[i]?.trim()):allSame))j++;
+  // A combined PIV occupies the call-button AND indicator space. Merge only
+  // the empty PIH continuation cells of that same floor, never another device.
+  function hallCellDepth(i){
+   if(r.mrHallDevice!=='PIV'||r.upper||r.lower||!r.mrHallFloor||r.exclusivePanel||
+      !/\bPIV\d*[- ]/i.test(r.values[i]||''))return 1;
+   let depth=1;
+   while(index+depth<body.length){
+    const next=body[index+depth];
+    if(next.mrHallFloor!==r.mrHallFloor||next.mrHallDevice!=='PIH'||next.exclusivePanel)break;
+    if(next.values[i]!=null&&String(next.values[i]).trim()&&!/^[-—–]$/.test(String(next.values[i]).trim()))return 1;
+    depth++;
+   }
+   return depth;
+  }
+  const covered=carry.get(lines.length+1)||[];
+  for(let i=0;i<cars.length;){
+   if(covered[2+i]){i++;continue;}
+   const depth=hallCellDepth(i);
+   let j=i+1;while(j<cars.length&&!covered[2+j]&&hallCellDepth(j)===depth&&!r.quantity&&!cop&&!siteSpecific&&compare[i]!=null&&summaryRowCompare(r,compare[i])===summaryRowCompare(r,compare[j])&&(hall?sharedDoublePanel(i,j):groupControl?sameControlGroup(cars[i],cars[j]):sill?Boolean(compare[i]?.trim()):allSame))j++;
    let value=compare[i]??(inFeatures&&scope?'':'—');
    if(perLift&&liftCounts[i]>=2&&/mm\s*$/i.test(value))value=value.trimEnd()+'/1 thang';
    if(!r.lower&&cars[i].hoistwayPartition===true&&/Hoistway size|Kích thước hố thang|Kích thước giếng thang/i.test(r.a)&&/\d\s*[x×]\s*\d/i.test(value))value=value.trimEnd()+'\n(Bổ sung dầm/ lưới ngăn cách giữa các thang)';
@@ -522,14 +584,14 @@ function groupSheet(template,cars,featureNotes,wideExcel=false){
     if(qty&&Number.isSafeInteger(Number(qty[1])))value=Number(qty[1]);
    }
    const style=(inFeatures?'feature_':'')+(r.lower||/^\s*\(/.test(r.values[i]||'')?'en':'value');
-   if(separate&&!(groupControl&&cars[i].sourceMerge===true)){
+   if(separate){
     // Retain the shared equipment count for grouped fixtures. Do not copy a
     // scoped feature description into an elevator where it is not supplied.
     for(let k=i;k<j;k++){
      const own=scopedCommon&&(r.values[k]==null||!r.values[k].trim()||/^[-—–]$/.test(r.values[k].trim()))?'—':value;
-     values.push([2+k,own,1,style,1,edges,false,r.parts[k],emphasizeIdentity]);
+     values.push([2+k,own,1,style,depth,edges,false,r.parts[k],emphasizeIdentity]);
     }
-   }else values.push([2+i,value,j-i,style,1,edges,false,r.parts[i],emphasizeIdentity]);
+   }else values.push([2+i,value,j-i,style,depth,edges,false,r.parts[i],emphasizeIdentity]);
    i=j;
   }
   line(values);
@@ -773,5 +835,5 @@ async function buildPairBook(cars,compactHidden=true,splitForPrint=false){
   start+=size;
  }
  zip.file(wb,(await read(wb)).replace(/<sheets>.*?<\/sheets>/s,'<sheets>'+sheets+'</sheets>').replace(/<definedNames>.*?<\/definedNames>/s,'<definedNames>'+titles+'</definedNames>'));
- zip.file(rels,relationships);zip.file(types,content);return zip.generateAsync({type:'blob'});
+ zip.file(rels,relationships);zip.file(types,content);if(!splitForPrint)await window.SPEC_EXPORT.appendPONote(zip,cars);return zip.generateAsync({type:'blob'});
 }

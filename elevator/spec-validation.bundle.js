@@ -2,7 +2,7 @@
 'use strict';
 /* v5.8.68: common two-stop rule for inline Travel warning and Check Spec.
  * v5.8.65: additive Check Spec conditions. No change to inputs or dimension formulas.
- * MR: only the two-stop travel limit is added.
+ * MR: two-stop travel limit and minimum machine-room height (MH) validation.
  * MRL Version02: same travel limit, wheelchair COP and handrail location.
  * SETS-L remains governed by the native G11L1P DataTable!D520 and F36/F37.
  */
@@ -93,6 +93,9 @@ window.SPEC_ALPHA_5865 = Object.freeze({
       const code=value('D13');
       const row=window.SPEC_EMBEDDED?.MR?.capacity?.find(r=>String(r.EleCapacityName)===code);
       const add=(cell,message)=>errors.push({id:'MR_Table7!'+cell,cell,message});
+      // MR Alpha: machine-room height MH has the same 1800 mm minimum as Non Alpha.
+      const mh=Number(value('D38'));
+      if(!Number.isFinite(mh)||mh<1800)add('D38','Chiều cao phòng máy tối thiểu 1800 mm.');
       if(!row){add('D13','Không tìm thấy mã cấu hình chính xác trong Table 7 AES13-006 Rev. AM.');}
       else{
         for(const [cell,key] of [['D14','DoorType'],['D29','AA'],['D30','BB'],['D32','JJ']]){
@@ -304,25 +307,13 @@ window.SPEC_MRL_GLASS_CONTROL=Object.freeze({
 window.SPEC_ITP_RULE=Object.freeze({
  on(v){return v===true||v===1||/^(?:1|TRUE|V|✓)$/i.test(String(v??'').trim());},
  upgrade(type){return String(type??'').replace(/(\b(?:6V\s+(?:Single|Multi)|24V\s*[-–—]\s*5\s+Lines)\s*[-–—]\s*)2(\s+Master Stations?)$/i,(_,prefix,suffix)=>prefix+'3'+suffix);},
- options(db,group,fire,context={}){
+ options(db,group,fire){
   const options=[];for(let r=2;r<=24;r++){
    const op=String(db?.sheets?.DataTable?.['DN'+r]??'').trim();if(!op)break;if(op!==group)continue;
    const name=String(db.sheets.DataTable['DO'+r]??'').trim();if(!name)continue;
    const candidate=fire?this.upgrade(name):name;
    if(!fire||/\b3\s+Master Stations?$/i.test(candidate))options.push(candidate);
   }
-  // R174.141: MR Non Alpha group interphone, with MRL V2 as reference.
-  // Project-specific confirmed configuration is explicit and does not widen Alpha defaults.
-  const n=Number(String(group).match(/^([1-8])C-/i)?.[1]);
-  if(context.model==='MR'&&context.nonAlpha&&n>=3&&n<=6){
-   if(n<=4){
-    const ref=window.SPEC_ENGINE_DATABASE?.MRL;
-    const referenceGroup=n+'C-SAI-2200C';
-    options.push(...this.options(ref,referenceGroup,fire));
-   }
-   if(n>=4)options.push('24V – 10 Lines – 3 Master Stations');
-  }
-  if(context.model==='MR'&&context.confirmed&&n>=1&&n<=6)options.push('24V – 10 Lines – 3 Master Stations');
   return [...new Set(options)];
  }
 });
@@ -818,7 +809,7 @@ window.SPEC_SOURCE_CHECK=function(model,changes,db){
   if(!selected.ok||!kind.ok||!operation.ok||!feActive.ok||!hkActive.ok)unverified.push('SpecForm!'+itpInput+' — ITP input could not be evaluated');
   else if(rule.on(selected.value)){
    const group=String(operation.value).trim(),choice=String(kind.value||'').trim();
-   const options=rule.options(db,group,fire,{model,nonAlpha:String(changes.SPECIAL_NON_ALPHA)==='1',confirmed:String(changes.ITP_CONFIRMED_24V10)==='1'&&String(changes.C7).trim()==='DOANH TRAI DONG QUAN CONG AN TINH THANH HOA'});
+   const options=rule.options(db,group,fire);
    if(!options.length)issue('ITP!Operation',itpInput,'Hệ điều khiển chưa có lựa chọn ITP hợp lệ');
    else if(!choice)issue('ITP!Required',itpInput,'Vui lòng chọn loại ITP');
    else if(!options.includes(choice))issue(fire?'ITP!FE':'ITP!Option',itpInput,fire?'FE / FE HK (FE-C30) yêu cầu loại ITP 3 Master Stations phù hợp hệ điều khiển.':'Loại ITP không phù hợp hệ điều khiển hiện tại');
