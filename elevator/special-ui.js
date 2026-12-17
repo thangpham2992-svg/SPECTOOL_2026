@@ -126,7 +126,7 @@ function specialUnlock(){if(!specialActive())return;for(const c of SPECIAL_FREE)
 // Non Alpha only: use the calculated dimensions on configuration changes.
 // Validation and manual shaft edits do not change the technical-input key.
 let nonAlphaShaftKey=null;
-function nonAlphaSyncShaft(force=false){
+function nonAlphaSyncShaft(force=false){if(typeof nexwayActive==="function"&&nexwayActive())return;
  if(!nonAlphaActive()){nonAlphaShaftKey=null;return;}
  const mr=mrSpecialActive(), r=mr?mrSpecialResult():specialResult();
  const key=(mr?'MR:':'MRL:')+(mr?mrCacheKey:specialCacheKey);
@@ -161,12 +161,36 @@ function specialSwitch(on){if(on){const snap={...changes},options={};for(const f
  const cap=capacityKg()||630;changes.SPECIAL_ALPHA_SNAPSHOT=JSON.stringify(snap);changes.SPECIAL_ALPHA_STATE=JSON.stringify({buffer:mrlVerticalBufferCap,flooringManual,featureTouched:[...featureTouched],hallManual:[...hallManualSelections],hallAuto:[...hallAutoSelections],hallQty:[...hallManualQuantities]});changes.SPECIAL_ALPHA_OPTIONS=JSON.stringify(options);changes.SPECIAL_NON_ALPHA='1';changes.D13=`Special (${cap} KG)`;changes.D24='Không cung cấp (Not provided)';if(changes.D84==='EN81-58(II)')changes.D84='EN81-58(II) E120';if(changes.D41==='BN1'&&+changes.D30>2300)changes.D30=String(+changes.D30-200);
  }else{let snap={};try{snap=JSON.parse(changes.SPECIAL_ALPHA_SNAPSHOT||'{}');const a=JSON.parse(changes.SPECIAL_ALPHA_STATE||'{}');mrlVerticalBufferCap=a.buffer||'No';flooringManual=!!a.flooringManual;featureTouched=new Set(a.featureTouched||[]);hallManualSelections=new Set(a.hallManual||[]);hallAutoSelections=new Set(a.hallAuto||[]);hallManualQuantities=new Set(a.hallQty||[]);}catch{}const project={};for(const k of ['C7','C8','MAIN_FLOOR_NAME','D11'])if(Object.hasOwn(changes,k))project[k]=changes[k];changes={...snap,...project};}
  restoringSingleDraft=true;try{renderAllSpecRows();}finally{restoringSingleDraft=false;}setupSpecialOptions();syncDropdownOptions();refreshSideDrop();refreshLocks();renderFeatures();refreshHallQuantities();refreshChildVisibility();if(on){specialRefresh('preset');refreshMRLDecorationMaximum();}else{refreshMRLShaftMinimum();refreshMRLOverheadMinimum(false);}invalidateCheck();refreshLeadTime();status(on?'Non Alpha Package — kích thước tính theo G11L1.':'Đã khôi phục Alpha Package.');}
+// Non Alpha MRL Version2 Sale Manual, Table main COP (printed p.24).
+function mrlNonAlphaCopLimit(code,front,width){
+ const x=String(code||'').toUpperCase(),m=x.match(/^([MPNCD])(\d{3,4})E(?:TL)?$/);
+ if(!m)return /^F(?:660|670|650)E$/i.test(x)?30:null;
+ const [,type,num]=m;
+ if(['1018','1038','1048','1058'].includes(num))return 15;
+ if(['1014','1034','1044','1054'].includes(num))return front?26:15;
+ if(['1011','1031','1041'].includes(num))return front?26:30;
+ if(['1012','1032','1042','1052'].includes(num)&&['M','P'].includes(type))return 14;
+ if(/ETL$/.test(x))return 24;
+ if(['M','P'].includes(type))return 22;
+ if(type==='D')return width<350?24:30;
+ return 30;
+}
+// G11L1 has independent COP limits; S-1-U4070-E Rev.I has no extension
+// table for ordinary COPs. CBU2-C739E3 is a DOAS-only D option, not a higher-stop alternative.
+function mrlNonAlphaCopStopRule(get){
+ const v=k=>String(get(k)??''),n=Number(v('D18')),front=v('D60')==='Front',co=v('D15')==='CO';
+ const width=co?(+v('D28')-+v('D31'))/2:+v('D28')-+v('D31')-10;
+ const code=v('D61'),limit=mrlNonAlphaCopLimit(code,front,width);
+ if(/^CBU/i.test(v('D59')))return {blocked:true,message:'MRL V2: CBU2-C739E3 là COP DOAS (D option theo S-1-U4070-E Rev.I), không phải phương án tăng stops; Tool chưa triển khai cấu hình DOAS đó.'};
+ if(limit!=null&&n>limit)return {blocked:true,message:'COP '+code+' tối đa '+limit+' stops theo Sale Manual G11L1; S-1-U4070-E Rev.I không có extension cho COP này. Chọn COP phù hợp (không chuyển CBU của MR).'};
+ return null;
+}
 function specialCompatibility(){const v=c=>String(currentValue(c)||''),a=+v('D28'),b=+v('D29'),j=+v('D31'),h=+v('D30'),hh=+v('D32'),two=v('D16')!=='1D-1G',front=v('D60')==='Front',co=v('D15')==='CO',cop=v('D61'),g=+v('D22').match(/^([1-8])C/)?.[1],q=+v('D11'),st=+v('D18'),obs=v('D14')!=='No',fire=/EN81-58/i.test(v('D84')),glass=x=>/DSJ1|\bDS1\b|large window/i.test(x),errors=[],pending=[];const fail=(cell,message)=>errors.push({id:'Special!'+cell,cell,message});const inquiry=(cell,message)=>pending.push({cell,message});const f=code=>specialSelectedFeature(code);
  if(!Number.isInteger(q)||q<1||q>8||!g||(g>q&&window.__summaryNonAlphaBank!==g))fail('D22','Số lượng thang phải đủ cho số thang trong nhóm (1–8).');
  if(!Number.isInteger(st)||st<2||st>(+v('D17')===60?22:30))fail('D18','Số điểm dừng vượt giới hạn tốc độ.');
  if(!specialCopChoices().includes(cop))fail('D61','Mã COP không phù hợp vị trí Front/Side.');
  if(front){const width=co?(a-j)/2:a-j-10;if(width<250)fail('D60','Front return panel không đủ 250 mm cho COP.');if(/^D/.test(cop)&&width<350&&(st>24||/^D740/.test(cop)))fail('D61','COP swing: F 250–349 mm chỉ tối đa 24 stops, không dùng LCD 10.4 inch.');}
- if(/^[MP]/.test(cop)&&st>22)fail('D61','COP short M/P tối đa 22 stops.');if(/ETL$/.test(cop)&&st>24)fail('D61','COP touchless tối đa 24 stops.');if(two&&/^D740/.test(cop))fail('D61','LCD 10.4 inch không áp dụng hai cửa.');if(obs){const ny=specialNY40Check();errors.push(...ny.errors);pending.push(...ny.pending);}
+ const copRule=mrlNonAlphaCopStopRule(currentValue);if(copRule?.blocked)fail('D61',copRule.message);if(two&&/^D740/.test(cop))fail('D61','LCD 10.4 inch không áp dụng hai cửa.');if(obs){const ny=specialNY40Check();errors.push(...ny.errors);pending.push(...ny.pending);}
  if(g>=3&&['D46','E73','E74'].some(c=>glass(v(c))))fail('D46','Cửa kính không áp dụng ΣAI-2200C.');if(fire&&['E73','E74'].some(c=>glass(v(c))))fail('D84','Cửa kính tầng không kết hợp cửa chống cháy.');if(!co&&['D46','E73','E74'].some(c=>/^SUS-M|\bDS1\b/i.test(v(c))))fail('D46','SUS-M hoặc DS1 chỉ dùng CO.');
  if(v('D64').startsWith('YH-57S')&&(a>2200||b<(front?850:1200)))fail('D64','YH-57S ngoài giới hạn AA/BB.');if(!obs&&/^YH-100/.test(v('D64'))&&(a<1000||a>1600||b<1300||b>(v('D64').includes('100GL')?1600:2100)))fail('D64','YH-100 ngoài phạm vi kích thước.');if(/^YZ-5[23]A/.test(v('D66'))&&(a>2200||h>2300))fail('D66','Gương YZ-52A/53A không dùng cabin trần cao hoặc AA >2200.');if(v('D66')==='YZ-100S'&&!two)fail('D66','YZ-100S chỉ dùng hai cửa.');if(/^YZ-55SN/.test(v('D66'))&&(a<1100||a>2100))fail('D66','YZ-55SN: AA 1100–2100.');
  if(f('EMS')&&mrlG11Regulation()==='EN81-20')fail('D26','EMS không áp dụng EN81-20/50.');if(f('HE-B')&&(!f('DKO-TB')||!f('EXCL')))fail('D22','HE-B cần DKO-TB và EXCL.');if(f('FNS')&&(f('FER')||f('SHBT')))fail('D22','FNS không kết hợp FER/SHBT.');if(f('ACC')&&!f('ITV'))fail('D22','ACC cần ITV.');if(f('SETS-L')===false&&capacityKg()>1000&&+v('D17')===150&&+v('D35')>60000)fail('D35','Travel >60 m với 2.5 m/s và tải >1000 kg cần SETS-L.');

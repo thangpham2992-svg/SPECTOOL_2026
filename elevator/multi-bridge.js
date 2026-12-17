@@ -11,7 +11,7 @@ function sharedMrCode(input){
 // not fabricate a reason if the comparison cannot establish one.
 let alphaAssessmentKey='',alphaAssessmentCache=null;
 function alphaPackageAssessment(){
- if(!nonAlphaActive())return {nonAlpha:false,reasons:[],complete:true};
+ if(nexwayActive())return {nonAlpha:true,reasons:['NEXWAY-S'],complete:true};if(!nonAlphaActive())return {nonAlpha:false,reasons:[],complete:true};
  const model=$('model').value, v=c=>String(currentValue(c)??'').trim();
  const key=model+'|'+JSON.stringify(changes);
  if(key===alphaAssessmentKey&&alphaAssessmentCache)return alphaAssessmentCache;
@@ -58,12 +58,21 @@ function alphaPackageAssessment(){
   return save(true);
  }catch(e){return save(false);}
 }
+const requestedNX=new URLSearchParams(location.search).get('nexway')==='1'||new URLSearchParams(location.search).get('model')==='NX';
 window.addEventListener('message',async event=>{
  const data=event.data;
  if(window.parent===window||event.source!==window.parent||data?.channel!=='multi-spec')return;
  const reply={channel:'multi-result',token:data.token};
  try{
-  if(data.action==='draft'){reply.result=singleDraft();
+  // The Summary waits for this acknowledgement before committing the new column.
+  // Enforce the URL model on every request (including after reset/draft reload).
+  if(requestedNX&&(!nexwayActive()||!nxInitialized))nxEnable();
+  if(data.action==='initModel'){
+   const actual=nexwayActive()?'NX':$('model').value;
+   if(data.payload?.model!==actual)throw Error('Model form không khớp: '+actual);
+   if(actual==='NX'&&!nonAlphaActive())throw Error('NEXWAY-S phải là Non Alpha');
+   reply.result={model:actual,nonAlpha:nonAlphaActive(),regulation:actual==='NX'?'EN81-1':null};
+  }else if(data.action==='draft'){reply.result=singleDraft();
   }else if(data.action==='draftName'){reply.result=singleDraftName(data.payload);
   }else if(data.action==='openDraft'){checkSingleDraft(data.payload);restoreSingleDraft(data.payload);reply.result=true;
   }else if(data.action==='snapshot'){
@@ -71,9 +80,9 @@ window.addEventListener('message',async event=>{
   }else if(data.action==='restore'){
    mrlVerticalBufferCap=data.payload.bufferCap==='Yes'?'Yes':'No';changes={...data.payload.values};featureTouched=new Set(data.payload.touched);
    hallManualSelections=new Set(data.payload.hallManual);hallAutoSelections=new Set(data.payload.hallAuto);hallManualQuantities=new Set(data.payload.hallQty);
-   renderAllSpecRows();if(nonAlphaActive())setupSpecialOptions();renderFeatures();refreshLocks();refreshHallQuantities();refreshChildVisibility();invalidateCheck();reply.result=true;
+   renderAllSpecRows();if(nonAlphaActive())setupSpecialOptions();renderFeatures();refreshLocks();refreshHallQuantities();refreshChildVisibility();if(nexwayActive())nxRefresh();invalidateCheck();reply.result=true;
   }else if(data.action==='nonAlpha'){
-   if(Boolean(data.payload)!==nonAlphaActive())($('model').value==='MR'?mrSpecialSwitch:specialSwitch)(Boolean(data.payload));
+   if(!nexwayActive()&&Boolean(data.payload)!==nonAlphaActive())($('model').value==='MR'?mrSpecialSwitch:specialSwitch)(Boolean(data.payload));
    window.__summaryNonAlphaBank=0;reply.result=nonAlphaActive();
   }else if(data.action==='bankContext'){
    window.__summaryNonAlphaBank=nonAlphaActive()&&Number.isInteger(data.payload)&&data.payload>=2&&data.payload<=8?data.payload:0;reply.result=true;
@@ -113,10 +122,31 @@ window.addEventListener('message',async event=>{
      if(input.id==='itp-type')title='ITP · Loại liên lạc nội bộ / Interphone type';
      const piv=hall?.querySelector("select[data-cell]");
      const isPiv=piv&&/^K36_PIV/.test(fieldsByCell.get(piv.dataset.cell)?.name||'');
-     const sourceCell=input.dataset.cell||input.closest('.field')?.querySelector('.mr-original-internal[data-cell]')?.dataset.cell||'';
+     // A Non Alpha finish selector proxies the hidden workbook material.
+     // Keep its ui: key for set(), but identify the Summary row by the underlying named field.
+     const finishProxy=/^special-(family|detail)-([DE]\d+)$/.exec(input.id||'');
+     const sourceCell=finishProxy?.[2]||input.dataset.cell||input.closest('.field')?.querySelector('.mr-original-internal[data-cell]')?.dataset.cell||'';
      const fieldName=fieldsByCell.get(sourceCell)?.name||fieldsByCell.get(hall?.querySelector('select[data-cell]')?.dataset.cell)?.name||'';
-     let semantic=section==='V'?'':fieldName?(fieldName+(input.classList.contains('hall-qty')?':qty':'')):'';
+     let semantic=section==='V'?'':fieldName?(fieldName+(input.classList.contains('hall-qty')?':qty':finishProxy?.[1]==='detail'?':finish-detail':'')):'';
+     if(finishProxy?.[1]==='family'&&fieldName==='K27_Kickplate')title='Viền chân vách (Kickplate)';
+     if(finishProxy?.[1]==='detail')title='Hoa văn / Màu sắc (Pattern / Color)';
      if(/^MR_NA_/.test(key))semantic='MR_NA:'+key;
+     // Separate entrance transom from door leaf material; match truly equivalent
+     // hall devices by floor, not by their original workbook address.
+     const suffix=key.match(/_(MAIN|OTHER|TOP)$/)?.[1],floorName={MAIN:'MainFloor',OTHER:'OtherFloor',TOP:'TopFloor'}[suffix];
+     if(section==='IV'&&floorName){
+      if(/^(?:MR_)?NA_TRANSOM_/.test(key)){
+       const jamb=currentValue($('model').value==='MR'?(suffix==='MAIN'?'D74':'D75'):(suffix==='MAIN'?'D71':'D72'));
+       if(!['E-212','E-312'].includes(String(jamb))&&(!input.value||input.value==='Not supplied'))continue;
+       semantic='common:EntranceTransom'+floorName;
+      }else if(/^(?:MR_NA_LANTERN|HL)_/.test(key))semantic='common:HallLantern'+floorName;
+      else if(key==='MR_NA_PIH_OTHER')semantic='K36_PIH_PIDOtherFloor';
+      else if(/^JD_/.test(key))semantic='common:JambDepth'+floorName;
+      else if(/^NA_MH_/.test(key))semantic='common:TransomHeight'+floorName;
+      else if(/^MR_NA_PIE_/.test(key))semantic='common:PIE'+floorName;
+      else if(/^MR_NA_WHEEL_/.test(key))semantic='common:WheelchairHBV'+floorName;
+      else if(/^MR_NA_SN_/.test(key))semantic='common:NoEntry'+floorName;
+     }
      if(key==='MAIN_FLOOR_NAME'){semantic='common:main-floor-name';title='Tên tầng chính (Main floor)';}
      if(/^D19_(?:FRONT|REAR)$/.test(key)){semantic='common:'+key;title='Tầng phục vụ – '+(key.endsWith('FRONT')?'Front':'Rear');}
      if($('model').value==='MRL'&&key==='D30'&&String(currentValue('D41'))==='BN1'){semantic='common:BN1-HC';title='HC – Chiều cao trần thô / Canopy height (mm)';}
@@ -125,7 +155,7 @@ window.addEventListener('message',async event=>{
      const featureCode=feature?.querySelector('.fcode')?.textContent?.trim();
      const catalog=window.SPEC_V52_FEATURES;
      const standardAlways=section==='V'&&$('model').value==='MRL'&&input.type==='checkbox'&&catalog?.catalog[catalog.canonical(featureCode)]?.statuses==='SSS';
-     result.push({searchText:[title,field,heading,feature?.querySelector('.fdesc small')?.textContent,featureCode].filter(Boolean).join(' '),standardAlways:Boolean(standardAlways),semantic,pivKey:isPiv?piv.dataset.cell:null,doublePiv:isPiv&&hallIndicatorCount(piv.value,'PIV')===2,sharedCode:sharedMrCode(input),key,sourceCell:input.dataset.cell||input.closest('.field')?.querySelector('.mr-original-internal[data-cell]')?.dataset.cell||'',title,group,featureTable:featureGroup?activeFeatureTable:null,value:input.type==='checkbox'?(input.checked?'1':'0'):input.value,
+     result.push({searchText:[title,field,heading,feature?.querySelector('.fdesc small')?.textContent,featureCode].filter(Boolean).join(' '),standardAlways:Boolean(standardAlways),semantic,pivKey:isPiv?piv.dataset.cell:null,doublePiv:isPiv&&hallIndicatorCount(piv.value,'PIV')===2,sharedCode:sharedMrCode(input),key,sourceCell,title,group,featureTable:featureGroup?activeFeatureTable:null,value:input.type==='checkbox'?(input.checked?'1':'0'):input.value,
       locked:input.disabled||input.readOnly,options:input.options?Array.from(input.options).filter(o=>!o.disabled).map(o=>[o.value,o.textContent]):input.type==='checkbox'?[['1','Có'],['0','Không']]:null});
     }
    }
@@ -136,22 +166,31 @@ window.addEventListener('message',async event=>{
     activeFeatureTable=previous;renderFeatures();
    }else readControls(section==='P'?$('project-fields'):document.querySelector('.spec-section[data-section="'+section+'"]'));
    if(section==='I'){
-    result.push({key:'ui:summary-package',title:'Non Alpha Package',group:'Thông số',value:nonAlphaActive()?'1':'0',alphaAssessment:alphaPackageAssessment(),specialSize:mrSpecialActive()?mrSpecialResult()?.specialSize||null:null,locked:true});
+    result.push({key:'ui:summary-package',title:'Non Alpha Package',group:'Thông số',value:nonAlphaActive()?'1':'0',alphaAssessment:alphaPackageAssessment(),specialSize:nexwayActive()?nxCommercialSpecialSize(mrSpecialResult()):mrSpecialActive()?mrCommercialSpecialSize(mrSpecialResult(),currentValue,specialSelectedFeature):null,locked:true});
     if($('model').value==='MRL'&&String(currentValue('D16'))==='1D-2G'){const a=window.SPEC_TWO_GATE_FLOORS.analyze(changes.D19_FRONT,changes.D19_REAR,changes.D19_ORDER,currentValue('D18'));for(const f of result)if(/^D19_(?:FRONT|REAR)$/.test(f.key))f.topFloor=a.top;}
     const mr=$('model').value==='MR';
     const entrance=result.find(f=>f.key===(mr?'D20':'D16'));
     if(entrance){entrance.semantic='common:entrance';entrance.title='Loại mở cửa (Entrance type)';}
     if(mr){
      for(const [key,title] of [['D24','Thanh dẫn hướng Cabin (CAR Rail)'],['D25','Thanh dẫn hướng Đối trọng (CWT Rail)']]){
-      const f=result.find(x=>x.key===key);if(f){f.title=title;f.locked=true;f.semantic=key==='D24'?'common:car-rail':'common:cwt-rail';}
+      const f=result.find(x=>x.key===key);if(f){f.title=title;f.locked=!(nexwayActive()&&nxSideDrop3Rule(nxStudyParams())?.blocked===false);f.semantic=key==='D24'?'common:car-rail':'common:cwt-rail';}
      }
-     result.push({key:'ui:mr-standard-regulation',sourceCell:'',semantic:'common:regulation',title:'Tiêu chuẩn (Regulation)',searchText:'Tiêu chuẩn Regulation Mitsubishi Standard',group:'Thông số',value:'Mitsubishi Standard',locked:true,options:[['Mitsubishi Standard','Mitsubishi Standard']]});
+     if(nexwayActive()){const rule=nxSideDrop3Rule(nxStudyParams()),drop=result.find(f=>f.key==='D22');if(drop&&rule)drop.nxNotice=rule;}
+     result.push({key:'ui:mr-standard-regulation',sourceCell:'',semantic:'common:regulation',title:'Tiêu chuẩn (Regulation)',searchText:'Tiêu chuẩn Regulation',group:'Thông số',value:nexwayActive()?'EN81-1':'Mitsubishi Standard',locked:true,options:nexwayActive()?[['EN81-1','EN81-1']]:[['Mitsubishi Standard','Mitsubishi Standard']]});
     }else{
      const regulation=result.find(f=>f.key==='D26');
      if(regulation)regulation.semantic='common:regulation';
      const rails=window.SPEC_EXPORT?.mrlGuideRails(...['D13','D17','D35','D26','D24'].map(currentValue));
      for(const [key,semantic,title,value] of [['ui:mrl-car-rail','common:car-rail','Thanh dẫn hướng Cabin (CAR Rail)',rails?.car],['ui:mrl-cwt-rail','common:cwt-rail','Thanh dẫn hướng Đối trọng (CWT Rail)',rails?.cwt]])result.push({key,semantic,title,group:'Thông số',value:value||'Mitsubishi Standard',locked:true});
     }
+   }
+   if(section==='III'&&mrSpecialActive()){const rules=nexwayActive()?[['D65',nxCopRule(currentValue)],['MR_NA_AUX_COP',nxAuxCopRule(currentValue)]]:[['D65',mrNonAlphaCopRule(currentValue,specialSelectedFeature)],['MR_NA_AUX_COP',mrNonAlphaAuxCopRule(currentValue)]];for(const [key,rule] of rules){const field=result.find(f=>f.key===key);if(field&&rule)field.nxNotice=rule;}}
+   if(section==='III'&&specialActive()){const rule=mrlNonAlphaCopStopRule(currentValue),field=result.find(f=>f.key==='D61');if(field&&rule)field.nxNotice=rule;}
+   if(section==='II'&&nexwayActive()){
+    const study=mrSpecialResult(),tr=result.find(f=>f.key==='D39'),note=nxTravelNotice(study);if(tr&&note)tr.nxNotice=note;
+    const key='NX_SHARED_HOISTWAY',title='Hố thang thông nhau, ngăn giữa bằng dầm thang máy (không vách thông suốt)';
+    const index=result.findIndex(f=>f.key==='D34');const field={key,sourceCell:key,semantic:'NX:shared-hoistway',title,searchText:title+' Single hoistway Shared hoistway',group:index>=0?result[index].group:'Kích thước hố thang',value:String(changes[key]||'0'),options:[['0','Hố đơn'],['1','Hố thông']],locked:false};
+    if(index>=0)result.splice(index,0,field);else result.push(field);
    }
    if(section==='IV'&&$('model').value==='MR'){
     const inherited=result.filter(f=>/^K36_(?:PIV|HBV|PIH_PID)OtherFloor(?::qty)?$/.test(f.semantic));
@@ -160,6 +199,10 @@ window.addEventListener('message',async event=>{
    reply.result=result;
   }else if(data.action==='set'){
    const {key,value}=data.payload;
+   if(data.payload.section==='P'&&['C7','C8'].includes(key)){
+    applyValue(key,value);changes[key]=String(value??'');invalidateCheck();reply.result=true;event.source.postMessage(reply,'*');return;
+   }
+   if(key==='NX_SHARED_HOISTWAY'){if(!nexwayActive()||!['0','1'].includes(value))throw Error('Chỉ áp dụng cho NEXWAY-S');nxSetSharedHoistway(value==='1');reply.result=true;event.source.postMessage(reply,'*');return;}
    const feature=data.payload.section==='V'?sourceFeatureRows().find(f=>f.cell===key):null;
    if(feature&&activeFeatureTable!==feature.table){activeFeatureTable=feature.table;renderFeatures()}
    if(data.payload.section==='V'&&!feature&&data.payload.featureGroup&&data.payload.featureGroup!=='all'){activeFeatureTable=data.payload.featureGroup;renderFeatures()}
@@ -258,4 +301,5 @@ window.addEventListener('change',event=>{
 },true);
 
 // Model ownership belongs to the Summary column, not its embedded detail form.
+if(requestedNX){try{nxEnable();}catch(e){console.error('NEXWAY-S initialization:',e);status('NEXWAY-S: '+e.message,'error');}}
 if(window.parent!==window){const picker=document.getElementById("model");if(picker){picker.disabled=true;picker.title="Đổi Model tại hàng Model trong Spec Summary";}}

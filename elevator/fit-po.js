@@ -49,7 +49,7 @@ function makeDraft(snapshot,technicalWarnings=[]){
  const valid=service&&service.length&&non&&service.length+non.length===total&&!service.some(x=>non.some(y=>x.toUpperCase()===y.toUpperCase()));
  if(!valid)blocked.push('FIT: danh sách tầng phục vụ và không phục vụ trong XLS phải khớp tổng số tầng; sửa Input (ví dụ 1-6 hoặc B1,1,2,3).');
  const cap=get('Capacity').match(/\d+/)?.[0]||'',speed=get('Speed').match(/\d+(?:\.\d+)?/)?.[0]||'',qty=Number(get('Quantity').match(/\d+/)?.[0]||0),door=get('Door type').split(/[–-]/)[0].trim(),reg=get('Regulation'),melco=/Mitsubishi Standard/i.test(reg);
- const so=valid?total+'S/'+service.length+'O':String(total)+'S/O';
+ const so=valid&&service.length!==total?total+'S/'+service.length+'O':String(total)+'S/O';
  const c=get('Car operating panel'),group=get('Group control');
  // Jamb from two actual scoped rows; no duplicated material or inferred JD/MH.
  const jamb=(scope)=>get('Jamb Model',scope),jmain=jamb('Main floor'),jother=jamb('Other floors');

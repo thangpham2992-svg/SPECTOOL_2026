@@ -3549,7 +3549,7 @@ function vietnameseFieldName(label){
 }
 function renderSourceCheck(result){
  const top=$('check-top'),wrap=$('check-issues');
- const failed=result.status==='FAIL',incomplete=result.status==='INCOMPLETE';
+ const failed=result.status==='FAIL',incomplete=result.status==='INCOMPLETE'||result.status==='TI';
  if(top){
   // Keep the *overall* partial status without falsely labeling a completed G11L1
   // OH/PD calculation as unverified. Other source checks remain independent.
@@ -3557,7 +3557,7 @@ function renderSourceCheck(result){
   const verticalOK=vertical?.state==='ready'&&
    Number.isFinite(vertical.actualOH)&&Number.isFinite(vertical.actualPD)&&
    vertical.actualOH>=vertical.removed&&vertical.actualPD>=vertical.pd;
-  top.textContent=failed?'Không đạt':incomplete?
+  top.textContent=result.status==='TI'?'Lập Spec sơ bộ — Technical Study GS52':failed?'Không đạt':incomplete?
    (verticalOK?'OH/PD đạt — còn điều kiện khác chưa xác minh':'Chưa xác minh — xem chi tiết'):result.specialSize?'Đạt để lập spec — cần xác nhận nhà máy':'Đạt';
   top.className='check-top '+(failed?'fail':incomplete||result.specialSize?'partial':'source-pass');
  }
@@ -3759,7 +3759,7 @@ async function buildFinalExport(includeTechDetails=Boolean($('export-tech-detail
   const evaluation=window.SPEC_EXPORT.exportModel(model,changes,db,(model==='MRL'||mrSpecialActive())?()=>{check();return window.__lastCheck;}:undefined);
   // Optional presentation-only detail rows; defaults OFF for both models.
   applyXlsFeatureProjection(evaluation,model);
-  evaluation.includeTechDetails=includeTechDetails; evaluation.onlyVi=onlyVi; evaluation.compactHidden=compactHidden;
+  evaluation.includeTechDetails=nexwayActive()?false:includeTechDetails; evaluation.onlyVi=onlyVi; evaluation.compactHidden=compactHidden;
   evaluation.flooringWeight=currentValue(flooringAddresses(model).weight);
   evaluation.decorationWeight=currentValue(model==='MR'?'D61':'D57');
   if(window.parent===window&&ownerFlooring){
@@ -3785,7 +3785,7 @@ function canExportBriefly(){
   // button and before Excel/PDF export, so an over-limit input cannot bypass it.
   if(model==='MRL'||mrSpecialActive()){
    check();
-   if(window.__lastCheck?.status==='PASS')return true;
+   if(window.__lastCheck?.status==='PASS'||(nexwayActive()&&window.__lastCheck?.status==='TI'))return true;
    alert('Spec chưa đạt hoặc Maximum Decoration Weight chưa được xác minh. Vui lòng xem Check Spec.');
    return false;
   }
@@ -4084,7 +4084,7 @@ function restoreSingleDraft(s){
  setupSpecialOptions();syncDropdownOptions();refreshSideDrop();refreshLocks();
  refreshNY40CopChoices();refreshDesignHints();updateFinishPreviews();refreshMirrorWeightHint();
  refreshMRLOverheadMinimum(false);refreshMRLShaftMinimum();refreshMRLTravelMinimum();
- renderFeatures();refreshHallQuantities();refreshChildVisibility();refreshLeadTime();
+ renderFeatures();refreshHallQuantities();refreshChildVisibility();refreshLeadTime();if(nexwayActive()){nxRefresh();const opt=$('model')?.selectedOptions[0];if(opt)opt.textContent='NEXWAY-S';}
  $('only-vi').checked=!s.onlyVi;$('qt-vi').checked=$('only-vi').checked;$('export-tech-details').checked=s.details;invalidateCheck();
 }
 if($('save-single-draft')){
