@@ -809,6 +809,7 @@ function ensureFreeFeatureDefaults(features){
    else if(!featureTouched.has(f.cell))changes[f.cell]='1';
    continue;
   }
+  if(!nonAlphaActive()&&v52.featureMinimum(code)>Number(currentValue(model==='MR'?'D16':'D18'))){changes[f.cell]='0';featureTouched.delete(f.cell);continue;}
   if(nonAlphaActive()&&['AECC','AECH','AIL'].includes(code))continue;
   if(v52.complimentary.has(code)){
    if(status==='X'){changes[f.cell]='0';featureTouched.delete(f.cell)}
@@ -869,6 +870,9 @@ function renderFeatures(){
    const lightOption=featureEngine?.safe('SpecForm','E'+light.cell.slice(1));disabled=disabled||String(lightOption?.ok?lightOption.value:light.option).trim().toUpperCase()==='X';
   }
   const fCode=window.SPEC_V52_FEATURES?.canonical(f.code)||f.code;
+  const minimumStops=window.SPEC_V52_FEATURES?.featureMinimum(fCode)||0;
+  if(!nonAlphaActive()&&minimumStops>Number(currentValue($('model').value==='MR'?'D16':'D18'))){disabled=true;dynamicOption='X';chk.checked=false;line.title='Yêu cầu ≥'+minimumStops+' S/O';}
+
   if(/^SDE - (?:One Side|Both Sides)$/i.test(f.code)){
    const mr=$('model').value==='MR',rule=window.SPEC_LARGE_WINDOW_SDE;
    if(rule.applies(currentValue(mr?'D50':'D46'))){
@@ -3369,6 +3373,7 @@ function check(){
  if(mrSpecialActive())return mrSpecialCheck();
  if(specialActive())return specialCheck();
  const model=$('model').value;
+ ensureFreeFeatureDefaults(sourceFeatureRows());
  ensureITPDefault(sourceFeatureRows());
  syncPaintInputs();
  // Also normalize imported/legacy MR configurations where D68 still carries
@@ -3739,14 +3744,21 @@ function projectExportName(value){
  if(/^(?:CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])(?:\.|$)/i.test(name))name='_'+name;
  return name||'Specification';
 }
+// One evaluated feature projection for XLS and Main Spec PO, including automatic operation items.
+function applyXlsFeatureProjection(evaluation,model){
+ evaluation.automaticOperation=window.SPEC_EXPORT.automaticOperationFeatures(model,currentValue('D26'),mrlVerticalBufferCap);
+ evaluation.poVisibleFeatures=(evaluation.includedFeatures||[]).filter(f=>!f.exportRows?.length||f.exportRows.some(row=>!evaluation.hiddenRows.has(row)));
+ return evaluation;
+}
 async function buildFinalExport(includeTechDetails=Boolean($('export-tech-details')?.checked),onlyVi=!Boolean($('only-vi')?.checked),compactHidden=false){
   
   const model=$('model').value,db=workbookEngineData();
+  ensureFreeFeatureDefaults(sourceFeatureRows());
   ensureITPDefault(sourceFeatureRows());
   // Source validation MUST pass before any export side effect.
   const evaluation=window.SPEC_EXPORT.exportModel(model,changes,db,(model==='MRL'||mrSpecialActive())?()=>{check();return window.__lastCheck;}:undefined);
   // Optional presentation-only detail rows; defaults OFF for both models.
-  evaluation.automaticOperation=window.SPEC_EXPORT.automaticOperationFeatures(model,currentValue('D26'),mrlVerticalBufferCap);
+  applyXlsFeatureProjection(evaluation,model);
   evaluation.includeTechDetails=includeTechDetails; evaluation.onlyVi=onlyVi; evaluation.compactHidden=compactHidden;
   evaluation.flooringWeight=currentValue(flooringAddresses(model).weight);
   evaluation.decorationWeight=currentValue(model==='MR'?'D61':'D57');
@@ -3759,7 +3771,7 @@ async function buildFinalExport(includeTechDetails=Boolean($('export-tech-detail
   const bytes=sourceFiles[model]?.bytes||bytesFromB64(window.SPEC_WORKBOOKS[model]);
   const zip=await JSZip.loadAsync(bytes);
   const packageResult=await window.SPEC_EXPORT.xlsxFromModel(zip,model,db,evaluation);
-  if(model==='MRL'&&compactHidden)await window.SPEC_EXPORT.appendPONote(zip,[{model,standard:currentValue('D26')}]);
+  if(model==='MRL'&&compactHidden)await window.SPEC_EXPORT.appendPONote(zip,[{model,standard:currentValue('D26'),speed:currentValue('D17')}]);
   const data=await zip.generateAsync({type:'uint8array',compression:'DEFLATE',compressionOptions:{level:6}});
   const project=projectExportName(currentValue('C7')||evaluation.cells.B8);
   return {model,evaluation,data,filename:project};
@@ -4188,9 +4200,9 @@ async function appendSERailSheet(zip){
 function poDraftSnapshot(meta={}){
  const model=$('model').value;
  if(!['MR','MRL'].includes(model)||nonAlphaActive())throw Error('Chỉ hỗ trợ NEXIEZ-MR và NEXIEZ-MRL Version2 Alpha.');
- syncPaintInputs();ensureITPDefault(sourceFeatureRows());refreshHallQuantities();
+ syncPaintInputs();ensureFreeFeatureDefaults(sourceFeatureRows());ensureITPDefault(sourceFeatureRows());refreshHallQuantities();
  const db=workbookEngineData();
- const e=window.SPEC_EXPORT.exportModel(model,changes,db,model==='MRL'?()=>{check();return window.__lastCheck;}:undefined);
+ const e=applyXlsFeatureProjection(window.SPEC_EXPORT.exportModel(model,changes,db,model==='MRL'?()=>{check();return window.__lastCheck;}:undefined),model);
  const values=designSnapshot();
  for(const cell of ['F63','F59','F62','C7','C8',...Object.keys(changes).filter(k=>k.startsWith('HALL_QTY_'))])values[cell]=activeInput(cell)?.value??currentValue(cell);
  const mr=model==='MR';
@@ -4213,12 +4225,12 @@ function poDraftSnapshot(meta={}){
  if(!mr&&window.SPEC_HALL_LANTERN)for(const [key,scope] of [['HL_TOP','top floor'],['HL_MAIN','main floor'],['HL_OTHER','other floors']]){
   const h=window.SPEC_HALL_LANTERN,choice=h.selection(changes,key),desc=choice!==h.none&&h.exportDescription(choice);if(desc?.en)lanterns.push({description:desc.en,scope});
  }
- return window.SPEC_PO.makeDraft(values,{model,nonAlpha:false,features:e.includedFeatures,itp:currentValue(itpCell()),rails,cop,copGrade,ceilingGrade:window.SPEC_EXPORT.ceilingMaterialGrade(model,values[mr?'D45':'D41'],values[mr?'D46':'D42'],full),ownerFlooring,ownerFloorWeight:computedFlooringWeight(),twoGate:e.twoGate,jambDepths:e.jambDepths,lanterns,hallMaterials,carSill,emergencyFloor:changes[window.SPEC_EMER_DOOR?.floorKey],emergencyExit:window.SPEC_CEILING_EXIT?.sized(model,values[mr?'D45':'D41'])?'Provided on the ceiling 500x700 mm; telescopic ladder supplied locally':undefined,automaticOperation:window.SPEC_EXPORT.automaticOperationFeatures?.(model,values.D26,mrlVerticalBufferCap),...meta});
+ return window.SPEC_PO.makeDraft(values,{model,nonAlpha:false,features:e.poVisibleFeatures,removedFeatures:e.removedFeatures,itp:currentValue(itpCell()),rails,cop,copGrade,ceilingGrade:window.SPEC_EXPORT.ceilingMaterialGrade(model,values[mr?'D45':'D41'],values[mr?'D46':'D42'],full),ownerFlooring,ownerFloorWeight:computedFlooringWeight(),twoGate:e.twoGate,jambDepths:e.jambDepths,lanterns,hallMaterials,carSill,emergencyFloor:changes[window.SPEC_EMER_DOOR?.floorKey],emergencyExit:window.SPEC_CEILING_EXIT?.sized(model,values[mr?'D45':'D41'])?'Provided on the ceiling 500x700 mm; telescopic ladder supplied locally':undefined,automaticOperation:e.automaticOperation,...meta});
 }
 async function exportMainSpecPO(){
  try{if(nonAlphaActive())throw Error('Main spec PO chỉ áp dụng Alpha.');if(!canExportBriefly())return;
   const d=poDraftSnapshot();
-  await window.SPEC_PO.preview([d],async drafts=>{
+  await window.SPEC_PO.exportDirect([d],async drafts=>{
    const bytes=await window.SPEC_PO.docx(drafts[0]);
    download(bytes,projectExportName(drafts[0].values.project)+'.docx','application/vnd.openxmlformats-officedocument.wordprocessingml.document');
    status('Đã xuất Main spec PO Word.','ok');

@@ -58,5 +58,7 @@ function virtual(model,db){
   en:en[code]||code,vi:vi[code]||en[code]||code,option:d.statuses[0],suggestion:'Manual V02',apply:d.statuses[0]==='S'?1:0
  }));
 }
-window.SPEC_V52_FEATURES={catalog,complimentary,canonical,status,fixDatabase,virtual};
+// Shared minimum stops for Alpha feature eligibility and XLS/PO projection.
+const featureMinimum=code=>({'FCC-A':6,'FCC-P':3,'ABP':3})[canonical(String(code||'').toUpperCase())]||0;
+window.SPEC_V52_FEATURES={catalog,complimentary,canonical,status,fixDatabase,virtual,featureMinimum};
 })();
