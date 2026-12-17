@@ -5822,7 +5822,7 @@ function makeDraft(v,meta={}){
  if(!banks.length&&size>1&&ls.length===+n&&ls.length%size===0)for(let i=0;i<ls.length;i+=size)banks.push(ls.slice(i,i+size));
  p.operation=bankText(mode,banks);
  if(size>1&&!banks.length)check('operation','Chưa xác định các nhóm thang; nhập đúng Lift No. mỗi nhóm.');
- const sf=val('D17','D19'),fl=floors(sf,stops);p.stops=fl?stops+'S/'+stops+'O ('+fl.join(', ')+')':check('stops','Danh sách tầng không đủ căn cứ để tách theo mẫu: '+sf,stops+' ('+sf+')');
+ const sf=val('D17','D19'),fl=floors(sf,stops);p.stops=entrance==='1D-1G'?stops+'S/O':(fl?stops+'S/'+stops+'O ('+fl.join(', ')+')':check('stops','Danh sách tầng không đủ căn cứ để tách theo mẫu: '+sf,stops+' ('+sf+')'));
  if(['1D-2G','2D-2G'].includes(entrance)){
   const tg=meta.twoGate;
   if(tg?.front?.length&&tg?.rear?.length&&!tg.errors?.length){
@@ -5957,7 +5957,7 @@ function makeDraft(v,meta={}){
  if(mr){
   // Triangle key hole is an option (row 140), not a mandatory MR feature.
   fout.push('Extra Hoisting Rope (2m)');
-  if(meta.triangleKeyHole===true)fout.push('Triangle key hole');
+  if(meta.triangleKeyHole!==false)fout.push('Triangle key hole');
   // NEW PO 140: optional triangle key hole; unspecified means do not add and do not warn.
   if(/MELCO|Mitsubishi Standard/i.test(p.applicationCodes))fout.push('Safety Switch for Governor Tension Sheave');
  }
@@ -5972,14 +5972,14 @@ function makeDraft(v,meta={}){
  // NEW PO 133: COP swing-cover exclusions.
  if(!/CBV\d*-(?:C(?:760|770|780)|[MP](?:\b|[-\d]))/i.test(cop))fout.push('Switch LIGHT/OFF, FAN/OFF, NORMAL/IND in swing cover of COP');
  // NEW PO 137: oil buffer switch applicability must be verified against separate application list.
- if(oilBufferBySpeed(speed)==='Yes')fout.push('Oil buffer switch');
+ if(oilBufferBySpeed(speed)==='Yes'){const anchor=fout.findIndex(x=>/Safety Switch for Governor Tension Sheave/i.test(x));if(anchor>=0)fout.splice(anchor+1,0,'Oil buffer switch');else fout.push('Oil buffer switch');}
  for(const f of meta.automaticOperation||[])fout.push(f.en);
  featureAudit.automatic=(meta.automaticOperation||[]).map(f=>f.en);
  if(meta.rails?.car&&meta.rails?.cwt)fout.push('Rail Car: '+meta.rails.car,'Rail CWT: '+meta.rails.cwt);
  else {p.carRail=clean(meta.rails?.car);p.cwtRail=clean(meta.rails?.cwt);}
  p.features=[...new Set(fout.filter(Boolean))].join(', ')+'.';
  featureAudit.finalList=[...new Set(fout.filter(Boolean))];
- p.ti=clean(meta.ti)||'';p.remark='';p.oilBuffer=oilBufferBySpeed(speed);p.triangleKeyHole=meta.triangleKeyHole===true?'Yes':'No';
+ p.ti=clean(meta.ti)||'';p.remark='';p.oilBuffer=oilBufferBySpeed(speed);p.triangleKeyHole=mr&&meta.triangleKeyHole!==false?'Yes':'No';p.triangleKeyHoleLocked=mr&&(/EN81[-\s]*58\s*\(II\)/i.test(get('D83'))||(meta.features||[]).some(f=>/^(?:FE|FE[- ]?HK|FE[- ]?C30)$/i.test(String(f.code||f))))?'Yes':'No';
 
  if(optional.some(f=>f.code==='NS-CB')){p.nsCbScope='';check('features','NEW PO dòng 127: Xác nhận loại NS-CB (Car call only/Hall call only/Car and hall calls).');}
  if(optional.some(f=>f.code==='BSO')){p.bsoDetails='';check('features','NEW PO dòng 130: Xác nhận tên thang trong Group A/B.');}
@@ -6125,8 +6125,8 @@ function prepareDirect(d,ask=(message,value)=>ROOT.prompt(message,value)){
  let features=clean(d.featureBase||p.features).replace(/\.$/,'').split(/,\s*/).filter(x=>!/^Oil buffer switch$|^Triangle key hole$|^No$/i.test(x));
  if('nsCbScope' in p)features=features.map(x=>x==='NS-CB'?x+' ('+p.nsCbScope+')':x);
  if('bsoDetails' in p)features=features.map(x=>x==='BSO'?x+': '+p.bsoDetails:x);
- if(p.oilBuffer==='Yes')features.push('Oil buffer switch');
- if(/^Yes$/i.test(clean(p.triangleKeyHole)))features.push('Triangle key hole');
+ if(p.oilBuffer==='Yes'){const anchor=features.findIndex(x=>/Safety Switch for Governor Tension Sheave/i.test(x));if(anchor>=0)features.splice(anchor+1,0,'Oil buffer switch');else features.push('Oil buffer switch');}
+ if(d.template==='MR'&&(/^Yes$/i.test(clean(p.triangleKeyHole))||/^Yes$/i.test(clean(p.triangleKeyHoleLocked)))){const anchor=features.findIndex(x=>/Safety Switch for Governor Tension Sheave/i.test(x));if(anchor>=0)features.splice(anchor+1,0,'Triangle key hole');else features.push('Triangle key hole');}
  if(d.template!=='FIT'){
   if(p.carRail)features.push('Rail Car: '+p.carRail);
   if(p.cwtRail)features.push('Rail CWT: '+p.cwtRail);
@@ -6137,7 +6137,41 @@ function prepareDirect(d,ask=(message,value)=>ROOT.prompt(message,value)){
  const final={...d,values:p,warnings,featureAudit:d.featureAudit&&{...d.featureAudit,finalList:features}};
  validateDraft(final);return final;
 }
-async function exportDirect(drafts,download,ask){const docs=drafts.map(d=>prepareDirect(d,ask));return download(docs);}
+function askTriangleKeyHole(){
+ return new Promise(resolve=>{
+  const overlay=document.createElement('div');
+  overlay.style.cssText='position:fixed;inset:0;z-index:2147483647;background:rgba(0,0,0,.45);display:flex;align-items:center;justify-content:center;padding:16px;box-sizing:border-box';
+  const panel=document.createElement('div');
+  panel.setAttribute('role','dialog');panel.setAttribute('aria-modal','true');panel.setAttribute('aria-label','Main Spec PO – Triangle key hole');
+  panel.style.cssText='width:min(420px,100%);background:#fff;color:#222;border-radius:12px;padding:22px;box-shadow:0 14px 45px rgba(0,0,0,.25);font:14px Arial,sans-serif;box-sizing:border-box';
+  panel.innerHTML='<div style="font-size:17px;font-weight:700;margin-bottom:18px">Main Spec PO – Triangle key hole</div><p style="line-height:1.5;margin:0 0 16px">Bạn có muốn bỏ Triangle key hole khỏi Main Spec PO không?</p><label style="display:flex;align-items:center;gap:10px;cursor:pointer;margin-bottom:22px"><input type="checkbox" style="width:18px;height:18px;accent-color:#6945d9"> Bỏ Triangle key hole</label><div style="display:flex;justify-content:flex-end;gap:10px"><button type="button" data-action="cancel" style="padding:9px 16px;border:1px solid #bbb;border-radius:8px;background:white;cursor:pointer">Hủy bỏ</button><button type="button" data-action="ok" style="padding:9px 16px;border:0;border-radius:8px;background:#6945d9;color:white;cursor:pointer">Xác nhận</button></div>';
+  overlay.appendChild(panel);document.body.appendChild(overlay);
+  const checkbox=panel.querySelector('input');const ok=panel.querySelector('[data-action="ok"]');const cancel=panel.querySelector('[data-action="cancel"]');
+  const finish=value=>{document.removeEventListener('keydown',onKey,true);overlay.remove();resolve(value);};
+  const onKey=e=>{if(e.key==='Escape'){e.preventDefault();finish(null);}};
+  document.addEventListener('keydown',onKey,true);
+  ok.addEventListener('click',()=>finish(checkbox.checked));
+  cancel.addEventListener('click',()=>finish(null));
+  checkbox.focus();
+ });
+}
+async function exportDirect(drafts,download,ask){
+ // Only MR Alpha permits this PO-only choice. Fire-rated doors and FE/FE-HK lock the feature.
+ const selected=[];
+ for(const draft of drafts){
+  let d=draft;
+  if(d.template==='MR'){
+   const locked=/^Yes$/i.test(clean(d.values.triangleKeyHoleLocked));
+   if(!locked){
+    const omit=await askTriangleKeyHole();
+    if(omit===null)return; // User canceled the Word export.
+    d={...d,values:{...d.values,triangleKeyHole:omit?'No':'Yes'}};
+   }else d={...d,values:{...d.values,triangleKeyHole:'Yes'}};
+  }
+  selected.push(d);
+ }
+ const docs=selected.map(d=>prepareDirect(d,ask));return download(docs);
+}
 ROOT.SPEC_PO={makeDraft,groupDrafts,docx,exportDirect,preview:exportDirect,prepareDirect,oilBufferBySpeed,factoryHandrail,poVentilation,poModelName,labels,poFeatureSelection,templates:TEMPLATES};
 })();
 
