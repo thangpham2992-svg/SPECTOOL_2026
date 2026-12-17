@@ -5813,20 +5813,17 @@ function makeDraft(v,meta={}){
  if(/[À-ỹĐđ]/.test(p.project))check('project','NEW PO dòng 18: Tên công trình phải dùng tiếng Việt không dấu hoặc tiếng Anh; không tự sửa tên.');
  p.qty=String(+n).padStart(2,'0');p.setWord=+n===1?'set':'sets';p.source='AMEC';
  assigned('use',english(get('D12')));
- const cc=val('D13','D13'),code=capCode(cc),kg=cc.match(/\((\d+)\s*KG\)/i)?.[1],door=val('D14','D15'),speed=val('D15','D17'),stops=val('D16','D18'),obs=mr?'':get('D14');
- // Main Spec PO: model name contains only the series and selected special configurations.
- // Capacity, speed, doors and stops are documented in their own specification rows.
- const specialObservation=/^NY[\s-]*(?:30|40)[A-Z]?$/i.test(obs)?obs.toUpperCase().replace(/^NY[\s-]*/, 'NY-'):'';
- p.model=p.title+(code&&kg&&door&&speed&&stops?' - '+code+'('+kg+'KG)-'+door+'-'+speed+'MPM-'+stops+'S/O':'')+(specialObservation?' ('+specialObservation+')':'');
- p.capacity=kg?(mr?kg+' KG':kg+' kg'):check('capacity','Không đọc được tải trọng.');assigned('speed',speed&&+speed>0?speed+' mpm':'');
+ const cc=val('D13','D13'),kg=cc.match(/\((\d+)\s*KG\)/i)?.[1],door=val('D14','D15'),speed=val('D15','D17'),stops=val('D16','D18'),obs=mr?clean(meta.observation):get('D14');
+ // Main Spec PO: series name only, except explicitly selected observation or dual entrance.
+ const entrance=val('D20','D16');
+ p.model=poModelName(p.title,obs,entrance);
+ p.capacity=kg?kg+' kg':check('capacity','Không đọc được tải trọng.');assigned('speed',speed&&+speed>0?speed+' mpm':'');
  const mode=val('D21','D22'),size=Number.parseInt(mode,10),banks=meta.banks||[];
  if(!banks.length&&size>1&&ls.length===+n&&ls.length%size===0)for(let i=0;i<ls.length;i+=size)banks.push(ls.slice(i,i+size));
  p.operation=bankText(mode,banks);
  if(size>1&&!banks.length)check('operation','Chưa xác định các nhóm thang; nhập đúng Lift No. mỗi nhóm.');
  const sf=val('D17','D19'),fl=floors(sf,stops);p.stops=fl?stops+'S/'+stops+'O ('+fl.join(', ')+')':check('stops','Danh sách tầng không đủ căn cứ để tách theo mẫu: '+sf,stops+' ('+sf+')');
- const entrance=val('D20','D16');
- if(entrance==='1D-2G'){
-  p.model+=' (1D-2G)';
+ if(['1D-2G','2D-2G'].includes(entrance)){
   const tg=meta.twoGate;
   if(tg?.front?.length&&tg?.rear?.length&&!tg.errors?.length){
    delete warnings.stops;
@@ -5896,7 +5893,7 @@ function makeDraft(v,meta={}){
  const sill=clean(meta.carSill)||val('D62','D58');
  assigned('carSill',english(sill.replace(/\.\s*$/,'')),'Không đọc được vật liệu ngưỡng cửa cabin từ SpecFormExport.');
  assigned('emergencyExit',meta.emergencyExit||english(val('D70','D67')));
- const fan=val('D71','D68');assigned('ventilation',mr&&fan==='Standard'?'Line flow fan':english(fan));
+ const fan=val('D71','D68');assigned('ventilation',poVentilation(model,p.ceiling,mr&&fan==='Standard'?'Line flow fan':english(fan)));
  // NEW PO 101: retain the fan description from Spec; do not require supply confirmation when unspecified.
  // NEW PO 105: the size is only checked when an exit is configured; no generic 500x700 assumption.
 
@@ -6010,6 +6007,29 @@ function validateDraft(d){
  if(names(d.values.lifts).length!==Number(d.values.qty)||new Set(names(d.values.lifts)).size!==Number(d.values.qty))errors.push('Lift No. phải đủ số lượng thang, không được trùng tên.');
  if(errors.length)throw Error([...new Set(errors)].join('\n'));
 }
+// Main Spec PO only: fixed fan wording agreed for the specified product/ceiling.
+function poModelName(title,observation,entrance){
+ const obs=clean(observation),gate=clean(entrance).toUpperCase();
+ const special=/^NY[\s-]*(?:30|40)[A-Z]?$/i.test(obs)?obs.toUpperCase().replace(/^NY[\s-]*/, 'NY-'):'';
+ return clean(title)+(special?' ('+special+')':'')+(['1D-2G','2D-2G'].includes(gate)?' ('+gate+')':'');
+}
+function poVentilation(model,ceiling,value){
+ return model==='MRL'||model==='FIT'||(model==='MR'&&/\bFEVN\s*[- ]?10\b/i.test(clean(ceiling)))?'Axial fan (AMEC supply)':clean(value);
+}
+// Keep variable ordering values blue/bold; fixed words and units black/regular.
+function poValueRuns(key,value,section){
+ const v=String(value??'');
+ const run=(text,blue)=>text?'<w:r><w:rPr><w:rFonts w:ascii="Times New Roman" w:hAnsi="Times New Roman"/><w:b w:val="'+(blue?'1':'0')+'"/><w:bCs w:val="'+(blue?'1':'0')+'"/><w:color w:val="'+(blue?'0000FF':'000000')+'"/><w:sz w:val="22"/><w:szCs w:val="22"/></w:rPr><w:t xml:space="preserve">'+esc(text)+'</w:t></w:r>':'';
+ if(((section>=1&&section<=4||key==='braille')&&/^No$/i.test(v.trim()))||['setWord','use','applicationCodes','carSill','emergencyExit','powerSupply','lightingSupply'].includes(key))return run(v,false);
+ if(key==='machine'&&/^Machine room[- ]less$/i.test(v))return run(v,false);
+ if(key==='speed'||key==='capacity'){
+  const m=v.match(/^(.*?)(\s*(?:mpm|kg))$/i);if(m)return run(m[1],true)+run(m[2],false);
+ }
+ if(key==='ventilation'){
+  const m=v.match(/^(.*?)(\s*\(AMEC supply\))$/i);return m?run(m[1],false)+run(m[2],true):run(v,false);
+ }
+ return run(v,true);
+}
 function poRow(label,key,model){
  const left=['MRL','FIT'].includes(model)?270:0,tab=3600,value=3720;
  const font='<w:rFonts w:ascii="Times New Roman" w:hAnsi="Times New Roman"/><w:sz w:val="22"/>';
@@ -6029,7 +6049,8 @@ async function docx(d,Zip=ROOT.JSZip){
   if(/^(?:6\.\s*Optional\s+features)/i.test(plain)){result=p.includes('<w:pPr>')?p.replace('<w:pPr>','<w:pPr><w:keepNext/>'):p.replace(/^(<w:p(?:\s[^>]*)?>)/,'$1<w:pPr><w:keepNext/></w:pPr>');}
   for(const [key,label] of Object.entries(dynamicRows))if(p.includes('{{'+key+'}}')){result=row(label,key);break;}
   for(const [label,key] of Object.entries(fixed))if(plain.startsWith(label+':')||plain.startsWith(label+' :')){result=row(label,key);break;}
-  if(p.includes('{{hallOther}}'))result=row('', 'hallOther');
+  // Braille belongs to Signal fixture, after the final hall-position row.
+  if(p.includes('{{hallOther}}'))result=row('', 'hallOther')+row('Braille plate','braille');
   if(p.includes('{{cop}}')&&!no(d.values.wheelchairCop))result+=row(d.template==='FIT'?'Wheelchair COP (main COP)':'Auxiliary COP','wheelchairCop');
   if(d.template==='FIT'){
    if(/^Power supply\s*:/i.test(plain))result=row('Power supply','powerSupply');
@@ -6041,7 +6062,7 @@ async function docx(d,Zip=ROOT.JSZip){
    if(p.includes('{{applicationCodes}}')&&/^Application Codes/i.test(plain)&&clean(d.values.accessibility))result+=row('Accessibility','accessibility');
    if(/^Application Codes\s*:/i.test(plain)&&clean(d.values.accessibility)&&!p.includes('{{applicationCodes}}'))result+=row('Accessibility','accessibility');
   }
-  if(p.includes('{{features}}')){if(['MRL','FIT'].includes(d.template)&&!xml.includes('{{braille}}'))result=row('Braille plate','braille')+result; if(clean(d.values.ti))result+=row('T/I No. and details','ti'); if(clean(d.values.remark))result+=row('Remark','remark');}
+  if(p.includes('{{features}}')){if(clean(d.values.ti))result+=row('T/I No. and details','ti'); if(clean(d.values.remark))result+=row('Remark','remark');}
   // Restore the Input main-floor row directly above Nonstop (Alpha only).
   if(p.includes('{{nonstop}}')&&clean(d.values.mainFloor))result=row('Main floor','mainFloor')+result;
   // Do not append fields absent from the approved Alpha PO templates.
@@ -6050,13 +6071,23 @@ async function docx(d,Zip=ROOT.JSZip){
  // Alpha PO: retain original Word paragraph spacing and page geometry.
  // Do not normalize paragraph styles globally: the library form is authoritative.
 
- // Every data-bearing run is blue/bold, including values originally black.
- xml=xml.replace(/<w:r(?:\s[^>]*)?>[\s\S]*?<\/w:r>/g,r=>{
-  if(!/\{\{[A-Za-z]+\}\}/.test(r))return r;
-  const prop='<w:rPr><w:rFonts w:ascii="Times New Roman" w:hAnsi="Times New Roman"/><w:b/><w:bCs/><w:color w:val="0000FF"/><w:sz w:val="22"/><w:szCs w:val="22"/></w:rPr>';
-  return /<w:rPr>/.test(r)?r.replace(/<w:rPr>[\s\S]*?<\/w:rPr>/,prop):r.replace(/^(<w:r(?:\s[^>]*)?>)/,'$1'+prop);
+ // Render placeholders in separate Word runs so the number can remain blue
+ // while its unit, fixed wording and negative answers use normal black text.
+ let section=0;
+ xml=xml.replace(/<w:p(?:\s[^>]*)?>[\s\S]*?<\/w:p>/g,p=>{
+  const plain=[...p.matchAll(/<w:t(?:\s[^>]*)?>([\s\S]*?)<\/w:t>/g)].map(m=>m[1]).join('');
+  const heading=plain.match(/^\s*([1-6])\.\s*(?:Basic specifications|Dimensional provision|Car design|Entrance design|Signal fixture|Optional\s+features)/i);
+  if(heading)section=Number(heading[1]);
+  return p.replace(/<w:r(?:\s[^>]*)?>[\s\S]*?<\/w:r>/g,r=>{
+   if(!/\{\{[A-Za-z]+\}\}/.test(r))return r;
+   const t=[...r.matchAll(/<w:t(?:\s[^>]*)?>([\s\S]*?)<\/w:t>/g)].map(m=>m[1]).join('');
+   const m=t.match(/^(\s*)\{\{([A-Za-z]+)\}\}(\s*)$/);
+   if(!m||!(m[2] in d.values))return r;
+   let v=String(d.values[m[2]]??'');
+   if(m[2]==='walls'&&/^Observation type:/.test(v))v=v.replace('; Cabin wall:',';\nCabin wall:');
+   return poValueRuns(m[2],m[1]+v+m[3],section);
+  });
  });
- for(const [k,v] of Object.entries(d.values)){xml=xml.split('{{'+k+'}}').join(esc(k==='walls'&&/^Observation type:/.test(v)?v.replace('; Cabin wall:',';\nCabin wall:'):v));}
  if(/\{\{[A-Za-z]+\}\}/.test(xml))throw Error('Còn placeholder Main spec PO.');
  z.file(file,xml);return z.generateAsync({type:'uint8array',compression:'DEFLATE'});
 }
@@ -6078,6 +6109,7 @@ function prepareDirect(d,ask=(message,value)=>ROOT.prompt(message,value)){
  if(!no(p.emergency)&&!/factory|local/i.test(p.emergency))need('emergency','Emergency door: ghi rõ Factory / Local supply:',v=>/factory|local/i.test(v));
  if(!no(p.mirror)&&!/factory|local/i.test(p.mirror))need('mirror','Mirror: mã gương và Factory / Local supply:',v=>/factory|local/i.test(v)&&!no(v));
  p.handrail=factoryHandrail(p.handrail);
+ p.ventilation=poVentilation(d.template,p.ceiling,p.ventilation);
  p.oilBuffer=oilBufferBySpeed(p.speed);if(!p.oilBuffer)throw Error('Không xác định được tốc độ từ XLS; kiểm tra Input.');
  // Genuine omissions in the source, not a general confirmation screen.
  const railOK=v=>!no(v)&&!/confirm|drawing|xác nhận|bản vẽ|^[-—]$/i.test(v);
@@ -6106,6 +6138,6 @@ function prepareDirect(d,ask=(message,value)=>ROOT.prompt(message,value)){
  validateDraft(final);return final;
 }
 async function exportDirect(drafts,download,ask){const docs=drafts.map(d=>prepareDirect(d,ask));return download(docs);}
-ROOT.SPEC_PO={makeDraft,groupDrafts,docx,exportDirect,preview:exportDirect,prepareDirect,oilBufferBySpeed,factoryHandrail,labels,poFeatureSelection,templates:TEMPLATES};
+ROOT.SPEC_PO={makeDraft,groupDrafts,docx,exportDirect,preview:exportDirect,prepareDirect,oilBufferBySpeed,factoryHandrail,poVentilation,poModelName,labels,poFeatureSelection,templates:TEMPLATES};
 })();
 
