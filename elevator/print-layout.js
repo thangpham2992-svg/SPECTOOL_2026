@@ -56,7 +56,7 @@
    return runs.map(run=>{
      const str=qa(run,'t').map(t=>t.textContent||'').join('');
      const pr=q(run,'rPr');
-     const italic=!!q(pr,'i'),rgb=attr(q(pr,'color'),'rgb','');
+     const italic=!!q(pr,'i')&&!(/^MITSUBISHI ELECTRIC$/i.test(str)&&['0','false'].includes(attr(q(pr,'i'),'val','1'))),rgb=attr(q(pr,'color'),'rgb','');
      const blue=/^(?:FF)?245A86$/i.test(rgb);
      const rawHtml=esc(str.normalize('NFC')).replace(/\r\n|\r|\n/g,'<br>');
      const b=q(pr,'b'),bold=b&&!['0','false'].includes(attr(b,'val','1'));
@@ -199,7 +199,7 @@
    // they fall AFTER the 300th worksheet row. MR puts this note at A300;
    // MRL Version02 uses A305. The previous 300-row cutoff silently lost it
    // in PDF even though the same value was preserved in XLSX.
-   const isOriginDisclaimer=t => /Toàn bộ thiết bị thang máy được nhập khẩu|All main components are imported|Some auxiliary parts of the lifts|Yêu cầu điều kiện công trường thang máy|Elevator Site Requirements/i.test(String(t||''));
+   const isOriginDisclaimer=t => /Thiết bị chính nhập khẩu từ Mitsubishi|Toàn bộ thiết bị thang máy được nhập khẩu|All main components are imported|Some auxiliary parts of the lifts|Yêu cầu điều kiện công trường thang máy|Elevator Site Requirements/i.test(String(t||''));
    const extraFloorRow=model!=='FIT'&&rows.some(row=>{const c=Array.from(row.children).find(el=>el.localName==='c'&&/^A\d+$/.test(attr(el,'r')));return /^Khối lượng sàn thang \(kg\)/i.test(readText(c,strings));})?1:0;
    const isExtraRow=(sourceRn,row)=>{
      const rn=sourceRn-extraFloorRow;
@@ -471,7 +471,7 @@
       Rowspanned labels keep one uninterrupted outline. */
    /* Compact the source/origin paragraph, preserving every character while
       avoiding a lone almost-empty final A4 page (especially MRL's row 305). */
-   table.excel tr.excel-origin-note td{font-size:7.45pt!important;line-height:1.12;padding:2px 4px!important;vertical-align:top}
+   table.excel tr.excel-origin-note td{font-size:7.45pt!important;line-height:1.12;padding:3px 2px!important;vertical-align:top;border:0!important;background:transparent!important}
    /* Keep the two blue levels distinguishable in browser preview AND Save as PDF. */
    table.excel tr.excel-feature-subheading td{background-color:#edf7fc!important;font-weight:700!important}
    table.excel tr.excel-feature-subheading{break-after:avoid;page-break-after:avoid}

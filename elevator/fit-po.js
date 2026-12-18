@@ -40,6 +40,21 @@ function featureProjection(snapshot,melco){
  }
  return {show,hide,notInXls:(snapshot.allCodes||[]).filter(c=>!codes.has(c)),tokens};
 }
+// FIT Word output uses the technical descriptions already present in the XLS.
+// Do not shorten model/material names or manufacture missing thickness/supply data.
+function sourceText(v){return clean(v);}
+function fitFloor(v,w){
+ const value=clean(v),weight=clean(w);
+ if(!value)return '';
+ if(!weight||/\b(?:weight|kg)\b/i.test(value))return value;
+ return value+', weight: '+weight+' kg';
+}
+function jambParts(value){
+ const raw=clean(value);
+ // Split only when the source explicitly separates the jamb model and material.
+ const m=raw.match(/^(.*?\))\s*,\s*(.+)$/s);
+ return m?{model:m[1],material:m[2]}:{model:raw,material:''};
+}
 function makeDraft(snapshot,technicalWarnings=[]){
  const rr=snapshot.rows.filter(r=>r.kind==='data');
  const lookup=(label,scope)=>rr.find(r=>r.enLabel===label&&(scope===undefined||r.enScope===scope));
@@ -53,14 +68,15 @@ function makeDraft(snapshot,technicalWarnings=[]){
  const c=get('Car operating panel'),group=get('Group control');
  // Jamb from two actual scoped rows; no duplicated material or inferred JD/MH.
  const jamb=(scope)=>get('Jamb Model',scope),jmain=jamb('Main floor'),jother=jamb('Other floors');
- const frame=x=>x.split(/\),\s*/)[1]?.split('\n')[0]||'';
- const shape=x=>x.split(/\),\s*/)[0]+(x.includes('),')?')':'')+(x.includes('\n')?'; '+x.split('\n').slice(1).join('; '):'');
+ const frame=x=>jambParts(x).material;
+ const shape=x=>jambParts(x).model;
  const pair=(a,b)=>a===b?a+' for all floors':a+' for main floor; '+b+' for other floors';
  const hallValue=scope=>get('Hall indicators & buttons',scope).replace(/^(?:Hall position indicator & button|Hall button) - Model /,'').replace(/ - (plastic case with SUS304 hairline faceplate|SUS304 hairline faceplate)\.?/, ' ($1)').replace(/1 panel \/ (\d+) elevators? \/ 1 floor/g,(_,n)=>'1 box/'+n+(n==='1'?' lift':' lifts')+'/floor').replace(/\n/g,'; ');
  const hall=scope=>hallValue(scope)+' for '+scope.toLowerCase();
  const otherHall=hallValue('Main floor')===hallValue('Other floors')?hallValue('Main floor')+' for main and other floors':hall('Main floor')+'; '+hall('Other floors');
  const finishPO=value=>value.replace(/^Stainless steel hairline (SUS\d+(?:J1L)?) with observation glass (DSJ1|DS1)$/i,'SUS-HL with See through door ($2) ($1)');
  const audit=featureProjection(snapshot,melco), tokens=[...audit.tokens];
+ const rails=[clean(snapshot.rails?.car),clean(snapshot.rails?.cwt)];
  if(melco){
   // NEW PO 144 applies to FIT: must reconcile with the actual MBS selection.
   if(!tokens.includes('MBS-2D'))blocked.push('FIT MELCO: NEW PO 144 yêu cầu MBS-2D, nhưng XLS không có MBS. Kiểm tra Input và báo giá; không tự thêm MBS hoặc bỏ SR1/SR2.');
@@ -68,19 +84,23 @@ function makeDraft(snapshot,technicalWarnings=[]){
  }
  // Do not assume an MRL swing cover, governor/rail code or automatic EN feature for FIT.
  const oil=ROOT.SPEC_PO.oilBufferBySpeed(speed);if(oil==='Yes')tokens.push('Oil buffer switch');
- const p={title:'NEXIEZ-Fit',project:clean(snapshot.project),lifts:clean(snapshot.item),model:ROOT.SPEC_PO.poModelName('NEXIEZ-Fit','',''),source:get('Origin'),qty:String(qty).padStart(2,'0'),setWord:qty===1?'set':'sets',capacity:cap+' kg',speed:speed+' mpm',operation:group,stops:so+' ('+(service||[]).join(', ')+')',mainFloor:get('Main floor'),nonstop:non?.length?non.join(', '):'No',emergency:normal(get('Emergency door')),travel:get('Travel'),door:get('Door type'),cwt:get('CWT location'),structure:get('Hoistway structure'),car:get('Car internal size'),opening:get('Door size'),shaft:get('Hoistway size'),pit:get('Pit depth'),oh:get('Overhead'),ceiling:get('Car ceiling').replace(/\s+–\s+(.+)$/,' ($1)'),walls:get('Car wall'),carDoor:finishPO(get('Car door')),transom:get('Transom panel'),front:get('Front return panel'),kick:normal(get('Kickplate')),flooring:get('Flooring'),floorWeight:get('Flooring weight (kg)')+' kg',decoration:get('Maximum additional decoration weight (excluding stone flooring) (kg)')+' kg (excluding flooring)',handrail:normal(get('Handrail')),mirror:normal(get('Mirror')),jamb:pair(shape(jmain),shape(jother)),frame:pair(frame(jmain),frame(jother)),landing:pair(finishPO(get('Landing door','Main floor')),finishPO(get('Landing door','Other floors'))),cop:c,hall:hall('Top floor'),hallOther:otherHall,features:tokens.length?tokens.join(', ')+'.':'No',fire:normal(get('Fireproof door')),braille:normal(get('Braille')),use:get('Use'),carSill:get('Car sill'),ventilation:ROOT.SPEC_PO.poVentilation('FIT','',normal(get('Ventilation'))),emergencyExit:normal(get('Emergency exit')),applicationCodes:melco?'MELCO standard':reg,powerSupply:get('Power supply'),lightingSupply:get('Lighting supply'),hip:get('HIP / ETP')||'No',carRail:clean(snapshot.rails?.car),cwtRail:clean(snapshot.rails?.cwt),ti:'',remark:'',oilBuffer:oil,triangleKeyHole:'No'};
+ const p={title:'NEXIEZ-Fit',project:clean(snapshot.project),lifts:clean(snapshot.item),model:ROOT.SPEC_PO.poModelName('NEXIEZ-Fit','',''),source:get('Origin'),qty:String(qty).padStart(2,'0'),setWord:qty===1?'set':'sets',capacity:cap+' kg',speed:speed+' mpm',operation:group,stops:so+' ('+(service||[]).join(', ')+')',mainFloor:get('Main floor'),nonstop:non?.length?non.join(', '):'No',emergency:normal(get('Emergency door')),travel:get('Travel'),door:get('Door type'),cwt:get('CWT location'),structure:get('Hoistway structure'),car:get('Car internal size'),opening:get('Door size'),shaft:get('Hoistway size'),pit:get('Pit depth'),oh:get('Overhead'),ceiling:get('Car ceiling').replace(/\s+–\s+(.+)$/,' ($1)'),walls:sourceText(get('Car wall')),carDoor:sourceText(get('Car door')),transom:sourceText(get('Transom panel')),front:sourceText(get('Front return panel')),kick:sourceText(get('Kickplate')),flooring:fitFloor(get('Flooring'),get('Flooring weight (kg)')),floorWeight:get('Flooring weight (kg)')+' kg',decoration:get('Maximum additional decoration weight (excluding stone flooring) (kg)')+' kg',handrail:normal(get('Handrail')),mirror:normal(get('Mirror')),jamb:pair(shape(jmain),shape(jother)),frame:pair(frame(jmain),frame(jother)),landing:pair(sourceText(get('Landing door','Main floor')),sourceText(get('Landing door','Other floors'))),cop:c,hall:hall('Top floor'),hallOther:otherHall,features:tokens.length?tokens.join(', ')+'.':'No',fire:normal(get('Fireproof door')),braille:normal(get('Braille')),use:get('Use'),carSill:get('Car sill'),ventilation:ROOT.SPEC_PO.poVentilation('FIT','',normal(get('Ventilation'))),emergencyExit:normal(get('Emergency exit')),applicationCodes:melco?'MELCO standard':reg,powerSupply:get('Power supply'),lightingSupply:get('Lighting supply'),hip:'',carRail:clean(snapshot.rails?.car),cwtRail:clean(snapshot.rails?.cwt),ti:'',remark:'',oilBuffer:oil,triangleKeyHole:'No'};
+ if(rails[0])tokens.push('Rail Car: '+rails[0]);
+ if(rails[1])tokens.push('Rail CWT: '+rails[1]);
+ p.features=tokens.length?tokens.join(', ')+'.':'No';
  if(get('Wheelchair COP'))p.wheelchairCop=get('Wheelchair COP');
  if(get('Pit inspection reset'))p.pitReset=get('Pit inspection reset');
  if(get('Accessibility'))p.accessibility=get('Accessibility');
  // Source XLS does not select a factory/local handrail, mirror or fan supply; confirm explicitly.
- p.handrail=ROOT.SPEC_PO.factoryHandrail(p.handrail);
+ // Handrail wording and supplier are preserved from the source; no inferred supply.
  for(const k of ['mirror'])if(!no(p[k]))warnings[k]='NEW PO: ghi rõ Factory supply hoặc Local supply theo báo giá, không tự giả định.';
  if(!no(p.emergencyExit))warnings.emergencyExit='Kiểm tra kích thước cửa thoát hiểm theo bản vẽ FIT; chỉ thêm kích thước nếu được xác nhận.';
  if(non?.length)warnings.nonstop='NEW PO 67: ghi rõ display / not displayed on COP.';
  if(!p.carRail)warnings.carRail='Chưa có mã ray từ Tool. Nhập mã đã xác nhận trên bản vẽ FIT G11R1.';
  if(!p.cwtRail)warnings.cwtRail='Chưa có mã ray từ Tool. Nhập mã đã xác nhận trên bản vẽ FIT G11R1.';
  if(audit.show.some(f=>f.code==='NS-CB'))p.nsCbScope='';
- if(melco)audit.poNote=snapshot.notes||[];
+ // Technical notes remain in the validation report, not the Main Spec PO.
+ if(melco)audit.poNote=[];
  if(p.pitReset)audit.automatic=[p.pitReset];
  audit.finalList=tokens;
  return {template:'FIT',values:p,warnings,blocked,technicalWarnings,featureAudit:audit,featureBase:p.features,qty,lifts:p.lifts.split(/[,;\n]+/),mode:group,banks:[]};

@@ -6,7 +6,7 @@ let leadTimes=new Map();
 const commercialFields=[["tiNo","T/I no."],["specialPrice","Special price list"],["nonStandard","Non-Standard list"],["alphaPackage","Alpha Package"]];
 let commercialExpanded=false;
 function alphaPackageValue(car){
- const a=car.alphaAssessment;if(car.model==='NX')return 'No (NEXWAY-S)';if(!a)return car.commercial?.alphaPackage??'';
+ const a=car.alphaAssessment;if(['NX','NXR'].includes(car.model))return car.model==='NXR'?'No (NEXWAY-S Package R)':'No (NEXWAY-S)';if(!a)return car.commercial?.alphaPackage??'';
  if(!a.nonAlpha)return 'Yes';
  if(a.reasons.length)return 'No ('+a.reasons.join('; ')+')';
  if(!a.complete)return 'No (Chưa xác định)';
@@ -22,7 +22,7 @@ async function readLeadTime(car){
 }
 // Keep factory ETD per car intact: a control bank ships at the slowest member's ETD.
 function effectiveLeadTime(car){
- if(nonAlpha(car))return null;
+ if(nonAlpha(car)&&car.model!=='NXR')return null;
  if(!car.group)return leadTimes.get(car)||null;
  const members=car.group.filter(c=>cars.includes(c));
  const valid=members.filter(c=>Number.isFinite(leadTimes.get(c)?.days)&&leadTimes.get(c).days>0);
@@ -34,14 +34,14 @@ function effectiveLeadTime(car){
  return {days,reasons};
 }
 function leadTimeCell(car,result){
- const cell=make('span',nonAlpha(car)?'':result?.days?result.days+' days':'—');cell.className='summary-etd-value'+(result?.days>35?' extended':'');
+ const cell=make('span',nonAlpha(car)&&car.model!=='NXR'?'':result?.days?(result.display||(result.days===91?'>90 days':result.days+' days')):'—');cell.className='summary-etd-value'+(result?.days>35?' extended':'');
  if(result?.reasons?.length){cell.title=result.reasons.join('\n');cell.setAttribute('aria-label',cell.textContent+' · '+result.reasons.join('; '));}
  return cell;
 }
 function appendLeadTimeResults(body){
- if(cars.every(nonAlpha))return;
+ if(cars.every(c=>nonAlpha(c)&&c.model!=='NXR'))return;
  const table=make('table');table.className='summary-etd-popup';
- for(const [i,car] of cars.entries()){if(nonAlpha(car))continue;const row=table.insertRow();row.insertCell().textContent=columnLabel(i)+' · '+car.name;const r=effectiveLeadTime(car);row.insertCell().append(leadTimeCell(car,r));const reasons=row.insertCell();reasons.textContent=r?(r.reasons||[]).join('; ')||(r.days?'Tiêu chuẩn':'Chưa tính được ETD'):'Chưa tính được ETD';}
+ for(const [i,car] of cars.entries()){if(nonAlpha(car)&&car.model!=='NXR')continue;const row=table.insertRow();row.insertCell().textContent=columnLabel(i)+' · '+car.name;const r=effectiveLeadTime(car);row.insertCell().append(leadTimeCell(car,r));const reasons=row.insertCell();reasons.textContent=r?(r.reasons||[]).join('; ')||(r.days?'Tiêu chuẩn':'Chưa tính được ETD'):'Chưa tính được ETD';}
  body.append(make('h3','ETD / Lead time'),table);
 }
 function make(tag,text){const n=document.createElement(tag);if(text!=null)n.textContent=text;return n}
@@ -70,8 +70,8 @@ window.addEventListener('message',async e=>{
 function createFrame(name,frameModel){
  const frame=make('iframe');frame.title=name;frame.hidden=true;
  const ready=new Promise(resolve=>frame.addEventListener('load',resolve,{once:true}));
- frame.src='spec.html?v=R174190&model='+(frameModel==='NX'?'NX&nexway=1':frameModel);document.querySelector('main').append(frame);
- return {name,model:frameModel,frame,ready,nonAlpha:frameModel==='NX',location:{text:""},commercial:{},hoistwayPartition:false,ownerFlooring:false};
+ frame.src='spec.html?v=R174195&model='+(['NX','NXR'].includes(frameModel)?frameModel+'&nexway=1':frameModel);document.querySelector('main').append(frame);
+ return {name,model:frameModel,frame,ready,nonAlpha:['NX','NXR'].includes(frameModel),location:{text:""},commercial:{},hoistwayPartition:false,ownerFlooring:false};
 }
 function add(){
  if(cars.length>=8){status('Spec Summary tối đa 8 cột thang.');return false;}
@@ -99,11 +99,11 @@ async function refresh(viewState){
  }catch(e){if(revision===version)status(e.message)}
 }
 let model,isMRL,controlKey,speedKey,stopsKey,floorsKey;
-const modelName=m=>m==='NX'?'NEXWAY-S':m==='MRL'?'NEXIEZ-MRL Version2':'NEXIEZ-MR';
+const modelName=m=>m==='NXR'?'NEXWAY-S Package R':m==='NX'?'NEXWAY-S':m==='MRL'?'NEXIEZ-MRL Version2':'NEXIEZ-MR';
 const mrL=c=>c.model==='MRL';
-const nonAlpha=c=>c?.model==='NX'||c?.nonAlpha===true;
+const nonAlpha=c=>['NX','NXR'].includes(c?.model)||c?.nonAlpha===true;
 const bankMax=c=>nonAlpha(c)?8:mrL(c)?4:2;
-function capturePackage(c,list){const f=list?.find(f=>f.key==='ui:summary-package');if(f){c.nonAlpha=f.value==='1';c.alphaAssessment=f.alphaAssessment||null;if(f.specialSize&&!c.specialSize)commercialExpanded=true;c.specialSize=f.specialSize||null;c.nxNotice=c.model==='NX'?list.find(x=>x.key==='D22')?.nxNotice||null:null;}return list?.filter(f=>f.key!=='ui:summary-package')||[];}
+function capturePackage(c,list){const f=list?.find(f=>f.key==='ui:summary-package');if(f){c.nonAlpha=f.value==='1';c.alphaAssessment=f.alphaAssessment||null;if(f.specialSize&&!c.specialSize)commercialExpanded=true;c.specialSize=f.specialSize||null;c.nxNotice=['NX','NXR'].includes(c.model)?list.find(x=>x.key==='D22')?.nxNotice||null:null;}return list?.filter(f=>f.key!=='ui:summary-package')||[];}
 async function syncBankContext(car){const bank=car.group;const size=bank&&bank.every(nonAlpha)&&bankLayout(bank,bank.mode)?parseInt(bank.mode,10):0;await request(car,'bankContext',size);}
 
 const control=c=>mrL(c)?'D22':'D21', speed=c=>mrL(c)?'D17':'D15', stops=c=>mrL(c)?'D18':'D16', floors=c=>mrL(c)?'D19':'D17';
@@ -111,7 +111,7 @@ const mixed=()=>new Set(cars.map(c=>c.model)).size>1;
 function updateModelBadge(){el('modelBadge').textContent=mixed()?'Mixed Model':modelName(cars[0]?.model||model);const note=el('r123-mixed-note');if(note)note.hidden=!mixed();}
 async function changeCarModel(car,next){
  if(next===car.model)return;
- if(!['MR','MRL','NX'].includes(next)){draw();return;}
+ if(!['MR','MRL','NX','NXR'].includes(next)){draw();return;}
  if(!confirm('Đổi Model của '+car.name+' sang '+modelName(next)+'? Cấu hình kỹ thuật cột này sẽ được khởi tạo lại. Tên, vị trí và thông tin nội bộ giữ nguyên.')){draw();return;}
  if(car.group&&!await changeGroup(car,null)){draw();return;}
  const main=document.querySelector('main');main.inert=true;let replacement,committed=false;
@@ -119,13 +119,13 @@ async function changeCarModel(car,next){
   status('Đang khởi tạo '+modelName(next)+' · '+car.name+'…');
   replacement=createFrame(car.name,next);
   const ack=await request(replacement,'initModel',{model:next});
-  if(ack?.model!==next||(next==='NX'&&(!ack.nonAlpha||ack.regulation!=='EN81-1')))throw Error('Form chưa xác nhận '+modelName(next)+'.');
+  if(ack?.model!==next||(['NX','NXR'].includes(next)&&!ack.nonAlpha))throw Error('Form chưa xác nhận '+modelName(next)+'.');
   await request(replacement,'fields',{section:'I'});
   await syncProject([replacement]);
   // Collect every section before swapping; a bad frame cannot evict the old one.
   const data=Object.fromEntries(await Promise.all(Object.keys(sections).map(async id=>[id,await request(replacement,'fields',{section:id,group:el('featureGroup').value})])));
   const i=cars.indexOf(car);if(i<0)throw Error('Cột thang đã thay đổi.');
-  replacement.location=car.location;replacement.commercial=car.commercial;replacement.hoistwayPartition=next!=='NX'&&car.hoistwayPartition===true;replacement.ownerFlooring=car.ownerFlooring===true;
+  replacement.location=car.location;replacement.commercial=car.commercial;replacement.hoistwayPartition=!['NX','NXR'].includes(next)&&car.hoistwayPartition===true;replacement.ownerFlooring=car.ownerFlooring===true;
   car.frame.remove();cars[i]=replacement;committed=true;
   for(const id of Object.keys(sections)){if(cache[id])cache[id][i]=id==='I'?capturePackage(replacement,data[id]):data[id];}
   clearErrorMarks();refreshColumnSelector(i);setSummaryModel(next);draw();await refresh();status('Đã đổi Model '+car.name+' · '+modelName(next)+' · Chưa kiểm tra');
@@ -139,7 +139,7 @@ async function changeCarModel(car,next){
 // Feature codes are shared across the two workbooks, but the actual cell keys are not.
 // Keep the full code (including variant suffixes) and distinguish child controls.
 function featureIdentity(f,car){
- const fallback=(car.model==='NX'?'MR':car.model)+':'+f.key;
+ const fallback=(['NX','NXR'].includes(car.model)?'MR':car.model)+':'+f.key;
  const title=String(f.title||'').normalize('NFC');
  const split=title.indexOf(' · ');
  if(!f.featureTable||split<1)return fallback;
@@ -156,7 +156,7 @@ function rowIdentity(f,car,section){
  const proxy=!mrL(car)&&['I','II'].includes(section)?mrSummaryProxy[f.key]:null;
  if(!mixed())return proxy?proxy[0]:/^ui:special-family-/.test(f.key)&&f.sourceCell?f.sourceCell:f.key;
  if(section==='V')return featureIdentity(f,car);
- return proxy?'field:'+proxy[1]:f.semantic?'field:'+f.semantic:(car.model==='NX'?'MR':car.model)+':'+f.key;
+ return proxy?'field:'+proxy[1]:f.semantic?'field:'+f.semantic:(['NX','NXR'].includes(car.model)?'MR':car.model)+':'+f.key;
 }
 
 function setSummaryModel(value){
@@ -165,7 +165,7 @@ function setSummaryModel(value){
  const name=modelName(model);
  el('modelBadge').textContent=name;window.name='spec-summary-'+model;updateModeLinks(model);document.title='Spec Summary · '+name;
 }
-setSummaryModel(['NX','MRL'].includes(new URLSearchParams(location.search).get('model'))?new URLSearchParams(location.search).get('model'):'MR');
+setSummaryModel(['NX','NXR','MRL'].includes(new URLSearchParams(location.search).get('model'))?new URLSearchParams(location.search).get('model'):'MR');
 const MAX_STOP_DIFFERENCE=1;
 function titleInput(car){
  const input=make('input');input.value=car.name;input.title='Sửa mã thang';input.setAttribute('aria-label','Mã thang '+car.name);
@@ -598,10 +598,10 @@ function drawSection(section,cache,matrix,from,to,view){
   head.append(name,actions);th.append(head);header.append(th);
  }
  const modelRow=summaryTable.insertRow();modelRow.className='r123-model-row';modelRow.append(make('th','Model / Dòng thang'));
- for(const car of view){const th=make('th');const select=make('select');select.add(new Option('NEXIEZ-MR','MR'));select.add(new Option('NEXIEZ-MRL Version2','MRL'));select.add(new Option('NEXWAY-S','NX'));select.value=car.model;select.className='r123-model '+(mrL(car)?'mrl':'mr');select.setAttribute('aria-label','Model · '+car.name);select.disabled=section!=='I';select.onchange=()=>changeCarModel(car,select.value);th.append(select);modelRow.append(th);}
+ for(const car of view){const th=make('th');const select=make('select');select.add(new Option('NEXIEZ-MR','MR'));select.add(new Option('NEXIEZ-MRL Version2','MRL'));select.add(new Option('NEXWAY-S','NX'));select.add(new Option('NEXWAY-S Package R','NXR'));select.value=car.model;select.className='r123-model '+(mrL(car)?'mrl':'mr');select.setAttribute('aria-label','Model · '+car.name);select.disabled=section!=='I';select.onchange=()=>changeCarModel(car,select.value);th.append(select);modelRow.append(th);}
  if(section==='I'){
   const packageRow=summaryTable.insertRow();packageRow.className='non-alpha-summary-row';packageRow.insertCell().textContent='Non Alpha Package';
-  for(const car of view){const cell=packageRow.insertCell(),box=make('input');box.type='checkbox';box.checked=nonAlpha(car);box.disabled=car.model==='NX'||!!car.group;box.setAttribute('aria-label','Non Alpha Package · '+car.name);box.title=car.group?'Tách nhóm trước khi đổi Package':'Non Alpha Package';cell.append(box);
+  for(const car of view){const cell=packageRow.insertCell(),box=make('input');box.type='checkbox';box.checked=nonAlpha(car);box.disabled=['NX','NXR'].includes(car.model)||!!car.group;box.setAttribute('aria-label','Non Alpha Package · '+car.name);box.title=car.group?'Tách nhóm trước khi đổi Package':'Non Alpha Package';cell.append(box);
    box.onchange=async()=>{const main=document.querySelector('main');main.inert=true;try{car.nonAlpha=await request(car,'nonAlpha',box.checked);if(car.nonAlpha)commercialExpanded=true;clearErrorMarks();status(car.name+' · '+(car.nonAlpha?'Non Alpha':'Alpha'));}catch(e){status(e.message)}finally{await refresh();main.inert=false}};
   }
  }
@@ -611,7 +611,7 @@ function drawSection(section,cache,matrix,from,to,view){
   const extra=summaryTableColumns(make('table'),view.length);extra.className='commercial-info-table';
   for(const [key,label] of commercialFields){
    const row=extra.insertRow();row.insertCell().textContent=label;
-   for(const car of view){const td=row.insertCell(),input=make('textarea');input.rows=1;input.value=key==='alphaPackage'?alphaPackageValue(car):car.commercial?.[key]??'';if(key==='alphaPackage'){input.readOnly=true;input.title='Tự kiểm tra theo cấu hình và rule Alpha hiện có';}input.placeholder='Nhập…';input.setAttribute('aria-label',label+' · '+car.name);input.dataset.commercialKey=key;input.oninput=()=>{(car.commercial??={})[key]=input.value};td.append(input);const automatic=autoCommercial(car,key);if(automatic){const note=make('small',automatic);note.style.cssText='display:block;color:#854b16;font-weight:700;white-space:normal;line-height:1.35;margin-top:3px';note.title=car.model==='NX'?'NEXWAY-S — Technical inquiry':car.specialSize?.reference?.source||'Technical Study 1830 — outside size range';td.append(note);}}
+   for(const car of view){const td=row.insertCell(),input=make('textarea');input.rows=1;input.value=key==='alphaPackage'?alphaPackageValue(car):car.commercial?.[key]??'';if(key==='alphaPackage'){input.readOnly=true;input.title='Tự kiểm tra theo cấu hình và rule Alpha hiện có';}input.placeholder='Nhập…';input.setAttribute('aria-label',label+' · '+car.name);input.dataset.commercialKey=key;input.oninput=()=>{(car.commercial??={})[key]=input.value};td.append(input);const automatic=autoCommercial(car,key);if(automatic){const note=make('small',automatic);note.style.cssText='display:block;color:#854b16;font-weight:700;white-space:normal;line-height:1.35;margin-top:3px';note.title=['NX','NXR'].includes(car.model)?'NEXWAY-S — Technical inquiry':car.specialSize?.reference?.source||'Technical Study 1830 — outside size range';td.append(note);}}
   }matrix.append(extra);
  }
  const groupTable=summaryTableColumns(make('table'),view.length);
@@ -620,7 +620,7 @@ function drawSection(section,cache,matrix,from,to,view){
   if(c.group&&view[i-1]?.group===c.group)return;
   renderGroup(groupRow.insertCell(),c,view);
  });
- if(view.some(c=>!nonAlpha(c))){
+ if(view.some(c=>!nonAlpha(c)||c.model==='NXR')){
  const etdRow=groupTable.insertRow();etdRow.className='summary-etd-row';etdRow.insertCell().textContent='ETD / Lead time';
  for(let i=0;i<view.length;){
   const car=view[i],cell=etdRow.insertCell();let span=1;
@@ -687,7 +687,7 @@ function drawSection(section,cache,matrix,from,to,view){
     if(sharedQty){cell.colSpan=view.filter(c=>c.group===car.group).length;const layout=bankLayout(car.group,car.group.mode);cell.textContent=(layout?layout.count+' hộp / '+layout.total+' thang / tầng':'1 hộp / 2 thang / tầng')+' · '+groupLabel(car);return}
     if(!item){cell.textContent=section==='V'&&el('no-feature-description').checked?(el('only-vi').checked?'Không cung cấp (Not provide)':'Không cung cấp'):'—';cell.title='Không áp dụng hoặc không có trường tương ứng';cell.classList.add('empty-slot');return}
     if(item.key==='NX_SHARED_HOISTWAY'){
-     const box=make('input');box.type='checkbox';box.style.cssText='width:16px!important;height:16px!important;min-width:16px!important;min-height:16px!important;max-width:16px!important;max-height:16px!important;padding:0!important';box.checked=item.value==='1';box.setAttribute('aria-label',car.name+' · '+displayTitle);box.title=box.checked?'Hố thông':'Hố đơn — AH/BH theo GS52 giảm ồn';box.onchange=async()=>{const main=document.querySelector('main');main.inert=true;try{await request(car,'set',{section:'II',key:item.key,value:box.checked?'1':'0'});status(car.name+' · Đã đổi loại hố thang; AH/BH được cập nhật.')}catch(e){status(e.message)}finally{await refresh();main.inert=false}};cell.append(box);return;
+     const box=make('input');box.type='checkbox';box.style.cssText='width:16px!important;height:16px!important;min-width:16px!important;min-height:16px!important;max-width:16px!important;max-height:16px!important;padding:0!important';box.checked=item.value==='1';box.setAttribute('aria-label',car.name+' · '+displayTitle);box.title=box.checked?'Hố thông':('Hố đơn — AH/BH giảm ồn '+(car.model==='NXR'?'GS5R3 / GR-C6503':'GS52'));box.onchange=async()=>{const main=document.querySelector('main');main.inert=true;try{await request(car,'set',{section:'II',key:item.key,value:box.checked?'1':'0'});status(car.name+' · Đã đổi loại hố thang; AH/BH được cập nhật.')}catch(e){status(e.message)}finally{await refresh();main.inert=false}};cell.append(box);return;
     }
     const input=make(item.options?'select':'input');
     if(item.key==='D11'){input.type='number';input.min='1';input.step='1'}
@@ -718,11 +718,11 @@ function drawSection(section,cache,matrix,from,to,view){
     syncMaster();
    }
    // Construction note: one independent tick per elevator, immediately below BH.
-   if(section==='II'&&view.some(c=>c.model!=='NX')&&(f.semantic==='K19_CarBH'||/^BH\s*[-–—]/i.test(displayTitle))){
+   if(section==='II'&&view.some(c=>!['NX','NXR'].includes(c.model))&&(f.semantic==='K19_CarBH'||/^BH\s*[-–—]/i.test(displayTitle))){
     const note=table.insertRow();note.className='hoistway-partition-row';
     note.insertCell().textContent='Bổ sung dầm/ lưới ngăn cách giữa các thang';
     for(const car of view){
-     const td=note.insertCell();if(car.model==='NX'){td.textContent='—';continue;}const box=make('input');box.type='checkbox';box.checked=car.hoistwayPartition===true;
+     const td=note.insertCell();if(['NX','NXR'].includes(car.model)){td.textContent='—';continue;}const box=make('input');box.type='checkbox';box.checked=car.hoistwayPartition===true;
      box.setAttribute('aria-label','Bổ sung dầm/ lưới ngăn cách giữa các thang · '+car.name);
      box.onchange=()=>{car.hoistwayPartition=box.checked;status(car.name+' · Đã cập nhật ghi chú giếng thang');};td.append(box);
     }
@@ -1045,8 +1045,8 @@ function checkPopup(title,failures=[],canExport=false){
    body.append(node);
   }
  }
- for(const c of cars.filter(c=>c.model==='NX'&&c.nxNotice&&!c.nxNotice.blocked)){const note=make('p',c.name+' · '+c.nxNotice.message);note.style.cssText='color:#81521d;font-weight:600';body.append(note);}
- if(canExport)for(const c of cars.filter(c=>c.specialSize)){const note=make('p',c.name+' · '+([c.specialSize.tiNo?'T/I No.: '+c.specialSize.tiNo:'',c.specialSize.specialPrice?'Special price list: '+c.specialSize.specialPrice:''].filter(Boolean).join(' · '))+((c.model==='NX'||c.specialSize.copOnly)&&!c.specialSize.tiNo?'':' — Cần xác nhận nhà máy.'));note.style.color='#81521d';body.append(note);}
+ for(const c of cars.filter(c=>['NX','NXR'].includes(c.model)&&c.nxNotice&&!c.nxNotice.blocked)){const note=make('p',c.name+' · '+c.nxNotice.message);note.style.cssText='color:#81521d;font-weight:600';body.append(note);}
+ if(canExport)for(const c of cars.filter(c=>c.specialSize)){const note=make('p',c.name+' · '+([c.specialSize.tiNo?'T/I No.: '+c.specialSize.tiNo:'',c.specialSize.specialPrice?'Special price list: '+c.specialSize.specialPrice:''].filter(Boolean).join(' · '))+((['NX','NXR'].includes(c.model)||c.specialSize.copOnly)&&!c.specialSize.tiNo?'':' — Cần xác nhận nhà máy.'));note.style.color='#81521d';body.append(note);}
  if(canExport)body.append(make('p',cars.map(c=>c.name).join(' · ')+' · '+(el('only-vi').checked?'Song ngữ Anh – Việt':'Tiếng Việt')+(el('export-tech-details').checked?' · Có trích xuất chi tiết':'')+(el('no-feature-description').checked?' · Không diễn giải tính năng':'')+(el('summary-unmerge').checked?' · Unmerge':'')+' · A3 ngang · Chọn định dạng xuất'));
  if(canExport){const label=make('label');label.style.display='block';const check=make('input');check.type='checkbox';check.id='r122-design-export';check.checked=true;label.append(check,document.createTextNode(' Xuất kèm phối cảnh thiết kế (PDF)'));const {wrap,select:floor}=window.SPEC_GRANITE.picker('r122-design-floor');body.append(label,wrap);check.onchange=()=>floor.disabled=!check.checked;}
  if(canExport||failures.some(f=>cars.includes(f.car)))appendLeadTimeResults(body);
@@ -1130,11 +1130,11 @@ async function run(format){
   if(!dialog.open)return;
   draw();
   if(failures.length){window.SPEC_PDF_PREVIEW.close(preview);await reportErrors(failures);main.inert=false;await checkPopup('Check Spec · Cần sửa lỗi',failures);return}
-  status((cars.some(c=>c.model==='NX')?'Kiểm tra Spec NEXWAY-S · ':'Check Spec đạt · ')+cars.map(c=>c.name).join(', '));
-  const choice=await checkPopup((cars.some(c=>c.model==='NX')?'Kiểm tra Spec NEXWAY-S':'Check Spec đạt'+(cars.some(c=>c.specialSize)?' để lập spec (cần xác nhận nhà máy)':''))+' · '+cars.length+' cột thang',[],true);
+  status((cars.some(c=>['NX','NXR'].includes(c.model))?'Kiểm tra Spec NEXWAY-S · ':'Check Spec đạt · ')+cars.map(c=>c.name).join(', '));
+  const choice=await checkPopup((cars.some(c=>['NX','NXR'].includes(c.model))?'Kiểm tra Spec NEXWAY-S':'Check Spec đạt'+(cars.some(c=>c.specialSize)?' để lập spec (cần xác nhận nhà máy)':''))+' · '+cars.length+' cột thang',[],true);
   if(!['xlsx','pdf','po'].includes(choice))return;
   if(choice==='po'){
-   if(cars.some(c=>!['MR','MRL'].includes(c.model)||nonAlpha(c)))throw Error('Main spec PO chỉ áp dụng 2 model Alpha; không được trộn FIT/Non Alpha.');
+   if(cars.some(c=>c.model!=='NXR'&&(!['MR','MRL'].includes(c.model)||nonAlpha(c))))throw Error('Main spec PO: MR/MRL Alpha hoặc NEXWAY-S Package R.');
    const drafts=[];
    for(const car of cars){
     let banks=[];
@@ -1163,8 +1163,8 @@ async function run(format){
   format=choice;const orientation='landscape';const paper='A3 ngang';
 
   for(const car of cars){
-   const controlKey=control(car),model=car.model==='NX'?'MR':car.model;
-   try{book.push({bankLabel:!car.group&&internalBanks([car],groupFields.get(car)?.find(f=>f.key===controlKey)?.value)?internalLabel(car,parseInt(groupFields.get(car).find(f=>f.key===controlKey).value,10),columnCount(car)):'',onlyVi:!el('only-vi').checked,noFeatureDescription:el('no-feature-description').checked,unmerge:el('summary-unmerge').checked,orientation,model,standard:groupFields.get(car)?.find(f=>f.key==='D26'||f.sourceCell==='D26')?.value,speed:groupFields.get(car)?.find(f=>f.key==='D17'||f.sourceCell==='D17')?.value,operation:groupFields.get(car)?.find(f=>f.key===controlKey)?.value,name:car.name,hoistwayPartition:car.model!=='NX'&&car.hoistwayPartition===true,ownerFlooring:car.ownerFlooring===true,groupLabel:car.group?groupLabel(car,c=>Number(groupFields.get(c)?.find(f=>f.key==='D11')?.value)):'',commercialExpanded:commercialExpanded||cars.some(c=>c.specialSize),commercial:commercialValues(car),location:car.location.text,locationId:locationId(car),hasLocations:cars.some(c=>c.location.text),groupId:car.group?cars.indexOf(car.group[0]):null,servedFloors:groupFields.get(car)?.find(f=>f.key===floors(car)||f.sourceCell===floors(car))?.value,stopCount:Number(groupFields.get(car)?.find(f=>f.key===stops(car))?.value),liftCount:Number(groupFields.get(car)?.find(f=>f.key==='D11')?.value),twoGate:groupFields.get(car)?.some(f=>f.key==='D19_FRONT')||false,rows:await request(car,'pairRows',{includeTechDetails:el('export-tech-details').checked})})}
+   const controlKey=control(car),model=['NX','NXR'].includes(car.model)?'MR':car.model;
+   try{book.push({bankLabel:!car.group&&internalBanks([car],groupFields.get(car)?.find(f=>f.key===controlKey)?.value)?internalLabel(car,parseInt(groupFields.get(car).find(f=>f.key===controlKey).value,10),columnCount(car)):'',onlyVi:!el('only-vi').checked,noFeatureDescription:el('no-feature-description').checked,unmerge:el('summary-unmerge').checked,orientation,model,standard:groupFields.get(car)?.find(f=>f.key==='D26'||f.sourceCell==='D26')?.value,speed:groupFields.get(car)?.find(f=>f.key==='D17'||f.sourceCell==='D17')?.value,operation:groupFields.get(car)?.find(f=>f.key===controlKey)?.value,name:car.name,hoistwayPartition:!['NX','NXR'].includes(car.model)&&car.hoistwayPartition===true,ownerFlooring:car.ownerFlooring===true,groupLabel:car.group?groupLabel(car,c=>Number(groupFields.get(c)?.find(f=>f.key==='D11')?.value)):'',commercialExpanded:commercialExpanded||cars.some(c=>c.specialSize),commercial:commercialValues(car),location:car.location.text,locationId:locationId(car),hasLocations:cars.some(c=>c.location.text),groupId:car.group?cars.indexOf(car.group[0]):null,servedFloors:groupFields.get(car)?.find(f=>f.key===floors(car)||f.sourceCell===floors(car))?.value,stopCount:Number(groupFields.get(car)?.find(f=>f.key===stops(car))?.value),liftCount:Number(groupFields.get(car)?.find(f=>f.key==='D11')?.value),twoGate:groupFields.get(car)?.some(f=>f.key==='D19_FRONT')||false,rows:await request(car,'pairRows',{includeTechDetails:el('export-tech-details').checked})})}
    catch(e){failures.push({car,errors:[e.message]})}
   }
   if(failures.length){window.SPEC_PDF_PREVIEW.close(preview);await reportErrors(failures);main.inert=false;await checkPopup('Check Spec · Cần sửa lỗi',failures);return}
@@ -1216,7 +1216,7 @@ function summaryDraftGroups(){
 }
 function validateSummaryDraft(d){
  const invalid=()=>{throw Error('File chưa đúng định dạng bản nhập Spec Summary.')};
- if(!d||d.format!=='SpecWebTool.summary'||d.version!==1||!['MR','MRL','NX'].includes(d.model)||
+ if(!d||d.format!=='SpecWebTool.summary'||d.version!==1||!['MR','MRL','NX','NXR'].includes(d.model)||
   !Array.isArray(d.cars)||!d.cars.length||d.cars.length>8||!Array.isArray(d.groups)||!Array.isArray(d.project)||
   !d.project.every(x=>Array.isArray(x)&&['C7','C8'].includes(x[0])&&typeof x[1]==='string')||
   !d.cars.every(c=>c&&typeof c.name==='string'&&c.name.trim()&&['MR','MRL'].includes(c.input?.model))||
@@ -1235,7 +1235,7 @@ function validateSummaryDraft(d){
   if(!g||! /^(?:2C-2BC|[2-4]C-AI22|[3-8]C-(?:SAI-2200C|AI2200C))$/.test(g.mode)||
      !Array.isArray(g.members)||g.members.length<2||g.members.length>parseInt(g.mode))invalid();
   for(const i of g.members){if(!Number.isInteger(i)||!d.cars[i]||used.has(i))invalid();used.add(i)}
-  const gm=d.cars[g.members[0]].input.model,na=String(d.cars[g.members[0]].input.values?.SPECIAL_NON_ALPHA)==='1';if(g.members.some(i=>d.cars[i].input.model!==gm||Boolean(d.cars[i].input.values?.NEXWAY_S)!==Boolean(d.cars[g.members[0]].input.values?.NEXWAY_S)||(String(d.cars[i].input.values?.SPECIAL_NON_ALPHA)==='1')!==na)||(!na&&(gm==='MR'?g.mode!=='2C-2BC':!['2C-2BC','3C-SAI-2200C','4C-SAI-2200C'].includes(g.mode))))invalid();
+  const gm=d.cars[g.members[0]].input.model,na=String(d.cars[g.members[0]].input.values?.SPECIAL_NON_ALPHA)==='1';if(g.members.some(i=>d.cars[i].input.model!==gm||String(d.cars[i].input.values?.NEXWAY_R||'0')!==String(d.cars[g.members[0]].input.values?.NEXWAY_R||'0')||Boolean(d.cars[i].input.values?.NEXWAY_S)!==Boolean(d.cars[g.members[0]].input.values?.NEXWAY_S)||(String(d.cars[i].input.values?.SPECIAL_NON_ALPHA)==='1')!==na)||(!na&&(gm==='MR'?g.mode!=='2C-2BC':!['2C-2BC','3C-SAI-2200C','4C-SAI-2200C'].includes(g.mode))))invalid();
  }
 }
 async function saveSummaryDraft(){
@@ -1255,7 +1255,7 @@ async function openSummaryDraft(file){
   const originalCount=cars.length;
   const nameKey=String(d.values.C8||d.values.C9||'').trim();
   let name=nameKey||'P'+(created+1);const base=name;let n=2;while(cars.some(c=>c.name===name))name=base+'-'+n++;
-  const car=createFrame(name,d.values.NEXWAY_S==='1'?'NX':d.model);
+  const car=createFrame(name,d.values.NEXWAY_R==='1'?'NXR':d.values.NEXWAY_S==='1'?'NX':d.model);
   try{
    await request(car,'openDraft',d);
    for(const [key,value] of project)await request(car,'set',{section:'P',key,value});
@@ -1269,7 +1269,7 @@ async function openSummaryDraft(file){
  const next=[];
  try{
   for(const c of d.cars){
-   const car=createFrame(c.name,c.input.values?.NEXWAY_S==='1'?'NX':c.input.model);car.commercial=commercialValues(c);car.hoistwayPartition=c.hoistwayPartition===true;car.ownerFlooring=c.ownerFlooring===true;next.push(car);await request(car,'openDraft',c.input);
+   const car=createFrame(c.name,c.input.values?.NEXWAY_R==='1'?'NXR':c.input.values?.NEXWAY_S==='1'?'NX':c.input.model);car.commercial=commercialValues(c);car.hoistwayPartition=c.hoistwayPartition===true;car.ownerFlooring=c.ownerFlooring===true;next.push(car);await request(car,'openDraft',c.input);
    for(const [key,value] of d.project)await request(car,'set',{section:'P',key,value});
   }
   restoreLocations(next,d.cars);

@@ -58,7 +58,7 @@ function alphaPackageAssessment(){
   return save(true);
  }catch(e){return save(false);}
 }
-const requestedNX=new URLSearchParams(location.search).get('nexway')==='1'||new URLSearchParams(location.search).get('model')==='NX';
+const requestedNX=new URLSearchParams(location.search).get('nexway')==='1'||['NX','NXR'].includes(new URLSearchParams(location.search).get('model'));
 window.addEventListener('message',async event=>{
  const data=event.data;
  if(window.parent===window||event.source!==window.parent||data?.channel!=='multi-spec')return;
@@ -68,10 +68,10 @@ window.addEventListener('message',async event=>{
   // Enforce the URL model on every request (including after reset/draft reload).
   if(requestedNX&&(!nexwayActive()||!nxInitialized))nxEnable();
   if(data.action==='initModel'){
-   const actual=nexwayActive()?'NX':$('model').value;
+   const actual=nexwayActive()?(nxIsR()?'NXR':'NX'):$('model').value;
    if(data.payload?.model!==actual)throw Error('Model form không khớp: '+actual);
-   if(actual==='NX'&&!nonAlphaActive())throw Error('NEXWAY-S phải là Non Alpha');
-   reply.result={model:actual,nonAlpha:nonAlphaActive(),regulation:actual==='NX'?'EN81-1':null};
+   if(['NX','NXR'].includes(actual)&&!nonAlphaActive())throw Error('NEXWAY-S phải là Non Alpha');
+   reply.result={model:actual,nonAlpha:nonAlphaActive(),regulation:actual==='NXR'?(changes.NX_R_REGULATION||'MELCO std.'):actual==='NX'?'EN81-1':null};
   }else if(data.action==='draft'){reply.result=singleDraft();
   }else if(data.action==='draftName'){reply.result=singleDraftName(data.payload);
   }else if(data.action==='openDraft'){checkSingleDraft(data.payload);restoreSingleDraft(data.payload);reply.result=true;
@@ -176,7 +176,7 @@ window.addEventListener('message',async event=>{
       const f=result.find(x=>x.key===key);if(f){f.title=title;f.locked=!(nexwayActive()&&nxSideDrop3Rule(nxStudyParams())?.blocked===false);f.semantic=key==='D24'?'common:car-rail':'common:cwt-rail';}
      }
      if(nexwayActive()){const rule=nxSideDrop3Rule(nxStudyParams()),drop=result.find(f=>f.key==='D22');if(drop&&rule)drop.nxNotice=rule;}
-     result.push({key:'ui:mr-standard-regulation',sourceCell:'',semantic:'common:regulation',title:'Tiêu chuẩn (Regulation)',searchText:'Tiêu chuẩn Regulation',group:'Thông số',value:nexwayActive()?'EN81-1':'Mitsubishi Standard',locked:true,options:nexwayActive()?[['EN81-1','EN81-1']]:[['Mitsubishi Standard','Mitsubishi Standard']]});
+     result.push({key:'ui:mr-standard-regulation',sourceCell:'',semantic:'common:regulation',title:'Tiêu chuẩn (Regulation)',searchText:'Tiêu chuẩn Regulation',group:'Thông số',value:nexwayActive()&&nxIsR()?(changes.NX_R_REGULATION||'MELCO std.'):nexwayActive()?'EN81-1':'Mitsubishi Standard',locked:!(nexwayActive()&&nxIsR()),options:nexwayActive()&&nxIsR()?[['MELCO std.','Mitsubishi Standard (MELCO)'],['EN81-20','EN81-20/50']]:nexwayActive()?[['EN81-1','EN81-1']]:[['Mitsubishi Standard','Mitsubishi Standard']]});
     }else{
      const regulation=result.find(f=>f.key==='D26');
      if(regulation)regulation.semantic='common:regulation';
@@ -202,6 +202,7 @@ window.addEventListener('message',async event=>{
    if(data.payload.section==='P'&&['C7','C8'].includes(key)){
     applyValue(key,value);changes[key]=String(value??'');invalidateCheck();reply.result=true;event.source.postMessage(reply,'*');return;
    }
+   if(key==='ui:mr-standard-regulation'&&nxIsR()){if(!['MELCO std.','EN81-20'].includes(value))throw Error('Regulation không hợp lệ');changes.NX_R_REGULATION=value;syncDropdownOptions();renderFeatures();nxRefresh();invalidateCheck();reply.result=true;event.source.postMessage(reply,'*');return;}
    if(key==='NX_SHARED_HOISTWAY'){if(!nexwayActive()||!['0','1'].includes(value))throw Error('Chỉ áp dụng cho NEXWAY-S');nxSetSharedHoistway(value==='1');reply.result=true;event.source.postMessage(reply,'*');return;}
    const feature=data.payload.section==='V'?sourceFeatureRows().find(f=>f.cell===key):null;
    if(feature&&activeFeatureTable!==feature.table){activeFeatureTable=feature.table;renderFeatures()}
@@ -216,7 +217,7 @@ window.addEventListener('message',async event=>{
    finally{if(data.payload.mirrorPiv){hallManualSelections=previous;previous.add(key)}}
    reply.result=true;
   }else if(data.action==='leadTime'){
-   reply.result=nonAlphaActive()?null:$('model').value==='MRL'?calculateMRLLeadTime():calculateMRLeadTime();
+   reply.result=nxIsR()?nxRLeadTime():nonAlphaActive()?null:$('model').value==='MRL'?calculateMRLLeadTime():calculateMRLeadTime();
   }else if(data.action==='validate'){window.__lastCheck=null;
    const messages=runCheckSpec(),issues=window.__lastCheck?.errors;
    reply.result=issues?.length?orderedCheckErrors(issues).map(e=>({message:e.message||'Vui lòng kiểm tra thông số.',cell:e.cell||''})):messages.map(message=>({message,cell:''}));
