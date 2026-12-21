@@ -6030,7 +6030,7 @@ function makeDraft(v,meta={}){
  }
  else if(melco){fout.push('MBS-2D','Safety switch for Governor Tension Sheave','Lazy-side door close confirmation sw. (Hall)','Governor type based on EN81-20','Safety gear based on EN81-20');featureAudit.poNote=ROOT.SPEC_EXPORT?.melcoPONoteLines?.(speed)||[];}
  // NEW PO 131: standard features still required in ordering specification.
- const expected=bed?['DKO-TB','HE-B','EXCL','EXCL-C']:!mr?[...(Number(stops)>=3?['FCC-P']:[]),...(Number(stops)>=6?['FCC-A']:[]),...(melco?['MBS-2D']:[])]:[];
+ const expected=bed?(meta.bedRequiredFeatures??['DKO-TB','HE-B','EXCL','EXCL-C']):!mr?[...(Number(stops)>=3?['FCC-P']:[]),...(Number(stops)>=6?['FCC-A']:[]),...(melco?['MBS-2D']:[])]:[];
  const absent=expected.filter(code=>!fout.includes(code));
  if(absent.length)blocked.push('NEW PO 131/144: Tính năng bắt buộc chưa có trong XLS: '+absent.join(', ')+'. Kiểm tra Input/Check Spec và xuất lại; Word không tự thêm.');
 

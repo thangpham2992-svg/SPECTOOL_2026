@@ -1184,6 +1184,9 @@ function mrlCeilingHeightTransition(previous,next,value){
 // Display the rated duration without changing the legacy workbook lookup key.
 function fireOptionLabel(value){return value==='EN81-58(II)'?'EN81-58(II) E120':value;}
 function workbookChoices(field,engine=null){
+ // User-confirmed additional use category for MR/MRL (including NEXWAY).
+ if(field.cell==='D12'&&['MR','MRL'].includes($('model').value))
+  return [...new Set([...(field.options||[]),'Tải cáng (BED)'])];
  const floor=String(field.name||'').match(/^K36_PIH_PID(TopFloor|MainFloor|OtherFloor)$/)?.[1];
  if(nonAlphaActive()&&floor){const model=$('model').value,main=floor==='MainFloor',jamb=String(currentValue(model==='MR'?(main?'D74':'D75'):(main?'D71':'D72')));if(['E-212','E-312'].includes(jamb)){const piv=current.fields.find(f=>f.name==='K36_PIV'+floor);if(model==='MRL'&&piv&&hallCodeBody(currentValue(piv.cell)))return ['Not supplied'];return ['Not supplied','PIH-C117',...(model==='MR'?['PID-D415','PID-D417']:['PID-D455','PID-D457'])];}}
  const mr=mrSpecialChoices(field);if(mr!==null)return mr;
@@ -1785,6 +1788,7 @@ function row(field,displayName='',compact=false){
  input.addEventListener('change',()=>{
    const previousValue=currentValue(field.cell);
    changes[field.cell]=input.value;input.classList.add('dirty');
+   if(field.cell==='D12'&&input.value==='Tải cáng (BED)')applyBedUseDefaults();
    if(mrSpecialActive()&&field.cell==='D59'&&input.value==='Special flooring'&&previousValue!==input.value)applyValue('D60','');
    if(specialActive()&&field.cell==='D55'&&input.value==='Special flooring'&&previousValue!==input.value)applyValue('D56','');
    if(!specialActive()&&$('model').value==='MRL'&&field.cell==='D41'&&String(previousValue)!==String(input.value)){
@@ -2135,6 +2139,59 @@ function refreshMRLOverheadMinimum(adjustIfBelow=false){
 }
 // v5.8.75: factory-requested defaults for NEXIEZ-MR hospital-bed models.
 const BED_DEFAULT_FEATURES=new Set(['DKO-TB','HE-B','EXCL','EXCLC']);
+// Select only the codes authorized for this model, package and controller.
+// EXCL-C and EXCLC are alternate spellings of the same feature, not two options.
+function bedUseFeatureRows(){
+ const model=$('model').value,ctl=String(currentValue(model==='MR'?'D21':'D22')),db=workbookEngineData(),v52=window.SPEC_V52_FEATURES;
+ const eng=db&&window.SpecExcelSourceEngine?new window.SpecExcelSourceEngine.SourceEngine(db,changes):null;
+ const key=f=>String(v52?.canonical(f.code)||f.code).toUpperCase().replace(/^EXCL-C$/,'EXCLC');
+ const allowed=sourceFeatureRows().filter(f=>{
+  const code=key(f);if(!BED_DEFAULT_FEATURES.has(code))return false;
+  const source=v52?.status(model,f.code,ctl,db);
+  let rule=specialActive()?specialFeatureStatus(code):mrSpecialActive()?mrNAFeatureRule(code,ctl):null;
+  if(mrSpecialActive()&&!nexwayActive()&&rule==='X'&&['A','S'].includes(source))rule=source;
+  const raw=f.virtual?null:eng?.safe('SpecForm','E'+f.cell.slice(1));
+  return ['A','S','D'].includes(String(rule??source??(raw?.ok?raw.value:f.option)).trim().toUpperCase());
+ });
+ const codes=new Set(allowed.map(key)),seen=new Set();
+ return allowed.filter(f=>{const code=key(f);if(seen.has(code)||code==='HE-B'&&!(codes.has('DKO-TB')&&codes.has('EXCL')))return false;seen.add(code);return true;});
+}
+// BED: three handrails on three walls, preserving an already selected type.
+// Two-gate cars and observation layouts retain their actual allowed locations.
+function applyBedHandrailDefaults(){
+ const model=$('model').value;if(!['MR','MRL'].includes(model))return;
+ const mr=model==='MR',type=mr?'D67':'D64',qty=mr?'D68':'D65';
+ if(/2G$/.test(String(currentValue(mr?'D20':'D16'))))return;
+ const typeField=current.fields.find(f=>f.cell===type),qtyField=current.fields.find(f=>f.cell===qty);
+ if(!typeField||!qtyField)return;
+ const types=workbookChoices(typeField).map(String),old=String(currentValue(type));
+ const available=v=>types.includes(v)&&! /^(?:no|not supplied|without)$/i.test(v);
+ const preferred=mr?(isMRBedCapacity()?'YH-56S (SUS304)':'YH-59S (SUS304)'):'YH-57S (SUS304)';
+ const next=available(old)?old:[preferred,String(typeField.value??''),...types].find(v=>available(v)&&!/^By local$/i.test(v));
+ if(!next)return;
+ if(next!==old)applyValue(type,next);
+ if(workbookChoices(qtyField).map(String).includes('3 pcs on 3 walls'))applyValue(qty,'3 pcs on 3 walls');
+ else if(next!==old)applyValue(type,old);
+}
+function applyBedUseDefaults(){
+ const model=$('model').value;if(!['MR','MRL'].includes(model))return;
+ const mr=model==='MR',location=mr?'D64':'D60',body=mr?'D65':'D61';
+ applyValue(location,'Side');
+ const field=current.fields.find(f=>f.cell===body);
+ const opts=(field?workbookChoices(field):[]).map(String);
+ const old=String(currentValue(body));
+ // MR stores the numeric body separately; the Side position adds N in export.
+ // MRL stores the full N-series code. Keep an equivalent N option if available.
+ const allowed=opts.filter(v=>mr?/^(?:710|720|730|711|721|715|725|229S3)$/.test(v):/^N\d/.test(v));
+ const equivalent=mr?old:old.replace(/^[CMDP]/,'N');
+ const preferred=allowed.includes(equivalent)?equivalent:allowed.includes(mr?'710':'N1010E')?(mr?'710':'N1010E'):allowed[0];
+ if(preferred)applyValue(body,preferred);
+ // No fabricated COP code when the selected family has no N variant;
+ // existing Check Spec reports incompatible configurations.
+ applyBedHandrailDefaults();
+ for(const f of bedUseFeatureRows()){changes[f.cell]='1';featureTouched.add(f.cell);}
+ renderFeatures();
+}
 function isMRBedCapacity(value=String(currentValue('D13'))){
  return $('model').value==='MR'&&/^B(?:750|1000)-2S(?:\s|\(|$)/i.test(String(value));
 }
@@ -4350,7 +4407,7 @@ function poDraftSnapshot(meta={}){
  if(!mr&&window.SPEC_HALL_LANTERN)for(const [key,scope] of [['HL_TOP','top floor'],['HL_MAIN','main floor'],['HL_OTHER','other floors']]){
   const h=window.SPEC_HALL_LANTERN,choice=h.selection(changes,key),desc=choice!==h.none&&h.exportDescription(choice);if(desc?.en)lanterns.push({description:desc.en,scope});
  }
- return window.SPEC_PO.makeDraft(values,{model,nonAlpha:false,packageR:nxIsR(),seriesName:nxIsR()?e.cells.C13:undefined,regulation:nxIsR()?e.cells.C34:undefined,ti:nxIsR()?nxCommercialSpecialSize(mrSpecialResult())?.tiNo:undefined,features:e.poVisibleFeatures,removedFeatures:e.removedFeatures,itp:currentValue(itpCell()),rails,cop,copGrade,ceilingGrade:window.SPEC_EXPORT.ceilingMaterialGrade(model,values[mr?'D45':'D41'],values[mr?'D46':'D42'],full),ownerFlooring,ownerFloorWeight:computedFlooringWeight(),twoGate:e.twoGate,jambDepths:e.jambDepths,lanterns,hallMaterials,carSill,emergencyFloor:changes[window.SPEC_EMER_DOOR?.floorKey],emergencyExit:window.SPEC_CEILING_EXIT?.sized(model,values[mr?'D45':'D41'])?'Provided on the ceiling 500x700 mm; telescopic ladder supplied locally':undefined,automaticOperation:e.automaticOperation,...meta});
+ return window.SPEC_PO.makeDraft(values,{model,bedRequiredFeatures:String(currentValue('D12'))==='Tải cáng (BED)'?bedUseFeatureRows().map(f=>f.code==='EXCLC'?'EXCL-C':f.code):undefined,nonAlpha:false,packageR:nxIsR(),seriesName:nxIsR()?e.cells.C13:undefined,regulation:nxIsR()?e.cells.C34:undefined,ti:nxIsR()?nxCommercialSpecialSize(mrSpecialResult())?.tiNo:undefined,features:e.poVisibleFeatures,removedFeatures:e.removedFeatures,itp:currentValue(itpCell()),rails,cop,copGrade,ceilingGrade:window.SPEC_EXPORT.ceilingMaterialGrade(model,values[mr?'D45':'D41'],values[mr?'D46':'D42'],full),ownerFlooring,ownerFloorWeight:computedFlooringWeight(),twoGate:e.twoGate,jambDepths:e.jambDepths,lanterns,hallMaterials,carSill,emergencyFloor:changes[window.SPEC_EMER_DOOR?.floorKey],emergencyExit:window.SPEC_CEILING_EXIT?.sized(model,values[mr?'D45':'D41'])?'Provided on the ceiling 500x700 mm; telescopic ladder supplied locally':undefined,automaticOperation:e.automaticOperation,...meta});
 }
 async function exportMainSpecPO(){
  try{if(nonAlphaActive())throw Error('Main spec PO chỉ áp dụng Alpha.');if(!canExportBriefly())return;
