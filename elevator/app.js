@@ -434,7 +434,7 @@ function refreshCalculatedOutputs(){
  }
 
  if(model==='MRL'){
-  const rails=window.SPEC_EXPORT?.mrlGuideRails(...['D13','D17','D35','D26','D24'].map(currentValue));
+  const rails=window.SPEC_EXPORT?.mrlGuideRails(...['D13','D17','D35','D26','D24'].map(currentValue),specialActive()?(specialResult()||null):undefined);
   for(const [id,value] of [['mrl-car-rail',rails?.car],['mrl-cwt-rail',rails?.cwt]]){const el=$(id);if(el)el.value=value||'Mitsubishi Standard';}
  }
  if(model==='MR'){
@@ -1191,11 +1191,9 @@ function workbookChoices(field,engine=null){
  // are reported by SPEC_NY40_RULES.validate, rather than silently overwritten.
  if($('model').value==='MRL'&&window.SPEC_NY40_RULES?.allowedLocations(String(currentValue('D14')))
     &&['K26_CarFrontFinish','K25_CarTransomFinish','K27_Kickplate'].includes(field.name))list=['SUS-HL'];
- // Car wall is the master material for the transom panel in both MR and MRL.
- // Preserve factory restrictions (e.g. NY-40 SUS-HL): if the wall material is
- // not in the allowed Transom list, keep the actual allowed list and let
- // Check Spec flag the incompatible wall/transom combination.
- if(field.name==='K25_CarTransomFinish'){
+ // Apply material matching only where the existing model/package/NY-40 rule requires it.
+ // Ordinary MRL Alpha retains the full independently eligible transom list.
+ if(field.name==='K25_CarTransomFinish'&&window.SPEC_MATCH_CABIN_FINISHES($('model').value,nonAlphaActive(),currentValue('D14'))){
   const wall=String(currentValue($('model').value==='MR'?'D47':'D43')||'').trim();
   if(wall&&list.some(x=>String(x).trim()===wall))list=[wall];
  }
@@ -1762,7 +1760,7 @@ function row(field,displayName='',compact=false){
    // Material-only sync: changing Car wall also sets Transom material, if that
    // value is available under the current factory / observation restrictions.
    // Paint color and PPS pattern remain independent selections.
-   if(field.name==='K23_WallFinish'){
+   if(field.name==='K23_WallFinish'&&window.SPEC_MATCH_CABIN_FINISHES($('model').value,nonAlphaActive(),currentValue('D14'))){
     const transom=current.fields.find(x=>x.name==='K25_CarTransomFinish');
     if(transom){
      const allowed=workbookChoices(transom);

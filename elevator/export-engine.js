@@ -46,7 +46,13 @@
    return {car:kg>=1150?'T89/B':'T75-3/B',cwt:kg>=1150||bed1000?'5K':'3K'};
  }
  // R141: MELCO std, wall/column fixing, without CWT safety. D-AA-9960.R1-E p2; D-AA-9961.R1-E p1.
- function mrlGuideRails(carCode,speed,travel,regulation,safety){
+ function mrlGuideRails(carCode,speed,travel,regulation,safety,study){
+   // Non-Alpha uses the actual G11L1 Special calculation (including safety gear).
+   // Undefined means Alpha; a failed Non-Alpha calculation must never use Alpha rails.
+   if(study!==undefined){
+     const car=study?.details?.CarGuideRail,cwt=study?.details?.CwtGuideRail;
+     return study?.ok&&car&&cwt?{car,cwt}:null;
+   }
    const code=String(carCode||'').trim().toUpperCase();
    const match=/^P0?(6|8|11|13[WD]|17[WD]|18|21[WD]|24)-(CO|2S)\s*\((\d+)\s*KG\)/.exec(code);
    if(!match||String(regulation).trim()!=='Mitsubishi Standard'||!/^(?:Không cung cấp(?: \(Not provided\))?|Not provided|No)$/i.test(String(safety).trim()))return null;
@@ -882,7 +888,8 @@
     put('C13',nx?(String(changes.NEXWAY_R)==='1'?'NEXWAY-S Package R':'NEXWAY-S'):'NEXIEZ-MR');put('C16',nx?`${cap} kg/${persons} người (${cap} kg/${persons} persons)`:`${cap} KG/${persons} người (${cap} KG/${persons} persons)`);
     if(nx||!text(cells.C18).includes('mpm')||!text(cells.C18).includes('m/giây'))put('C18',`${speed} m/phút - ${rate} m/giây\n${speed} mpm - ${rate} m/s`);
     const op=v('D21'),n=+op.match(/^([1-8])C/)?.[1];if(n)put('C24',`${n===1?'Điều khiển đơn':n===2?'Điều khiển đôi':'Điều khiển nhóm '+n+' thang'} ${op}.\n${n===1?'Simplex control':n===2?'Duplex control':'Group '+n+' control'} ${op}.`);
-    if(mrStudy.specialSize)put('C26',String(cells.C26||v('D22'))+'\nKích thước bố trí sơ bộ, cần xác nhận với nhà máy.\n(Layout dimensions are preliminary and subject to factory confirmation.)');
+    // TI remains in internal validation / TI no.; keep the existing note only for non-TI sketch cases.
+    if(mrStudy.specialSize&&validation.status!=='TI'&&!String(mrStudy.specialSize.tiNo||validation.specialSize?.tiNo||'').trim())put('C26',String(cells.C26||v('D22'))+'\nKích thước bố trí sơ bộ, cần xác nhận với nhà máy.\n(Layout dimensions are preliminary and subject to factory confirmation.)');
     put('C27',/^(?:Yes|Có cung cấp|Provided)/i.test(v('D23'))?'Có cung cấp (Provided)':'Không cung cấp (Not provided)');
     put('C29',String(mrStudy.carRail||'').replace(/\/Bc$/i,'/B'));put('C30',String(mrStudy.cwtRail||'').replace(/\/Bc$/i,'/B'));
     if(nx){
@@ -959,7 +966,7 @@
    const fatal=unresolved.filter(e=>!hiddenRows.has(cellRow(e.addr))&&/^[ABC]/.test(e.addr));
    if(fatal.length)throw Error('Công thức Export chưa tính được / Cannot evaluate '+fatal.slice(0,5).map(x=>x.addr+' '+x.error).join(' | '));
    const twoGate=model==='MRL'&&String(eng.safe('SpecForm','D16').value)==='1D-2G'?window.SPEC_TWO_GATE_FLOORS.analyze(changes.D19_FRONT,changes.D19_REAR,changes.D19_ORDER,eng.safe('SpecForm','D18').value):null;
-   return {model,flooringWeight:eng.safe('SpecForm',model==='MR'?'D60':'D56').value,decorationWeight:eng.safe('SpecForm',model==='MR'?'D61':'D57').value,jambDepths,powerFeeder,feeder,twoGate,poHallMaterials,rails:model==='MRL'?mrlGuideRails(...['D13','D17','D35','D26','D24'].map(a=>eng.safe('SpecForm',a).value)):null,cells,hiddenRows,removedFeatures,includedFeatures,sections,hiddenHall,hallLanternExportRows,totalFormulaUnresolved:unresolved.length,fatal,traction:model==='MR'?(nx?{...duty,found:null}:mrStudy?{...duty,found:{motor:feeder?.motor,sheave:/PM(?:F)?0(?:15|21)S/i.test(mrStudy.traction)?500:410,rope:'Ø'+String(mrStudy.rope).replace('x',' × ')}}:mrDutyBySpec(eng)):null,mrlMotor:model==='MRL'?mrlMotorBySpec(eng):null};
+   return {model,flooringWeight:eng.safe('SpecForm',model==='MR'?'D60':'D56').value,decorationWeight:eng.safe('SpecForm',model==='MR'?'D61':'D57').value,jambDepths,powerFeeder,feeder,twoGate,poHallMaterials,rails:model==='MRL'?mrlGuideRails(...['D13','D17','D35','D26','D24'].map(a=>eng.safe('SpecForm',a).value),isSpecial?(validation.mrlStudy||null):undefined):null,cells,hiddenRows,removedFeatures,includedFeatures,sections,hiddenHall,hallLanternExportRows,totalFormulaUnresolved:unresolved.length,fatal,traction:model==='MR'?(nx?{...duty,found:null}:mrStudy?{...duty,found:{motor:feeder?.motor,sheave:/PM(?:F)?0(?:15|21)S/i.test(mrStudy.traction)?500:410,rope:'Ø'+String(mrStudy.rope).replace('x',' × ')}}:mrDutyBySpec(eng)):null,mrlMotor:model==='MRL'?mrlMotorBySpec(eng):null};
  }
  // Material thickness for MR and MRL Version2; applied only when technical export is enabled.
  // Laminated steel sheet corresponds to the PPS column of the supplied material-thickness chart.

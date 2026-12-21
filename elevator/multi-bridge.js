@@ -242,7 +242,7 @@ window.addEventListener('message',async event=>{
     }else{
      const regulation=result.find(f=>f.key==='D26');
      if(regulation)regulation.semantic='common:regulation';
-     const rails=window.SPEC_EXPORT?.mrlGuideRails(...['D13','D17','D35','D26','D24'].map(currentValue));
+     const rails=window.SPEC_EXPORT?.mrlGuideRails(...['D13','D17','D35','D26','D24'].map(currentValue),specialActive()?(specialResult()||null):undefined);
      for(const [key,semantic,title,value] of [['ui:mrl-car-rail','common:car-rail','Thanh dẫn hướng Cabin (CAR Rail)',rails?.car],['ui:mrl-cwt-rail','common:cwt-rail','Thanh dẫn hướng Đối trọng (CWT Rail)',rails?.cwt]])result.push({key,semantic,title,group:'Thông số',value:value||'Mitsubishi Standard',locked:true});
     }
    }

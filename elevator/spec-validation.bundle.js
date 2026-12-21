@@ -380,6 +380,10 @@ window.SPEC_LARGE_WINDOW_SDE=Object.freeze({
  }
 });
 
+// R174.228: only ordinary MRL Version2 Alpha cabins may choose these finishes independently.
+window.SPEC_MATCH_CABIN_FINISHES=(model,nonAlpha,observation)=>
+ model!=='MRL'||nonAlpha||/^NY-?40[A-E]?$/i.test(String(observation??'').trim());
+
 window.SPEC_SOURCE_CHECK=function(model,changes,db){
  window.SPEC_COP_FRONT_RULE.patchDatabase(model,db);
  const Engine=window.SpecExcelSourceEngine?.SourceEngine;
@@ -760,10 +764,9 @@ window.SPEC_SOURCE_CHECK=function(model,changes,db){
      verified.push('MR COP C760/C770/C780: OLHL / EXCL-C exclusivity checked');
    }
  }
- // Both elevator models: car wall and car transom must use the SAME
- // material/finish family. Painting colors and decorative patterns are separate
- // options and are deliberately not compared under this material-only rule.
- {
+ // Keep the legacy material-match rule except for ordinary MRL Alpha cabins.
+ // Independent colors/patterns and each field's own eligibility checks are unchanged.
+ if(window.SPEC_MATCH_CABIN_FINISHES(model,String(changes.SPECIAL_NON_ALPHA)==='1',value('SpecForm','D14').value)){
   const wallAddr=model==='MR'?'D47':'D43';
   const transomAddr=model==='MR'?'D53':'D49';
   const wall=value('SpecForm',wallAddr),transom=value('SpecForm',transomAddr);
