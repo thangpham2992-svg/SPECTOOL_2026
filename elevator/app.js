@@ -175,8 +175,10 @@ function workbookEngineData(){
  window.SPEC_COP_FRONT_RULE?.patchDatabase(model,db);
  return db;
 }
+function bsoAllowed(){return /(?:^|[-Σ])(?:S)?AI-?(?:22|2200C)$/i.test(String(currentValue($('model').value==='MRL'?'D22':'D21')).trim());}
 function sourceFeatureRows(){
- const db=workbookEngineData();if(!db)return xrules().features||[];
+ if($('model').value!=='MRL'&&Object.hasOwn(changes,'MR_NA_FEATURE_22'))changes.MR_NA_FEATURE_22='0';
+ const db=workbookEngineData();if(!db)return (xrules().features||[]).filter(f=>{if($('model').value!=='MRL'&&String(f.code||'').trim().toUpperCase()==='SETS-L'){changes[f.cell]='0';return false;}return true;});
  const fromSource=[];
  for(const [name,t] of Object.entries(db.tables||{})){
   if(!/^TblFeature_/.test(name)||t.sheet!=='SpecForm')continue;
@@ -224,6 +226,17 @@ function sourceFeatureRows(){
  if($('model').value==='MRL') fromSource.push(...(window.SPEC_V52_FEATURES?.virtual('MRL',db)||[]));
  if(specialActive()&&!fromSource.some(f=>f.code==='MELDH'))fromSource.push({table:'TblFeature_Emergency',cell:'NA_MELDH',code:'MELDH',virtual:true,apply:0,option:'A',vi:'Thiết bị cứu hộ tự động công suất cao (MELD-H)',en:'MITSUBISHI Emergency Landing Device – High Capacity',suggestion:'Table 6.2 Rev.R: ắc quy cung cấp tại địa phương; khoảng cách tầng khoảng 40 m trở xuống.'});
  if(mrSpecialActive()){const existing=new Set(fromSource.map(f=>window.SPEC_V52_FEATURES?.canonical(f.code)||f.code));for(const f of MR_NA_FEATURE_EXTRA)if(!existing.has(f.code))fromSource.push({...f});}
+ // EBOPS is optional for Non-Alpha MR/MRL and NEXWAY only.
+ const ebopsAllowed=nonAlphaActive()||nexwayActive();
+ const ebopsDef=MR_NA_FEATURE_EXTRA.find(f=>f.code==='EBOPS');
+ for(let i=fromSource.length-1;i>=0;i--)if(fromSource[i].code==='EBOPS'){
+  if(!ebopsAllowed){changes[fromSource[i].cell]='0';fromSource.splice(i,1);}
+ }
+ if(!ebopsAllowed&&ebopsDef)changes[ebopsDef.cell]='0';
+ if(ebopsAllowed&&ebopsDef&&!fromSource.some(f=>f.code==='EBOPS'))fromSource.push({...ebopsDef});
+ const bso=fromSource.find(f=>f.code==='BSO');
+ if(!bsoAllowed()){if(bso)changes[bso.cell]='0';delete changes.BSO_BANK_COUNT;for(let i=1;i<=3;i++)delete changes['BSO_BANK_'+i];}
+ else if(!bso)fromSource.push({table:'TblFeature_Traffic',cell:'BSO_OPTION',code:'BSO',virtual:true,apply:0,option:'A',vi:'Phân chia nhóm thang',en:'Bank Separation Operation'});
  // Supplemental NSCR-H card-reader contact feature. Keep MR and MRL catalogues independent,
  // but present the requested option directly after NSCR-C in each Operation list.
  // Remove any duplicate supplemental records on repeated model loads.
@@ -250,7 +263,14 @@ function sourceFeatureRows(){
    vi:'Cáp động cấp nguồn cho điều hòa cabin, nằm bên trong giếng thang (hố thang máy).',
    en:'Power supply traveling cable for the elevator car air conditioner, inside the hoistway.',suggestion:'Requires ITV'});
  }
- return (fromSource.length?fromSource:xrules().features||[]).filter(f=>!['MBSS','MBS3'].includes(String(f.code||'').trim().toUpperCase()));
+ return (fromSource.length?fromSource:xrules().features||[]).filter(f=>{
+  const code=String(f.code||'').trim().toUpperCase();
+  if(code==='EBOPS')return ebopsAllowed;
+  if(code==='BSO')return bsoAllowed();
+  if(code==='SETS-L'&&$('model').value!=='MRL'){changes[f.cell]='0';return false;}
+  if(nexwayActive()&&mrNAFeatureRule(code,currentValue('D21'))==='X'){changes[f.cell]='0';featureTouched.delete(f.cell);return false;}
+  return !['MBSS','MBS3'].includes(code);
+ });
 }
 const lockedNames=new Set(['K7_DoorType','K17_CarW','K17_CarD','K18_CarJJ']);
 // MRL: K18_CarJJ is selectable; the capacity row gives a default, not a fixed value.
@@ -793,7 +813,8 @@ function ensureFreeFeatureDefaults(features){
  const v52=window.SPEC_V52_FEATURES;if(!v52)return;
  const db=workbookEngineData();
  for(const f of features){
-  const code=v52.canonical(f.code),legacyStatus=v52.status(model,code,ctl,db),mrRule=mrSpecialActive()?mrNAFeatureRule(code,ctl):null,status=mrSpecialActive()?(mrRule==='X'&&['A','S'].includes(legacyStatus)&&code!=='HMS'?legacyStatus:mrRule||'A'):nonAlphaActive()&&['AECC','AECH','AIL'].includes(code)?'A':legacyStatus;
+  const code=v52.canonical(f.code),legacyStatus=v52.status(model,code,ctl,db),mrRule=mrSpecialActive()?mrNAFeatureRule(code,ctl):null,status=nexwayActive()&&mrRule!==null?mrRule:mrSpecialActive()?(mrRule==='X'&&['A','S'].includes(legacyStatus)&&code!=='HMS'?legacyStatus:mrRule||'A'):nonAlphaActive()&&['AECC','AECH','AIL'].includes(code)?'A':legacyStatus;
+  if(code==='EBOPS')continue;
   if(mrSpecialActive()&&MR_NA_GROUP_FEATURES.has(code)){
    // Only these MR Non Alpha defaults are overridden; optional features remain user-editable.
    const groupStatus=mrNAFeatureRule(code,ctl);
@@ -809,6 +830,7 @@ function ensureFreeFeatureDefaults(features){
    else if(!featureTouched.has(f.cell))changes[f.cell]='1';
    continue;
   }
+  if(code==='BSO')continue;
   if(!nonAlphaActive()&&v52.featureMinimum(code)>Number(currentValue(model==='MR'?'D16':'D18'))){changes[f.cell]='0';featureTouched.delete(f.cell);continue;}
   if(nonAlphaActive()&&['AECC','AECH','AIL'].includes(code))continue;
   if(v52.complimentary.has(code)){
@@ -862,7 +884,7 @@ function renderFeatures(){
   const combined=!!(fan&&light&&f.code==='CFO-A');
   if(fan&&light&&f.code==='CLO-A')continue;
   const line=document.createElement('div');line.className='feature-line';let addr=document.createElement('span');addr.textContent=f.cell;addr.className='addr';let code=document.createElement('span');code.textContent=f.code;code.className='fcode';let desc=document.createElement('div');desc.className='fdesc';desc.textContent=window.SPEC_PROOFREAD?.(f.vi||f.code)??(f.vi||f.code);let en=document.createElement('small');en.textContent=window.SPEC_PROOFREAD?.(f.en||'')??(f.en||'');desc.append(en);appendFeatureVisual(desc,window.SPEC_V52_FEATURES?.canonical(f.code)||f.code);
-  let chk=document.createElement('input');chk.type='checkbox';chk.dataset.cell=f.cell;chk.checked=String(changes[f.cell]??f.apply)==='1'||String(changes[f.cell]??f.apply).toLowerCase()==='true';const optResult=f.virtual?null:featureEngine?.safe('SpecForm','E'+f.cell.slice(1));const manualOption=window.SPEC_V52_FEATURES?.status($('model').value,f.code,currentValue($('model').value==='MR'?'D21':'D22'),db);let dynamicOption=manualOption|| (optResult?.ok?optResult.value:f.option);if(mrSpecialActive()){const rule=mrNAFeatureRule(f.code,currentValue('D21'));dynamicOption=mrNAGroupFeatureStatus(f.code,currentValue('D21'))??(rule==='X'&&['A','S'].includes(manualOption)&&f.code!=='HMS'?manualOption:(rule||'A'));}let disabled=String(dynamicOption).trim().toUpperCase()==='X';
+  let chk=document.createElement('input');chk.type='checkbox';chk.dataset.cell=f.cell;chk.checked=String(changes[f.cell]??f.apply)==='1'||String(changes[f.cell]??f.apply).toLowerCase()==='true';const optResult=f.virtual?null:featureEngine?.safe('SpecForm','E'+f.cell.slice(1));const manualOption=window.SPEC_V52_FEATURES?.status($('model').value,f.code,currentValue($('model').value==='MR'?'D21':'D22'),db);let dynamicOption=manualOption|| (optResult?.ok?optResult.value:f.option);if(mrSpecialActive()){const rule=mrNAFeatureRule(f.code,currentValue('D21'));dynamicOption=nexwayActive()&&rule!==null?rule:mrNAGroupFeatureStatus(f.code,currentValue('D21'))??(rule==='X'&&['A','S'].includes(manualOption)&&f.code!=='HMS'?manualOption:(rule||'A'));}let disabled=String(dynamicOption).trim().toUpperCase()==='X';
   if(combined){
    code.textContent='CFO-A / CLO-A';desc.replaceChildren(document.createTextNode('Tự động tắt quạt và đèn phòng thang'));en.textContent='Car Fan and Lighting Automatic Shut-off';desc.append(en);
    chk.checked=featureIsSelected(fan)&&featureIsSelected(light);chk.indeterminate=featureIsSelected(fan)!==featureIsSelected(light);
@@ -922,6 +944,7 @@ function renderFeatures(){
     // disabled checkbox that the user cannot untick.
     changes[f.cell]='0';featureTouched.delete(f.cell);chk.checked=false;
   }
+  if(fCode==='EBOPS'||fCode==='BSO'){disabled=false;dynamicOption='A';}
   const mrGroupStandard=mrSpecialActive()&&MR_NA_GROUP_FEATURES.has(fCode)&&mrNAGroupFeatureStatus(fCode,currentValue('D21'))==='S';
   chk.disabled=disabled||mrGroupStandard;if(mrGroupStandard)line.title='Standard';if(chk.checked&&!disabled)line.classList.add('feature-line-selected');if(disabled)line.classList.add('x');chk.onchange=()=>{
    const code=window.SPEC_V52_FEATURES?.canonical(f.code)||f.code;
@@ -958,7 +981,7 @@ function renderFeatures(){
    if(f.code==='FE'&&chk.checked)changes.FE_C30='0';
    if($('model').value==='MRL'&&f.cell==='A157')refreshMRLOverheadMinimum(true);
    if($('model').value==='MRL' && code==='PCNV')queueMicrotask(refreshMRLTravelMinimum);
-   if(code==='MBS')renderFeatures();
+   if(code==='MBS'||code==='BSO')renderFeatures();
   if(['FE','FE-C30','ITP','ITV','AECC','AECH','AIL'].includes(code)){
      if(code==='ITP'&&!chk.checked)delete changes[itpCell()];renderFeatures();
    }
@@ -967,6 +990,16 @@ function renderFeatures(){
    invalidateCheck();status('Đã cập nhật Feature / Feature updated. Vui lòng chạy lại Check Spec.');
   };
   let op=document.createElement('span');op.className='option';op.textContent=dynamicOption;let suggest=document.createElement('span');suggest.className='suggest';suggest.textContent=f.suggestion;line.append(addr,code,desc,chk,op,suggest);if(f.code==='ITP'&&chk.checked&&!chk.disabled)renderITPOptions(line);main.append(line);
+  if(fCode==='BSO'&&chk.checked&&!chk.disabled){
+   const area=document.createElement('div');area.className='feature-itp-config';
+   const label=document.createElement('label');label.textContent='How many bank';
+   const count=document.createElement('select');count.dataset.cell='BSO_BANK_COUNT';count.setAttribute('aria-label','How many bank');
+   for(const n of ['2','3'])count.add(new Option(n,n));
+   count.value=changes.BSO_BANK_COUNT==='3'?'3':'2';changes.BSO_BANK_COUNT=count.value;
+   count.onchange=()=>{changes.BSO_BANK_COUNT=count.value;if(count.value==='2')delete changes.BSO_BANK_3;invalidateCheck();renderFeatures();};label.append(count);area.append(label);
+   for(let i=1;i<=Number(count.value);i++){const key='BSO_BANK_'+i,l=document.createElement('label'),input=document.createElement('input');l.textContent='Bank '+i;input.type='text';input.dataset.cell=key;input.setAttribute('aria-label','Bank '+i);input.placeholder='P1, P2';input.value=changes[key]||'';input.onchange=()=>{changes[key]=input.value;invalidateCheck();};l.append(input);area.append(l);}
+   line.append(area);
+  }
   if(specialActive()&&['MELD','MELDH'].includes(fCode)&&chk.checked&&+currentValue('D18')>2){
    const gap=document.createElement('label');gap.className='feature-dependency-note';gap.textContent=fCode==='MELD'?'Khoảng cách tầng lớn nhất (mm) — nếu đã biết; MELD < 11 m / Max. floor spacing (optional): ':'Khoảng cách tầng lớn nhất (mm) / Maximum floor spacing (MELD-H): ';
    const inp=document.createElement('input');inp.type='number';inp.min='1';inp.step='1';inp.value=changes.NA_MELD_GAP||'';inp.dataset.cell='NA_MELD_GAP';inp.placeholder=fCode==='MELD'?'Không bắt buộc / Optional':'mm';inp.onchange=()=>{changes.NA_MELD_GAP=inp.value;invalidateCheck();};gap.append(inp);main.append(gap);

@@ -101,7 +101,7 @@ function rearSpecialRangeRule(p){
  return {aaMin:1200,aaMax:1500,bbMin:1900,bbMax:2400,jjMin:800,jjMax:1200,eeMin:778,source:'S-1-U1870-E / Attachment 27-1 (p.61)'};
 }
 // R170 — user-confirmed T/I ceilings, separate from the 1830 duty range.
-function tiTravelCap(p){return p.capacity===1600?107000:134000;}
+function tiTravelCap(p){return p.capacity===1600?105000:140000;}
 function sourceDutyTravel(p){
  const minSpeed=p.speed/60,cwt=p.cwt==='Rear'?'REAR':'SIDE',safety=p.safety?'YES':'NO';
  const rows=String(S.resources.MAXWC_passenger_MELCOSTD_MALAYSIA||'').split(/\r?\n/).map(l=>l.split(','));
@@ -178,7 +178,7 @@ function run(id,args=[]){const rows=S.methods[id],idx=new Map(rows.map((r,i)=>[r
  else if(name==='Concat')r=ar.flat().map(text).join('');else if(name==='Split'){if(instance)r=text(obj).split(String.fromCharCode(...ar[0]));else r=text(ar[0]).split(ar[1]);}
  else if(name==='LateGet'&&ar[2]==='Split')r=text(ar[0]).split(ar[3][0]);else if(name==='ConditionalCompareObjectEqual')r=Number(text(ar[0])===text(ar[1]));else if(name==='Replace')r=text(ar[0]).split(ar[1]).join(ar[2]);
  else if(name==='LikeString'){const pattern=text(ar[1]);r=Number(new RegExp('^'+pattern.replace(/[.+^${}()|\\]/g,'\\$&').replace(/\*/g,'.*').replace(/\?/g,'.')+'$').test(text(ar[0])));}
- else if(name==='get_cmbHLXX'&&optionsOnly)r=control('cmbHLXX');else if(name==='get_Items'&&optionsOnly)r=heightOptions;else if(name==='Clear'&&optionsOnly){heightOptions.length=0;}else if(name==='Add'&&optionsOnly){r=heightOptions.push(text(ar[0]))-1;}else if(name==='set_SelectedIndex'&&optionsOnly){}else if(name==='get_Forms'||name==='get_frmEntry'||name==='get_CurrentThread'||name==='get_InvariantCulture')r={};else if(name==='set_CurrentCulture'){}else if(name==='get_NewLine')r='\n';else if(name.startsWith('get_')&&cval(name.slice(4)))r=control(name.slice(4));else if(name==='get_Text'&&obj?.control)r=text(F[cval(obj.control)]);else if(name==='set_Text'&&obj?.control){/* UI text changes only; reject any technical input correction */ if(text(ar[0])!==text(F[cval(obj.control)]))warnings.push('Technical Study suggests '+obj.control+' = '+text(ar[0]));}
+ else if(name==='get_cmbHLXX'&&optionsOnly)r=control('cmbHLXX');else if(name==='get_Items'&&optionsOnly)r=heightOptions;else if(name==='Clear'&&optionsOnly){heightOptions.length=0;}else if(name==='Add'&&optionsOnly){r=heightOptions.push(text(ar[0]))-1;}else if(name==='set_SelectedIndex'&&optionsOnly){}else if(name==='get_Forms'||name==='get_frmEntry'||name==='get_CurrentThread'||name==='get_InvariantCulture')r={};else if(name==='set_CurrentCulture'){}else if(name==='get_NewLine')r='\n';else if(name.startsWith('get_')&&cval(name.slice(4)))r=control(name.slice(4));else if(name==='get_Text'&&obj?.control)r=text(F[cval(obj.control)]);else if(name==='set_Text'&&obj?.control){/* UI text changes only; reject any technical input correction */ if(!(obj.control==='txtTRVL'&&overtravel&&p.allowTI===true&&p.cwt==='Side'&&p.travel>90000&&p.travel<=tiTravelCap(p))&&text(ar[0])!==text(F[cval(obj.control)]))warnings.push('Technical Study suggests '+obj.control+' = '+text(ar[0]));}
  else if(name==='TryParse'){let v=Number(ar[0]);r=Number.isFinite(v);ar[1].o[ar[1].k]=r?v:0;}
  else if(name==='MsgBox'){warnings.push(text(ar[0]));r=0;}else if(name==='.ctor'&&o==='newobj')r={};else fail();if(returns||o==='newobj')push(r);continue;
  }
@@ -225,12 +225,13 @@ function run(id,args=[]){const rows=S.methods[id],idx=new Map(rows.map((r,i)=>[r
  }
  if(p.allowTI===true){
    const maxDuty=sourceDutyTravel(p);
+   if(capacity===1600&&p.cwt==='Side'&&maxDuty&&travel>maxDuty)throw Error('1600 kg: Travel vượt giới hạn Side drop; chuyển sang Rear drop.');
    if(maxDuty&&travel>maxDuty||depth&&!depth.valid&&depth.maxTravel){
      const max=Math.min(maxDuty||Infinity,depth?.maxTravel||Infinity);
      overtravel={actual:travel,reference:max,standardMax:max,cap:tiTravelCap(p)};
    }
    if(twoGate)addTI('TI '+entrance,'twoGate',twoGate);
-   if(overtravel)addTI('TI overtravel','overtravel',overtravel);
+   if(overtravel)addTI('Over travel','overtravel',overtravel);
    if((twoGate||overtravel)&&maxDuty)dutyReference={travel:Math.min(travel,maxDuty,depth?.maxTravel||Infinity)};
    if((twoGate||overtravel)&&!dutyReference){stage='DutyReference';throw Error('Không có Duty reference 1830 cho tổ hợp tải trọng/tốc độ/đối trọng.');}
  }
@@ -269,12 +270,13 @@ function run(id,args=[]){const rows=S.methods[id],idx=new Map(rows.map((r,i)=>[r
  if(err.v&&p.allowTI===true){
    const issues=sizeIssues(F.Error_MechanicalLimitation),allowed=issues.filter(x=>x.heading==='Travel'&&/^Travel is maximum [0-9.]+m\./i.test(x.body)&&travel>+x.body.match(/maximum ([0-9.]+)m/i)[1]*1000);
    if(allowed.length){
+     if(capacity===1600&&p.cwt==='Side')throw Error('1600 kg: Travel vượt giới hạn Side drop; chuyển sang Rear drop.');
      const limit=Math.min(...allowed.map(x=>+x.body.match(/maximum ([0-9.]+)m/i)[1]*1000));
      const maxDuty=sourceDutyTravel(p);
      if(maxDuty){
        const ref=Math.min(travel,maxDuty,limit,depth?.maxTravel||Infinity);
        overtravel={actual:travel,reference:ref,standardMax:Math.min(limit,overtravel?.standardMax||Infinity),cap:tiTravelCap(p)};
-       addTI('TI overtravel','overtravel',overtravel);dutyReference={travel:ref};
+       addTI('Over travel','overtravel',overtravel);dutyReference={travel:ref};
        const remaining=issues.filter(x=>!allowed.includes(x));
        F.Error_MechanicalLimitation=remaining.map(x=>'***** '+x.heading+' *****\r'+x.body).join('\r\r');
        F.Error_MechanicalLimitation1='';F.Error_MechanicalLimitation2='';err.v=remaining.length?2:0;
@@ -302,7 +304,13 @@ function run(id,args=[]){const rows=S.methods[id],idx=new Map(rows.map((r,i)=>[r
  if(p.alphaExact&&err.v){const headings=[...[F.Error_CageLimitation,F.Error_CageLimitation2].filter(Boolean).join('\n').matchAll(/\*{5}\s*(.*?)\s*\*{5}/g)].map(m=>m[1]);if(headings.length&&headings.every(x=>/^(AA|BB) dimension \(Car door operator\)$/.test(x)))err.v=0;}stop();
  // Vietnam/local sales rule confirmed by user; the generic 1830 S00 matrix is wider.
  if(capacity===450&&aa===1200&&bb===1100&&ceiling==='S00'){stage='CeilingApplication';throw Error('S00 không áp dụng cho 450 kg / AA1200 × BB1100 theo điều kiện thực tế đã xác nhận.');}stage='KupHBF';if(feMass){const saved=F.CEIL;F.CEIL='N300S';try{run(667,[r]);}finally{F.CEIL=saved;}}else run(667,[r]);stop();stage='CageMassCalculation';run(651);if(!(F.WCEIL>0)){stage='CeilingApplication';throw Error('Thiếu dữ liệu khối lượng trần cho kích thước cabin này.');}if(!(F.WWALL>0&&F.WDOOR>0))throw Error('Thiếu khối lượng vách/cửa trong nguồn');
- stage='MassCalculation';run(683,[r]);stop();stage='PlanarShaftCalculation';run(regulation==='MELCO STD.'?692:693);
+ stage='MassCalculation';run(683,[r]);
+ if(err.v&&p.allowTI===true&&capacity===1000&&F.MAXDECOFLWT-F.FLWT>=0&&decoration>Math.floor(F.MAXDECOFLWT-F.FLWT)){
+   const limit=Math.floor(F.MAXDECOFLWT-F.FLWT);
+   const reference=calculate({...p,decoration:limit});
+   if(reference.ok){const upgrade=decoration>limit*1.2||!!reference.specialSize?.overtravel;const special={...(reference.specialSize||{kind:'decoration',limits:[]}),decoration:{actual:decoration,reference:limit},tiNo:[reference.specialSize?.tiNo,'Decoration weight'].filter(Boolean).join('\n')};return {...reference,specialSize:special,carRail:upgrade&&reference.carRail==='T75-3/B'?'T89/B':reference.carRail,cwtRail:upgrade&&reference.cwtRail==='3K'?'5K':reference.cwtRail};}
+ }
+ stop();stage='PlanarShaftCalculation';run(regulation==='MELCO STD.'?692:693);
  if(regulation==='MELCO STD.'&&cwt==='Side'&&['1D-2G','2D-2G'].includes(entrance))F.MINBH=F.BSXX+2*(F.VXXX+30);
  
  // Project-specific rear CO JJ700 symmetry: remove the S5-driven offset only in
@@ -335,7 +343,7 @@ function run(id,args=[]){const rows=S.methods[id],idx=new Map(rows.map((r,i)=>[r
    F.MINOH=Math.max(F.MINOH,depth.minOH);
  }
  if(dutyReference&&specialSize)specialSize.dutyReference={...dutyReference,entrance:twoGate?'1D-1G':entrance};
- const out={AH:F.MINAH,BH:F.MINBH,PD:F.MINPD,OH:F.MINOH,geometry:{AS:F.ASXX,BS:F.BSXX,AL:F.ALXX,AR:F.ARXX,V:F.VXXX,WC:F.WCXX,KK:F.KKXX,WW:F.WWXX,WG:F.WGXX,S5:F.ZXXX,EE:F.EEXX,AB:F.AB1X,sourceAH,sourceAL,sourceAR,symmetry},maxDecor:Math.floor(F.MAXDECOFLWT-F.FLWT),floorWeight:F.FLWT,carMass:F.SPECWC,traction:F.TMTP,rope:F.NRPX,comp:F.COMP,carRail:F.CARRAIL,cwtRail:F.CWTRAIL,ceilingMass:F.WCEIL,...(feMass?{fevn10Deduction:feMass}:{}),wallMass:F.WWALL,doorMass:F.WDOOR};if([out.AH,out.BH,out.PD,out.OH].some(x=>!Number.isFinite(x)||x<500)||!Number.isFinite(out.maxDecor)||out.maxDecor<0)throw Error('Kết quả ngoài phạm vi đã xác minh');return {ok:true,...out,...(specialSize?{specialSize}:{}),warnings,raw:F};
+ const out={AH:F.MINAH,BH:F.MINBH,PD:F.MINPD,OH:F.MINOH,geometry:{AS:F.ASXX,BS:F.BSXX,AL:F.ALXX,AR:F.ARXX,V:F.VXXX,WC:F.WCXX,KK:F.KKXX,WW:F.WWXX,WG:F.WGXX,S5:F.ZXXX,EE:F.EEXX,AB:F.AB1X,sourceAH,sourceAL,sourceAR,symmetry},maxDecor:Math.floor(F.MAXDECOFLWT-F.FLWT),floorWeight:F.FLWT,carMass:F.SPECWC,traction:F.TMTP,rope:F.NRPX,comp:F.COMP,carRail:F.CARRAIL,cwtRail:F.CWTRAIL,ceilingMass:F.WCEIL,...(feMass?{fevn10Deduction:feMass}:{}),wallMass:F.WWALL,doorMass:F.WDOOR};if(p.allowTI===true&&capacity===1000){if(decoration>out.maxDecor)addTI('Decoration weight','decoration',{actual:decoration,reference:out.maxDecor});if(overtravel||decoration>out.maxDecor*1.2){if(out.carRail==='T75-3/B')out.carRail='T89/B';if(out.cwtRail==='3K')out.cwtRail='5K';}}if([out.AH,out.BH,out.PD,out.OH].some(x=>!Number.isFinite(x)||x<500)||!Number.isFinite(out.maxDecor)||out.maxDecor<0)throw Error('Kết quả ngoài phạm vi đã xác minh');return {ok:true,...out,...(specialSize?{specialSize}:{}),warnings,raw:F};
  }catch(e){return {ok:false,stage,reason:e.message,...(specialSize?{specialSize}:{}),warnings,raw:F};}}
 globalThis.MRStudy={calculate,rearDepthRule,rearSpecialRangeRule,twoGateRule,tiTravelCap,sourceDutyTravel,fevn10Layout,fevn10Deduction,floorArea:p=>{const r=calculate(p,'area');return r&&typeof r.actual==='number'?r:null;},heights:p=>{const r=calculate(p,true);return Array.isArray(r)?r:[];}};})();
 

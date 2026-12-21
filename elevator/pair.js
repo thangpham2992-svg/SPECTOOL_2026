@@ -10,8 +10,8 @@ function mixedReportRows(source){
  const norm=x=>String(x||'').normalize('NFC').replace(/\s+/g,' ').trim();
  for(let i=0;i<source.length;i++){
   const raw=source[i],r={...raw,englishParts:[...(raw.englishParts||[])]};
-  if(r.heading){section=norm(r.a);featureGroup='';label='';sub='';}
-  const inFeatures=/^V\./i.test(section);
+  if(r.heading){section=norm(r.a);if(/^VI\.\s*(?:Tính năng bổ sung|Additional features?)/iu.test(section)){section='VI. Tính năng bổ sung';r.a=section+( /Additional features?/i.test(raw.a)?' / Additional features':'');}featureGroup='';label='';sub='';}
+  const inFeatures=/^V(?:I)?\./i.test(section);
   if(inFeatures&&/^\s*[-–—_]\s*Tính năng/i.test(r.a))featureGroup=norm(r.a);
   if(!inFeatures&&!r.heading&&!r.preamble&&!r.quantity&&r.upper&&source[i+1]?.lower&&!source[i+1].a&&!source[i+1].b){
    const lower=source[++i];r.value=[r.value,lower.value].filter(Boolean).join('\n');r.englishParts.push(...(lower.englishParts||[]),lower.value);r.upper=false;r.lower=false;
@@ -25,6 +25,7 @@ function mixedReportRows(source){
    const english=r.lower?r.a:r.upper&&source[i+1]?.lower?source[i+1].a:'';
    const code=String(english||'').match(/^\s*((?:\([A-Z0-9][A-Za-z0-9 /-]*\)\s*)+)/)?.[1];
    if(code)base=JSON.stringify([section,featureGroup,norm(code).toUpperCase(),r.lower?'EN':'VI']);
+   if(/^VI\./i.test(section)){const match=String(english||r.a).match(/(?:^\s*\(?([A-Z][A-Z0-9-]+)\)?\s*[–—-]\s|\(([A-Z][A-Z0-9-]+)\))/);const id=match?.[1]||match?.[2]||(/Cáp động cấp nguồn điều hòa cabin/i.test(r.a)?'ACC':'');if(id)base=JSON.stringify([section,id,r.lower?'EN':'VI']);}
   }
   const n=counts.get(base)||0;counts.set(base,n+1);r.key=base+n;
   // Explicit label on each subgroup, including the MR continuation rows.
@@ -211,8 +212,11 @@ function alignedRows(cars){
     reportRows=[...reportRows];reportRows.splice(at<0?reportRows.indexOf(other[0]):at,0,...top);
    }
   }
+  let supplemental=false;const supplementalKeys=new Map();
   for(const item of reportRows){
    const r={...item};
+   if(r.heading){supplemental=/^VI\.\s*(?:Tính năng bổ sung|Additional features?)/iu.test(r.a);if(supplemental)r.key="export::supplemental-heading";}
+   else if(supplemental){const normalized=String(r.a||"").normalize("NFC").replace(/\s+/g," ").trim();const base=JSON.stringify([normalized.toLowerCase(),String(r.b||"").trim(),!!r.lower]);const count=supplementalKeys.get(base)||0;supplementalKeys.set(base,count+1);if(!isMixed)r.key="export::supplemental:"+base+count;} 
    const floorIdx=window.SPEC_EXPORT.FLOOR_LABELS.findIndex(([vi])=>r.a.split('\n')[0].trim()===vi);
    if(floorIdx>=0){const [vi,en]=window.SPEC_EXPORT.FLOOR_LABELS[floorIdx];r.a=vi+(car.onlyVi?'':'\n'+en);r.key='export::flooring:'+floorIdx;r.flooringItem=floorIdx+1;r.upper=false;r.lower=false;}
    if(!rows.has(r.key)){order.splice(cursor,0,r.key);rows.set(r.key,{...r,itpTypes:cars.map(()=>null),parts:cars.map(()=>[]),values:Array(cars.length).fill(null)})}

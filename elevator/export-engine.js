@@ -455,6 +455,15 @@
      cells.A307='Thiết bị cứu hộ tự động công suất cao (MELD-H)';cells.C307='Thiết bị cứu hộ tự động công suất cao. Ắc quy cung cấp tại địa phương.';cells.D307='MELDH';
      includedFeatures.push({group:'Emergency',code:'MELDH',row:null,option:'A',exportRows:[rn,rn+1]});hiddenRows.delete(rn);hiddenRows.delete(rn+1);
    }
+   if(model==='MRL'&&isSpecial&&typeof MR_NA_FEATURE_EXTRA!=='undefined'){
+     const f=MR_NA_FEATURE_EXTRA.find(x=>x.code==='EBOPS');
+     if(f&&on(changes[f.cell])&&!includedFeatures.some(x=>x.code==='EBOPS')){
+       const rn=308;cells.A296='VI. Tính năng bổ sung / Additional features';hiddenRows.delete(296);
+       cells.A308='('+f.code+') '+f.en;cells.C308=f.enDesc;cells.D308=f.code;
+       cells.A309=f.vi;cells.C309=f.viDesc;cells.D309=f.code;
+       includedFeatures.push({group:'Emergency',code:f.code,row:null,option:'A',exportRows:[rn,rn+1]});hiddenRows.delete(rn);hiddenRows.delete(rn+1);
+     }
+   }
    // v5.8.106 — MRL Version02 Observation: the source workbook maps
    // SpecFormExport!C16 to SpecForm!D12 (Use=Passenger), so an NY-40
    // observation selection in D14 is omitted from both PDF and XLSX.
