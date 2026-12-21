@@ -65,10 +65,6 @@ const hallCombinedFamilies=[
  ['PIH','K36_PIH_PID','common:PIE'],
  ['Lantern','common:HallLantern','common:NoEntry']
 ];
-function hallChoiceCode(value,label){
- const empty=/^(?:|not supplied|not provided|none|no|không cung cấp|không có|[-—–]+)(?:\s*\(|$)/i;
- return empty.test(String(value).trim())||(label!=null&&empty.test(String(label).trim()))?'':String(value);
-}
 function consolidateHallFields(fields){
  hallCombinedFields.clear();
  const removed=new Set(),combined=[];
@@ -77,21 +73,7 @@ function consolidateHallFields(fields){
   if(!parts.some(Boolean))continue;
   const key='ui:hall-combined:'+family+':'+floor;
   const owner=parts.find(Boolean);
-  const choices=parts.map(f=>{
-   if(!f)return [['','',null]];
-   const opts=f.locked?[[f.value,f.options.find(o=>o[0]===f.value)?.[1]||f.value]]:f.options;
-   return [...new Map(opts.map(([v,label])=>[hallChoiceCode(v,label),[hallChoiceCode(v,label),label,v]])).values()];
-  });
-  const options=[],routes=new Map();
-  for(const a of choices[0])for(const b of choices[1]){
-   const value=JSON.stringify([a[0],b[0]]);
-   const label=[a,b].filter(x=>x[0]).map(x=>x[1]).join(' + ')||'Không cung cấp (Not supplied)';
-   options.push([value,label]);routes.set(value,[a[2],b[2]]);
-  }
-  // Present individual devices first, followed by combinations.
-  options.sort((a,b)=>JSON.parse(a[0]).filter(Boolean).length-JSON.parse(b[0]).filter(Boolean).length);
-  const value=JSON.stringify(parts.map(f=>f?hallChoiceCode(f.value,f.options.find(o=>o[0]===f.value)?.[1]):''));
-  if(!routes.has(value))options.push([value,parts.filter(Boolean).map(f=>f.value).filter(v=>hallChoiceCode(v,v)).join(' + ')+' (kiểm tra cấu hình)']);
+  const {options,routes,value}=hallCombinationOptions(parts);
   for(const f of parts)if(f)removed.add(f);
   hallCombinedFields.set(key,{parts,routes});
   combined.push({...owner,key,semantic:'common:HallCombined'+family+floor,sourceCell:owner.sourceCell,
@@ -103,21 +85,7 @@ function consolidateHallFields(fields){
 function setCombinedHallField(key,value){
  const entry=hallCombinedFields.get(key),values=entry?.routes.get(value);
  if(!entry||!values)throw Error('Giá trị không áp dụng cho cấu hình này.');
- const saved={values:{...changes},touched:[...featureTouched],manual:[...hallManualSelections],auto:[...hallAutoSelections],qty:[...hallManualQuantities]};
- try{
-  // Clear deselected devices first, then apply selected devices using the normal handlers.
-  const updates=entry.parts.map((f,i)=>({f,v:values[i]})).filter(({f,v})=>f&&!f.locked&&f.value!==v);
-  updates.sort((a,b)=>Number(Boolean(hallChoiceCode(a.v,a.v)))-Number(Boolean(hallChoiceCode(b.v,b.v))));
-  for(const {f,v} of updates){
-   const input=f.key.startsWith('ui:')?document.getElementById(f.key.slice(3)):activeInput(f.key);
-   if(!input||input.disabled||input.readOnly||input.closest('[hidden]')||![...input.options].some(o=>o.value===v&&!o.disabled))throw Error('Thiết bị không áp dụng cho cấu hình này.');
-   input.value=v;input.dispatchEvent(new Event('input',{bubbles:true}));input.dispatchEvent(new Event('change',{bubbles:true}));
-  }
-  for(const [i,f] of entry.parts.entries()){if(!f||f.locked)continue;const input=f.key.startsWith('ui:')?document.getElementById(f.key.slice(3)):activeInput(f.key);if(!input||input.value!==values[i])throw Error('Tổ hợp thiết bị không tương thích với cấu hình hiện tại.');}
- }catch(e){
-  changes=saved.values;featureTouched=new Set(saved.touched);hallManualSelections=new Set(saved.manual);hallAutoSelections=new Set(saved.auto);hallManualQuantities=new Set(saved.qty);
-  renderAllSpecRows();if(nonAlphaActive())setupSpecialOptions();renderFeatures();refreshLocks();refreshHallQuantities();refreshChildVisibility();if(nexwayActive())nxRefresh();invalidateCheck();throw e;
- }
+ applyHallCombination(entry.parts,values);
 }
 const requestedNX=new URLSearchParams(location.search).get('nexway')==='1'||['NX','NXR'].includes(new URLSearchParams(location.search).get('model'));
 window.addEventListener('message',async event=>{
@@ -209,6 +177,7 @@ window.addEventListener('message',async event=>{
       else if(/^MR_NA_WHEEL_/.test(key))semantic='common:WheelchairHBV'+floorName;
       else if(/^MR_NA_SN_/.test(key))semantic='common:NoEntry'+floorName;
      }
+     if(key==='NA_COP_FINISH')semantic='common:cop-material';
      if(key==='MAIN_FLOOR_NAME'){semantic='common:main-floor-name';title='Tên tầng chính (Main floor)';}
      if(/^D19_(?:FRONT|REAR)$/.test(key)){semantic='common:'+key;title='Tầng phục vụ – '+(key.endsWith('FRONT')?'Front':'Rear');}
      if($('model').value==='MRL'&&key==='D30'&&String(currentValue('D41'))==='BN1'){semantic='common:BN1-HC';title='HC – Chiều cao trần thô / Canopy height (mm)';}

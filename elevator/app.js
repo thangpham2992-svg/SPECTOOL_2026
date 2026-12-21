@@ -542,6 +542,7 @@ function refreshChildVisibility(){
   const fields=Array.from(row.querySelectorAll('.field'));
   row.classList.toggle('dependent-row-off',fields.length>0&&fields.every(f=>f.classList.contains('dependent-off')));
  }
+ refreshSingleNonAlphaHall();
 }
 // R69: fire-rated landing doors and DSJ1/Large Window are mutually exclusive.
 const landingFireNames=['K36_DoorFinishMainFloorMaterial','K36_DoorFinishOtherFloorMaterial'];
@@ -778,8 +779,100 @@ function validateSpecPartial(){
  return {errors,warnings,verified};
 }
 function applyValue(addr,v){const el=activeInput(addr);if(!el)return;v=String(v??'');if(el.tagName==='SELECT'&&![...el.options].some(o=>o.value===v)){let o=document.createElement('option');o.value=v;o.textContent=v;el.append(o)}el.value=v;changes[addr]=v;el.classList.add('dirty')}
+function hallChoiceCode(value,label){
+ const empty=/^(?:|not supplied|not provided|none|no|không cung cấp|không có|[-—–]+)(?:\s*\(|$)/i;
+ return empty.test(String(value).trim())||(label!=null&&empty.test(String(label).trim()))?'':String(value);
+}
+function hallCombinationOptions(parts){
+  const choices=parts.map(f=>{
+   if(!f)return [['','',null]];
+   const opts=f.locked?[[f.value,f.options.find(o=>o[0]===f.value)?.[1]||f.value]]:f.options;
+   return [...new Map(opts.map(([v,label])=>[hallChoiceCode(v,label),[hallChoiceCode(v,label),label,v]])).values()];
+  });
+  const options=[],routes=new Map();
+  for(const a of choices[0])for(const b of choices[1]){
+   const value=JSON.stringify([a[0],b[0]]);
+   const label=[a,b].filter(x=>x[0]).map(x=>x[1]).join(' + ')||'Không cung cấp (Not supplied)';
+   options.push([value,label]);routes.set(value,[a[2],b[2]]);
+  }
+  // Present individual devices first, followed by combinations.
+  options.sort((a,b)=>JSON.parse(a[0]).filter(Boolean).length-JSON.parse(b[0]).filter(Boolean).length);
+  const value=JSON.stringify(parts.map(f=>f?hallChoiceCode(f.value,f.options.find(o=>o[0]===f.value)?.[1]):''));
+  if(!routes.has(value))options.push([value,parts.filter(Boolean).map(f=>f.value).filter(v=>hallChoiceCode(v,v)).join(' + ')+' (kiểm tra cấu hình)']);
+ return {options,routes,value};
+}
+function applyHallCombination(parts,values){
+ const saved={values:{...changes},touched:[...featureTouched],manual:[...hallManualSelections],auto:[...hallAutoSelections],qty:[...hallManualQuantities]};
+ try{
+  // Clear deselected devices first, then apply selected devices using the normal handlers.
+  const updates=parts.map((f,i)=>({f,v:values[i]})).filter(({f,v})=>f&&!f.locked&&f.value!==v);
+  updates.sort((a,b)=>Number(Boolean(hallChoiceCode(a.v,a.v)))-Number(Boolean(hallChoiceCode(b.v,b.v))));
+  for(const {f,v} of updates){
+   const input=f.key.startsWith('ui:')?document.getElementById(f.key.slice(3)):activeInput(f.key);
+   if(!input||input.disabled||input.readOnly||input.closest('[hidden]')||![...input.options].some(o=>o.value===v&&!o.disabled))throw Error('Thiết bị không áp dụng cho cấu hình này.');
+   input.value=v;input.dispatchEvent(new Event('input',{bubbles:true}));input.dispatchEvent(new Event('change',{bubbles:true}));
+  }
+  for(const [i,f] of parts.entries()){if(!f||f.locked)continue;const input=f.key.startsWith('ui:')?document.getElementById(f.key.slice(3)):activeInput(f.key);if(!input||input.value!==values[i])throw Error('Tổ hợp thiết bị không tương thích với cấu hình hiện tại.');}
+ }catch(e){
+  changes=saved.values;featureTouched=new Set(saved.touched);hallManualSelections=new Set(saved.manual);hallAutoSelections=new Set(saved.auto);hallManualQuantities=new Set(saved.qty);
+  renderAllSpecRows();if(nonAlphaActive())setupSpecialOptions();renderFeatures();refreshLocks();refreshHallQuantities();refreshChildVisibility();if(nexwayActive())nxRefresh();invalidateCheck();throw e;
+ }
+}
+
+function refreshSingleNonAlphaHall(){
+ if(window.parent!==window||!mrSpecialActive())return;
+ const groups=[
+  ['HBV','Nút gọi tầng (HBV) / Hall buttons','MR_NA_WHEEL_'],
+  ['PIH','Hiển thị tầng (PIH/PID/PIE) / Hall position indicators','MR_NA_PIE_'],
+  ['Lantern','Đèn báo tầng / Hall Lantern & No-entry indicator','MR_NA_SN_']
+ ];
+ for(const suffix of ['MAIN','OTHER']){
+  const base=[suffix==='MAIN'?'E79':'E82',suffix==='MAIN'?'E80':'MR_NA_PIH_OTHER','MR_NA_LANTERN_'+suffix];
+  for(const [i,[family,title,extra]] of groups.entries()){
+   const inputs=[activeInput(base[i]),activeInput(extra+suffix)];
+   if(inputs.some(x=>!x||x.tagName!=='SELECT'))continue;
+   const item=inputs[0].closest('.hall-choice-item'),other=inputs[1].closest('.hall-choice-item');
+   if(!item||!other)continue;
+   let proxy=item.querySelector('.na-hall-combined');
+   if(!proxy){
+    proxy=document.createElement('select');proxy.className='na-hall-combined';proxy.setAttribute('aria-label',title);
+    inputs[0].after(proxy);inputs[0].style.display='none';other.style.display='none';
+    const label=item.querySelector('.hall-choice-label');if(label)label.textContent=title;
+   }
+   const parts=inputs.map(input=>({key:input.dataset.cell,value:input.value,locked:input.disabled||input.readOnly,options:[...input.options].filter(o=>!o.disabled).map(o=>[o.value,o.textContent])}));
+   const {options,routes,value}=hallCombinationOptions(parts);
+   if(JSON.stringify([...proxy.options].map(o=>[o.value,o.textContent]))!==JSON.stringify(options)){
+    proxy.replaceChildren(...options.map(([v,label])=>new Option(label,v)));
+   }
+   proxy.value=value;proxy.disabled=parts.every(f=>f.locked);
+   proxy.onchange=()=>{
+    const values=routes.get(proxy.value);
+    if(!values){refreshSingleNonAlphaHall();return;}
+    try{applyHallCombination(parts,values);}catch(e){alert(e.message);}
+    refreshSingleNonAlphaHall();
+   };
+  }
+ }
+}
+function mountNonAlphaCopFinish(){
+ if(!nonAlphaActive()||activeInput('NA_COP_FINISH'))return;
+ const input=activeInput($('model').value==='MR'?'D65':'D61');
+ const host=input?.closest('.spec-row')||input?.closest('.car-design-line');if(!host)return;
+ const row=document.createElement('div');row.className='spec-row span-full';
+ const title=document.createElement('div');title.className='spec-row-title';title.textContent='Vật liệu bảng điều khiển / COP material';
+ const area=document.createElement('div');area.className='spec-row-inputs';
+ const field=document.createElement('div');field.className='field';
+ const sel=document.createElement('select');sel.dataset.cell='NA_COP_FINISH';sel.setAttribute('aria-label',title.textContent);
+ sel.add(new Option('SUS-HL (SUS430)','SUS-HL'));sel.add(new Option('SUS-M (SUS304)','SUS-M'));
+ sel.value=changes.NA_COP_FINISH==='SUS-M'?'SUS-M':'SUS-HL';changes.NA_COP_FINISH=sel.value;
+ sel.onchange=()=>{changes.NA_COP_FINISH=sel.value;sel.classList.add('dirty');invalidateCheck();};
+ field.append(sel);area.append(field);row.append(title,area);host.after(row);
+}
+
 function setupSpecialOptions(){
  specialMount();
+ mountNonAlphaCopFinish();
+ refreshSingleNonAlphaHall();
  const side=activeInput('D23');if(side&&$('model').value==='MRL'){
   const f=current.fields.find(x=>x.cell==='D23'),old=String(currentValue('D23'));
   const sel=document.createElement('select');sel.dataset.cell='D23';
@@ -3132,6 +3225,7 @@ function renderAllSpecRows(){
  if(missing.length)status('Thiếu trường trong giao diện: '+missing.map(x=>x.row).join(', '),'error');
 }
 function invalidateCheck(){
+ queueMicrotask(refreshSingleNonAlphaHall);
  if(specialActive())specialRefresh(false);
  if(mrSpecialActive())mrSpecialRefresh(false);
  nonAlphaSyncShaft();
@@ -3840,7 +3934,7 @@ async function exportFinalExcel(){
 // R107: optional read-only graphics. Only loaded on explicit preview or single MRL PDF export.
 // Renderer compatibility is based on its public API, not exact release equality.
 // A newer compatible engine may be served during a GitHub Pages deployment.
-const DESIGN_ENGINE_REVISION='R174M135';
+const DESIGN_ENGINE_REVISION='R174230';
 const DESIGN_ENGINE_API=1;
 let designPreviewLoading;
 function loadDesignPreview(){
@@ -3861,7 +3955,7 @@ function loadDesignPreview(){
  }
  return designPreviewLoading;
 }
-function designSnapshot(){const features=sourceFeatureRows().filter(featureIsSelected);const values={_nonAlpha:nonAlphaActive(),_mainFloor:mainFloorName(changes.MAIN_FLOOR_NAME),_itpType:String(currentValue(itpCell())),_itp:features.some(f=>/^ITP$/i.test(f.code)),_fer:features.some(f=>/^FER$/i.test(f.code)),_fe:features.some(f=>/^(?:FE|FE[- ]C30|FE[- ]?HK)$/i.test(f.code)),_model:$('model').value,_floor:window.SPEC_GRANITE.get(),_hallManual:[...hallManualSelections],_hallAuto:[...hallAutoSelections],_sdeOne:sourceFeatureRows().some(f=>/^SDE - One Side$/i.test(f.code)&&featureIsSelected(f)),_sdeBoth:sourceFeatureRows().some(f=>/^SDE - Both Sides$/i.test(f.code)&&featureIsSelected(f))};for(const cell of ['C7','C8','HL_MAIN','HL_OTHER','HL_TOP','JD_MAIN','JD_OTHER',...Array.from({length:75},(_,i)=>'D'+(i+10)),...Array.from({length:15},(_,i)=>'E'+(i+70)),...Array.from({length:15},(_,i)=>'F'+(i+70))])values[cell]=activeInput(cell)?.value??currentValue(cell);for(const [key,value] of Object.entries(changes))if(/^HALL_QTY_/.test(key)||(mrSpecialActive()&&/^MR_NA_/.test(key))||(nonAlphaActive()&&/^NA_(?:MH|TRANSOM|PID)_/.test(key)))values[key]=value;return values;}
+function designSnapshot(){const features=sourceFeatureRows().filter(featureIsSelected);const values={_nonAlpha:nonAlphaActive(),_mainFloor:mainFloorName(changes.MAIN_FLOOR_NAME),_itpType:String(currentValue(itpCell())),_itp:features.some(f=>/^ITP$/i.test(f.code)),_fer:features.some(f=>/^FER$/i.test(f.code)),_fe:features.some(f=>/^(?:FE|FE[- ]C30|FE[- ]?HK)$/i.test(f.code)),_model:$('model').value,_floor:window.SPEC_GRANITE.get(),_hallManual:[...hallManualSelections],_hallAuto:[...hallAutoSelections],_sdeOne:sourceFeatureRows().some(f=>/^SDE - One Side$/i.test(f.code)&&featureIsSelected(f)),_sdeBoth:sourceFeatureRows().some(f=>/^SDE - Both Sides$/i.test(f.code)&&featureIsSelected(f))};for(const cell of ['C7','C8','HL_MAIN','HL_OTHER','HL_TOP','JD_MAIN','JD_OTHER',...Array.from({length:75},(_,i)=>'D'+(i+10)),...Array.from({length:15},(_,i)=>'E'+(i+70)),...Array.from({length:15},(_,i)=>'F'+(i+70))])values[cell]=activeInput(cell)?.value??currentValue(cell);for(const [key,value] of Object.entries(changes))if((nonAlphaActive()&&key==='NA_COP_FINISH')||/^HALL_QTY_/.test(key)||(mrSpecialActive()&&/^MR_NA_/.test(key))||(nonAlphaActive()&&/^NA_(?:MH|TRANSOM|PID)_/.test(key)))values[key]=value;return values;}
 async function exportInteriorPdf(){
  const buttons=['desktop-export-cabin','m-cabin'].map(id=>$(id)).filter(Boolean);
  if(buttons.some(b=>b.disabled))return;
@@ -4247,7 +4341,7 @@ function poDraftSnapshot(meta={}){
  }
  const full=values[mr?'D44':'D40'];
  const cop=String(e.cells[mr?'C60':'C59']||'').match(/\bCB[A-Z\d]+-[A-Z\d]+\b/i)?.[0];
- const copGrade=String(e.cells[mr?'C60':'C59']||'').match(/Bề mặt inox sọc nhuyễn (SUS\d+)/i)?.[1];
+ const copGrade=nonAlphaActive()&&changes.NA_COP_FINISH==='SUS-M'?'SUS-M, SUS304':String(e.cells[mr?'C60':'C59']||'').match(/Bề mặt inox sọc nhuyễn (SUS\d+)/i)?.[1];
  const rails=nxIsR()?{car:e.cells.C29,cwt:e.cells.C30}:mr?window.SPEC_EXPORT.mrGuideRails(values.D13,values.D15):e.rails;
  // Car sill is a fixed workbook field: it is not always exposed as a UI input.
  const sillLabel=Object.keys(e.cells).find(a=>/^A\d+$/.test(a)&&/\bCar sill\b/i.test(String(e.cells[a])));

@@ -272,7 +272,7 @@ function nxTravelCapError(tr,pd){
 function mrNonAlphaCopRule(get, selected=()=>false){
  const v=k=>String(get(k)??''),n=Number(v('D16')),family=v('D63'),body=v('D65'),side=v('D64')==='Side';
  const width=v('D14')==='CO'?(+v('D29')-+v('D32'))/2:+v('D29')-+v('D32')-10;
- const full=v('D44')==='SUS304'&&['D47','D50','D53','D56'].every(k=>/^SUS-HL$/i.test(v(k)));
+ const full=v('NA_COP_FINISH')==='SUS-M';
  const code=family+'-'+(body.startsWith('F')?'':side?'N':['740','750'].includes(body)?'D':'C')+body+(body.endsWith('E')?'':['730','740','750','780'].includes(body)?'E1':'E');
  const fail=message=>({blocked:true,message,specialPrice:''});
  const extend=att=>{const msg=code+' — '+n+' stops, A* extension (S-1-U1870-E, Attachment '+att+'; COP lead time 60 days)';return {blocked:false,message:msg,specialPrice:msg,leadDays:60};};
@@ -322,7 +322,7 @@ function nxCopRule(get){
  if(typeof changes!=='undefined'&&String(changes.NEXWAY_R)==='1')return nxRCopRule(get);
  const v=k=>String(get(k)??''),n=Number(v('D16')),family=v('D63'),body=v('D65'),side=v('D64')==='Side';
  const width=v('D14')==='CO'?(+v('D29')-+v('D32'))/2:+v('D29')-+v('D32')-10;
- const full=v('D44')==='SUS304'&&['D47','D50','D53','D56'].every(k=>/^SUS-HL$/i.test(v(k)));
+ const full=v('NA_COP_FINISH')==='SUS-M';
  const grade=full?'SUS304':'SUS430',code=family+'-'+(body.startsWith('F')?'':side?'N':['740','750'].includes(body)?'D':'C')+body+(body.endsWith('E')?'':['730','740','750','780'].includes(body)?'E1':'E');
  const fail=message=>({blocked:true,message,specialPrice:''});
  const special=(message,consult=false)=>({blocked:false,message,specialPrice:message,consult});

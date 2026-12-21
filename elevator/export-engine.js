@@ -704,7 +704,8 @@
      };
      const allSUS304=readName('K22_SUSType').toUpperCase()==='SUS304'&&
        materialNames.every(name=>model==='MRL'&&name==='K24_CarDoorFinish'?/^SUS-HL(?:$|\s+with\s)/i.test(readName(name)):/^SUS-HL$/i.test(readName(name)));
-     const grade=exportCopGrade=allSUS304?'SUS304':'SUS430';
+     const grade=allSUS304?'SUS304':'SUS430';
+     exportCopGrade=isSpecial?(changes.NA_COP_FINISH==='SUS-M'?'SUS304':'SUS430'):grade;
      for(const row of model==='MR'?[60]:[59,60]){
        const label=text(cells['A'+row]).trim();
        const key='C'+row,source=text(cells[key]).trim();
@@ -714,7 +715,7 @@
        // buttons, thickness and other technical descriptions unchanged.
        const withoutOld=source.replace(/\n?Vật liệu hộp COP(?:\/COP Wheelchair)?:[^\n]*/gi,'')
          .replace(/\n?\(COP(?:\/wheelchair COP)? box material:[^\n]*\)/gi,'')
-         .replace(/\n?Bề mặt inox sọc nhuyễn SUS(?:430|304)\.?/gi,'').trim();
+         .replace(/\n?Bề mặt inox (?:sọc nhuyễn|gương) SUS(?:430|304)\.?/gi,'').trim();
        // Concise material note for COP and wheelchair COP; omit duplicate
        // bilingual material wording while retaining the model description.
        cells[key]=withoutOld+'\nBề mặt inox sọc nhuyễn '+grade+'.';
@@ -933,6 +934,14 @@
        cells['C'+r]+=`\n(Model ${code}, ${square?'square':'splayed'} jamb with transom, ${grade}. Transom: ${finish}, MH=${mh} mm.${pid?' Incorporated indicator '+pid+'.':''})`;cells['C'+(r+1)]='';
        for(let i=unresolved.length-1;i>=0;i--)if(['C'+r,'C'+(r+1)].includes(unresolved[i].addr))unresolved.splice(i,1);
      }
+   }
+   if(isSpecial&&['MR','MRL'].includes(model)){
+     const addr=model==='MR'?'C60':'C59';
+     const face=changes.NA_COP_FINISH==='SUS-M'?'Bề mặt inox gương SUS304.':'Bề mặt inox sọc nhuyễn SUS430.';
+     // Keep auxiliary COP information intact and change only the main faceplate note.
+     const old=text(cells[addr]);
+     const re=/Bề mặt inox (?:sọc nhuyễn|gương)\s+SUS(?:430|304)\.?/i;
+     cells[addr]=re.test(old)?old.replace(re,face):old+'\n'+face;
    }
    // R159: standalone position indicators belong to each elevator, not the control group.
    // Attach the quantity to each PIH/PID description (after its bilingual lines).
@@ -1628,10 +1637,10 @@ async function styleHoistwayPartitionNote(zip,x){
    const styles=parse(await zip.file('xl/styles.xml').async('string'));
    const xfs=all(styles,'cellXfs')[0],styleCache=new Map(),changedCells=new Set();
    const make=tag=>x.createElementNS(ns,tag);
-   const viNote=/^\s*(Bề mặt inox sọc nhuyễn\s+(SUS(?:430|304))\.?|([0-9]+)\s*hộp\s*\/\s*([0-9]+)\s*thang\s*\/\s*1\s*tầng\.?)\s*$/iu;
-   const enNote=/^\s*(?:Hairline stainless[- ]steel faceplate\s+SUS(?:430|304)\.?|\d+\s+panels?\s*\/\s*\d+\s+elevators?\s*\/\s*1\s+floor\.?)\s*$/i;
+   const viNote=/^\s*(Bề mặt inox (?:sọc nhuyễn|gương)\s+(SUS(?:430|304))\.?|([0-9]+)\s*hộp\s*\/\s*([0-9]+)\s*thang\s*\/\s*1\s*tầng\.?)\s*$/iu;
+   const enNote=/^\s*(?:(?:Hairline|Mirror-finish) stainless[- ]steel faceplate\s+SUS(?:430|304)\.?|\d+\s+panels?\s*\/\s*\d+\s+elevators?\s*\/\s*1\s+floor\.?)\s*$/i;
    const translation=line=>{const m=viNote.exec(line);if(!m)return '';
-     if(m[2])return 'Hairline stainless steel faceplate '+m[2].toUpperCase()+'.';
+     if(m[2])return (/inox gương/i.test(line)?'Mirror-finish':'Hairline')+' stainless steel faceplate '+m[2].toUpperCase()+'.';
      return `${m[3]} panel${m[3]==='1'?'':'s'} / ${m[4]} elevator${m[4]==='1'?'':'s'} / 1 floor`;
    };
    function run(content,en,props){
@@ -3727,12 +3736,12 @@ async function styleHoistwayPartitionNote(zip,x){
      // italic navy (user explicitly requested it). Do not duplicate text.
      let copFinishFixed=0;
      for(const row of rows){const c=get(row,'C');if(!c)continue;
-       const v=value(c);if(!/Bề mặt inox sọc nhuyễn\s*SUS(?:430|304)/i.test(v))continue;
-       const parts=v.split(/(Bề mặt inox sọc nhuyễn\s*SUS(?:430|304)\.?)/i);
+       const v=value(c);if(!/Bề mặt inox (?:sọc nhuyễn|gương)\s*SUS(?:430|304)/i.test(v))continue;
+       const parts=v.split(/(Bề mặt inox (?:sọc nhuyễn|gương)\s*SUS(?:430|304)\.?)/i);
        if(parts.length<3)continue;
        for(const old of Array.from(c.children).filter(e=>['v','is','f'].includes(e.localName)))old.remove();
        c.setAttribute('t','inlineStr');const inline=x.createElementNS(n,'is');
-       for(const part of parts){if(!part)continue;const marked=/^Bề mặt inox sọc nhuyễn\s*SUS(?:430|304)/i.test(part);
+       for(const part of parts){if(!part)continue;const marked=/^Bề mặt inox (?:sọc nhuyễn|gương)\s*SUS(?:430|304)/i.test(part);
          const run=x.createElementNS(n,'r'),pr=x.createElementNS(n,'rPr');
          const font=x.createElementNS(n,'rFont');font.setAttribute('val','Arial');pr.appendChild(font);
          if(marked){pr.appendChild(x.createElementNS(n,'i'));
@@ -3923,7 +3932,7 @@ async function styleHoistwayPartitionNote(zip,x){
                chunks.push(regular('\n'));
                // Existing COP note is a distinct secondary note, keep its
                // earlier blue/italic convention for consistency.
-               chunks.push(/^Bề mặt inox sọc nhuyễn\s*SUS(?:430|304)/i.test(ln)?english(ln):regular(ln));
+               chunks.push(/^Bề mặt inox (?:sọc nhuyễn|gương)\s*SUS(?:430|304)/i.test(ln)?english(ln):regular(ln));
              }}
            }else{
              const lines=value.split(/\r?\n/).map(v=>v.trim()).filter(Boolean);
@@ -4297,7 +4306,7 @@ async function styleHoistwayPartitionNote(zip,x){
          continue;
        }
        // COP material is Vietnamese regardless of the uppercase "Bề mặt".
-       if(/Bề mặt inox sọc nhuyễn\s*SUS(?:430|304)/i.test(source)){
+       if(/Bề mặt inox (?:sọc nhuyễn|gương)\s*SUS(?:430|304)/i.test(source)){
          const segments=styledLines(source);
          if(segments.length){rewrite(c,segments);finishFixed++;}
        }
