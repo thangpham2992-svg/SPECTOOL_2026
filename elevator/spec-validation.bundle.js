@@ -384,6 +384,15 @@ window.SPEC_LARGE_WINDOW_SDE=Object.freeze({
 window.SPEC_MATCH_CABIN_FINISHES=(model,nonAlpha,observation)=>
  model!=='MRL'||nonAlpha||/^NY-?40[A-E]?$/i.test(String(observation??'').trim());
 
+// NEXIEZ-MR: Maximum pit depth by rated speed (m/min), as confirmed by user.
+window.SPEC_MR_MAX_PD=function(speed){
+ const v=Number(speed);
+ if(v===60)return 2500;
+ if(v===90)return 2800;
+ if(v>=105&&v<=120)return 2900;
+ if(v===150)return 3000;
+ return null;
+};
 window.SPEC_SOURCE_CHECK=function(model,changes,db){
  window.SPEC_COP_FRONT_RULE.patchDatabase(model,db);
  const Engine=window.SpecExcelSourceEngine?.SourceEngine;
@@ -448,6 +457,18 @@ window.SPEC_SOURCE_CHECK=function(model,changes,db){
   return model==='MR'?'D21':'D13';
  };
  const issue=(id,cell,message,detail='')=>{issues.push({id,cell,message:base(message),detail:base(detail)});};
+ // Maximum-only checks; retain workbook minimum dimensions.
+ // G11L1 TechnicalStudy 2.2.0.0: PD > 2300 mm is rejected.
+ const maximumCell=model==='MR'?'D41':model==='MRL'?'D36':null;
+ if(maximumCell){const actual=value('SpecForm',maximumCell),limit=model==='MR'?7000:2300,kind=model==='MR'?'OH':'PD';
+  if(actual.ok&&Number(actual.value)>limit)issue(model+'!Maximum'+kind,maximumCell,kind+' vượt Maximum '+limit+' mm (hiện tại '+actual.value+' mm).');
+ }
+ if(model==='MR'&&String(changes?.NEXWAY_S)!=='1'){
+  const speed=value('SpecForm','D15'),actual=value('SpecForm','D40');
+  const limit=speed.ok?window.SPEC_MR_MAX_PD(speed.value):null;
+  if(limit!==null&&actual.ok&&Number(actual.value)>limit)
+   issue('MR!MaximumPD','D40','PD vượt Maximum '+limit+' mm (hiện tại '+actual.value+' mm).');
+ }
  // Allow mixed grades, but reject unknown/missing global finish values.
  const susCell=model==='MR'?'D44':'D40';
  const sus=value('SpecForm',susCell);
