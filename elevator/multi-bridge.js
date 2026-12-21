@@ -1,3 +1,9 @@
+// Summary uses the same model-specific Use choices and change handler as the single form.
+function ensureSummaryBedOption(input,field){
+ if(input?.dataset.cell!=='D12'||input.tagName!=='SELECT'||!field||!['MR','MRL'].includes($('model').value))return;
+ const bed=workbookChoices(field).find(v=>v==='Tải cáng (BED)');
+ if(bed&&![...input.options].some(o=>o.value===bed))input.add(new Option(bed,bed));
+}
 // Selection shared by MR duplex members, reviewed against Features_MR and DataTable.
 const mrBankFeatures=new Set(['ITP','FER','COS','GCBK','SOHS','FSAT','MFP','EER-P','EER-S']);
 function sharedMrCode(input){
@@ -126,6 +132,7 @@ window.addEventListener('message',async event=>{
     for(const input of root.querySelectorAll('select,input[data-cell]')){
      if(input.matches('.mr-original-internal,[aria-hidden="true"]')||input.hidden||input.closest('[hidden]'))continue;
      if(section!=='V'&&!summaryChildVisible(input,fieldsByCell,fieldsByName))continue;
+     if(section==='I'&&input.dataset.cell==='D12')ensureSummaryBedOption(input,fieldsByCell.get('D12'));
      const hall=input.closest('.hall-choice-item');
      if(input.classList.contains('hall-qty')&&!input.id){
       const source=hall?.querySelector('.field [data-cell]')?.dataset.cell;
@@ -241,6 +248,7 @@ window.addEventListener('message',async event=>{
    if(data.payload.section==='V'&&!feature&&data.payload.featureGroup&&data.payload.featureGroup!=='all'){activeFeatureTable=data.payload.featureGroup;renderFeatures()}
    const input=key.startsWith('ui:')?document.getElementById(key.slice(3)):activeInput(key);
    if(!input||input.disabled||input.readOnly||input.closest('[hidden]'))throw Error('Trường này được khóa theo cấu hình.');
+   if(key==='D12')ensureSummaryBedOption(input,current.fields.find(f=>f.cell==='D12'));
    if(input.options&&!Array.from(input.options).some(o=>o.value===value&&!o.disabled))throw Error('Giá trị không áp dụng cho cấu hình này.');
    if(input.type==='checkbox')input.checked=value==='1';else input.value=value;
    const previous=hallManualSelections;
