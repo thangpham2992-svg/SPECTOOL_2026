@@ -806,7 +806,7 @@ window.SPEC_CWT_DIRECTION=Object.freeze({
      if(doorWording[doorType])cells.C18=doorWording[doorType];
    }
    const sideDoor=String(eng.safe('SpecForm',model==='MR'?'D14':'D15').value).trim().toUpperCase()==='2S';
-   const doorDirection=window.SPEC_2S_DIRECTION.normalize(sideDoor&&window.SPEC_CWT_DIRECTION.isSide(eng.safe('SpecForm',model==='MR'?'D22':'D23').value)?changes.CWT_SIDE_DIRECTION:changes.DOOR_2S_DIRECTION);
+   const doorDirection=window.SPEC_2S_DIRECTION.normalize(changes.DOOR_2S_DIRECTION);
    if(sideDoor)cells['C'+(model==='MR'?17:18)]=window.SPEC_2S_DIRECTION.vi(doorDirection)+' ('+window.SPEC_2S_DIRECTION.en(doorDirection)+')';
    // v5.8.243: Export the customer's bilingual Control system description and
    // explain actual MRL group-operation codes without changing any SpecForm values.
@@ -1005,7 +1005,7 @@ window.SPEC_CWT_DIRECTION=Object.freeze({
    const cwtRaw=String(eng.safe('SpecForm',model==='MR'?'D22':'D23').value);
    if(window.SPEC_CWT_DIRECTION.isSide(cwtRaw)){
     const row=Object.keys(cells).find(k=>/^A\d+$/.test(k)&&/Vị trí đối trọng|CWT location|Counterweight location/i.test(text(cells[k])));
-    if(row){const k='C'+row.slice(1);cells[k]=window.SPEC_CWT_DIRECTION.description(cwtRaw+' '+text(cells[k]),changes.CWT_SIDE_DIRECTION);}
+    if(row){const k='C'+row.slice(1);cells[k]=window.SPEC_CWT_DIRECTION.description(cwtRaw+' '+text(cells[k]),sideDoor?doorDirection:changes.CWT_SIDE_DIRECTION);}
    }
    const fatal=unresolved.filter(e=>!hiddenRows.has(cellRow(e.addr))&&/^[ABC]/.test(e.addr));
    if(fatal.length)throw Error('Công thức Export chưa tính được / Cannot evaluate '+fatal.slice(0,5).map(x=>x.addr+' '+x.error).join(' | '));

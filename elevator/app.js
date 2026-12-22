@@ -532,29 +532,31 @@ function summaryChildVisible(input,fieldsByCell,fieldsByName){
  if(input.classList.contains('hall-qty'))return !input.disabled;
  return input.dataset.cfLocked!=='1'&&!input.closest('.car-finish-inactive,.car-design-no-variant');
 }
+// Direction metadata only: the door is the master for a side counterweight.
+function directionInput(kind){
+ const mr=$('model').value==='MR';
+ const proxy=mr&&!nonAlphaActive()&&$(kind==='door'?'mr-door-choice':'mr-cwt-choice');
+ if(proxy)return proxy;
+ const f=current?.fields?.find(f=>f.name===(kind==='door'?'K7_DoorType':'K14_CWTLocation'));
+ return activeInput(f?.cell||(kind==='door'?(mr?'D14':'D15'):(mr?'D22':'D23')));
+}
 function refresh2SDirection(){
- const mr=$('model').value==='MR',native=activeInput(mr?'D14':'D15');
- if(!native)return;
- const door=mr&&!nonAlphaActive()&&$('mr-door-choice')?$('mr-door-choice'):native;
- if(door.classList.contains('mr-original-internal'))return;
+ const door=directionInput('door');if(!door||door.classList.contains('mr-original-internal'))return;
  let select=$('spec-2s-direction');
- if(!select){select=document.createElement('select');select.id='spec-2s-direction';select.setAttribute('aria-label','Hướng mở cửa 2S');for(const [value,label] of window.SPEC_2S_DIRECTION.options)select.add(new Option(label,value));select.onchange=()=>{changes.DOOR_2S_DIRECTION=select.value;refreshCwtDirection();invalidateCheck();};}
- const cwt=mr&&!nonAlphaActive()&&$('mr-cwt-choice')?$('mr-cwt-choice'):activeInput(mr?'D22':'D23');
- const linked=String(door.value).toUpperCase()==='2S'&&window.SPEC_CWT_DIRECTION.isSide(cwt?.value);
- select.disabled=false;
- select.value=window.SPEC_2S_DIRECTION.normalize(changes.DOOR_2S_DIRECTION);
- if(String(door.value).toUpperCase()==='2S')changes.DOOR_2S_DIRECTION=select.value;
+ if(!select){select=document.createElement('select');select.id='spec-2s-direction';select.setAttribute('aria-label','Hướng mở cửa 2S');for(const [v,l] of window.SPEC_2S_DIRECTION.options)select.add(new Option(l,v));}
+ select.onchange=e=>{e.stopPropagation();changes.DOOR_2S_DIRECTION=e.target.value;refreshCwtDirection();window.__lastCheck=null;};
+ select.disabled=false;select.value=window.SPEC_2S_DIRECTION.normalize(changes.DOOR_2S_DIRECTION);
+ if(String(door.value).trim().toUpperCase()==='2S')changes.DOOR_2S_DIRECTION=select.value;
  window.SPEC_2S_DIRECTION.attach(door,select);
 }
 function refreshCwtDirection(){
- const mr=$('model').value==='MR',native=activeInput(mr?'D22':'D23');if(!native)return;
- const input=mr&&!nonAlphaActive()&&$('mr-cwt-choice')?$('mr-cwt-choice'):native;if(input.classList.contains('mr-original-internal'))return;
+ const input=directionInput('cwt');if(!input||input.classList.contains('mr-original-internal'))return;
  if($('model').value==='MRL'&&input.tagName==='SELECT')for(const opt of input.options){const code=String(opt.value).match(/BWH-[A-Z0-9]+/i);if(code)opt.textContent='Bên hông ('+code[0]+')'+(opt.dataset.invalid?' (không hợp lệ)':'');}
- let select=$('spec-cwt-direction');if(!select){select=document.createElement('select');select.id='spec-cwt-direction';select.setAttribute('aria-label','CWT Left / Right');for(const [v,l] of window.SPEC_CWT_DIRECTION.options)select.add(new Option(l,v));select.onchange=()=>{changes.CWT_SIDE_DIRECTION=select.value;refresh2SDirection();};}
- const door=mr&&!nonAlphaActive()&&$('mr-door-choice')?$('mr-door-choice'):activeInput(mr?'D14':'D15');
- const linked=String(door?.value).toUpperCase()==='2S'&&window.SPEC_CWT_DIRECTION.isSide(input.value);
- select.disabled=linked;if(linked)changes.CWT_SIDE_DIRECTION=window.SPEC_2S_DIRECTION.normalize(changes.DOOR_2S_DIRECTION);
- select.value=window.SPEC_CWT_DIRECTION.normalize(changes.CWT_SIDE_DIRECTION);window.SPEC_CWT_DIRECTION.attach(input,select);
+ let select=$('spec-cwt-direction');if(!select){select=document.createElement('select');select.id='spec-cwt-direction';select.setAttribute('aria-label','CWT Left / Right');for(const [v,l] of window.SPEC_CWT_DIRECTION.options)select.add(new Option(l,v));}
+ const linked=String(directionInput('door')?.value).trim().toUpperCase()==='2S'&&window.SPEC_CWT_DIRECTION.isSide(input.value);
+ if(linked)changes.CWT_SIDE_DIRECTION=window.SPEC_2S_DIRECTION.normalize(changes.DOOR_2S_DIRECTION);
+ select.onchange=e=>{e.stopPropagation();if(!linked)changes.CWT_SIDE_DIRECTION=e.target.value;refreshCwtDirection();window.__lastCheck=null;};
+ select.value=window.SPEC_CWT_DIRECTION.normalize(changes.CWT_SIDE_DIRECTION);window.SPEC_CWT_DIRECTION.attach(input,select);select.disabled=linked;
 }
 function refreshChildVisibility(){
  if(!['MR','MRL'].includes($('model').value))return;
