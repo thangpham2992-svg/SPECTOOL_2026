@@ -223,6 +223,10 @@ function sourceFeatureRows(){
    fromSource.splice(idx>=0?idx+1:0,0,{...def,vi:window.SPEC_CEILING_EXIT.vi,en:'FE HK with MELCO switch FE-C30 — '+window.SPEC_CEILING_EXIT.en,cell:'FE_C30',virtual:true,apply:0,table:'TblFeature_Emergency'});
   }
  }
+ if(specialActive()&&nonAlphaInquiryAllowed()&&!fromSource.some(f=>f.code==='FE-C30')){
+  const idx=fromSource.findIndex(f=>f.code==='FE');
+  fromSource.splice(idx>=0?idx+1:0,0,{code:'FE-C30',cell:'FE_C30',virtual:true,apply:0,option:'A',table:'TblFeature_Emergency',vi:window.SPEC_CEILING_EXIT.vi,en:'FE HK with MELCO switch FE-C30 — '+window.SPEC_CEILING_EXIT.en});
+ }
  if($('model').value==='MRL') fromSource.push(...(window.SPEC_V52_FEATURES?.virtual('MRL',db)||[]));
  if(specialActive()&&!fromSource.some(f=>f.code==='MELDH'))fromSource.push({table:'TblFeature_Emergency',cell:'NA_MELDH',code:'MELDH',virtual:true,apply:0,option:'A',vi:'Thiết bị cứu hộ tự động công suất cao (MELD-H)',en:'MITSUBISHI Emergency Landing Device – High Capacity',suggestion:'Table 6.2 Rev.R: ắc quy cung cấp tại địa phương; khoảng cách tầng khoảng 40 m trở xuống.'});
  if(mrSpecialActive()){const existing=new Set(fromSource.map(f=>window.SPEC_V52_FEATURES?.canonical(f.code)||f.code));for(const f of MR_NA_FEATURE_EXTRA)if(!existing.has(f.code))fromSource.push({...f});}
@@ -901,6 +905,22 @@ function ensureITPDefault(features){
   if(options.length)changes[cell]=options.includes(upgraded)?upgraded:options[0];else delete changes[cell];
  }
 }
+// R239: FL1 on MRL Version2 Non Alpha requires FE Hong Kong (FE-C30).
+// One shared state rule for the single form, Summary, drafts and export.
+function mrlFL1RequiresFEHK(){
+ return specialActive()&&window.SPEC_CEILING_EXIT.sized('MRL',currentValue('D41'));
+}
+function syncMRLFL1FireFeature(features=sourceFeatureRows()){
+ if(!mrlFL1RequiresFEHK())return false;
+ for(const f of features){
+  const code=String(f.code||'').trim().toUpperCase();
+  if(code==='FE'||code==='FE-C30'){
+   changes[f.cell]=code==='FE-C30'?'1':'0';
+   featureTouched.add(f.cell);
+  }
+ }
+ return true;
+}
 function ensureFreeFeatureDefaults(features){
  const model=$('model').value,ctl=String(currentValue(model==='MR'?'D21':'D22')||'');
  const v52=window.SPEC_V52_FEATURES;if(!v52)return;
@@ -931,6 +951,7 @@ function ensureFreeFeatureDefaults(features){
    else if(status&&status!=='X'&&!featureTouched.has(f.cell))changes[f.cell]='1';
   }else if(f.virtual&&status==='X'){changes[f.cell]='0';featureTouched.delete(f.cell)}
  }
+ syncMRLFL1FireFeature(features);
 }
 // v5.8.108 — Natural-light advisory: selected MBS + glass car door or NY-40 observation.
 function shouldShowMBSNaturalLightNote(){
@@ -1029,6 +1050,10 @@ function renderFeatures(){
   }
   if($('model').value==='MRL'&&fCode==='AIL'&&!window.SPEC_HALL_LANTERN?.any(changes))disabled=true;
   if(specialActive()){const rule=specialFeatureStatus(fCode);if(rule!==null){disabled=rule==='X';dynamicOption=rule;}else if(!['ACC','AIL'].includes(fCode))disabled=false;}
+  if(mrlFL1RequiresFEHK()&&['FE','FE-C30'].includes(fCode)){
+   disabled=true;dynamicOption=fCode==='FE-C30'?'S':'X';
+   chk.checked=fCode==='FE-C30';line.title='Trần FL1 bắt buộc FE Hong Kong (FE-C30), không dùng FE thông thường.';
+  }
   if(specialActive()&&fCode==='PCNV')disabled=false;
   if(mrSpecialActive()&&fCode!=='ACC')disabled=String(dynamicOption).toUpperCase()==='X';
   if($('model').value==='MRL'&&fCode==='SETS-L'&&disabled&&chk.checked){
@@ -1070,7 +1095,7 @@ function renderFeatures(){
        changes[other.cell]='0';featureTouched.add(other.cell);
      }
    }
-   if(f.code==='FE-C30'&&chk.checked)changes.A93='0';
+   if(f.code==='FE-C30'&&chk.checked){const fe=sourceFeatureRows().find(x=>x.code==='FE');if(fe){changes[fe.cell]='0';featureTouched.add(fe.cell);}}
    if(f.code==='FE'&&chk.checked)changes.FE_C30='0';
    if($('model').value==='MRL'&&f.cell==='A157')refreshMRLOverheadMinimum(true);
    if($('model').value==='MRL' && code==='PCNV')queueMicrotask(refreshMRLTravelMinimum);
@@ -1796,6 +1821,7 @@ function row(field,displayName='',compact=false){
     applyValue('D30',nextHeight);
    }
    if($('model').value==='MRL'&&field.cell==='D19'&&!/2G$/.test(String(currentValue('D16')))){changes.D19_ORDER=input.value;delete changes.D19_FRONT;delete changes.D19_REAR;}
+   if(specialActive()&&field.cell==='D41')renderFeatures();
    if($('model').value==='MR'&&field.cell==='D45'){
     if(mrSpecialActive()){/* preserve HL: show the applicable list and report incompatible existing value */}
     if(window.SPEC_CEILING_EXIT.sized('MR',input.value)){changes.FE_C30='1';changes.A93='0';featureTouched.add('FE_C30');}
@@ -3738,8 +3764,8 @@ function renderSourceCheck(result){
    Number.isFinite(vertical.actualOH)&&Number.isFinite(vertical.actualPD)&&
    vertical.actualOH>=vertical.removed&&vertical.actualPD>=vertical.pd;
   top.textContent=result.status==='TI'?'Lập Spec sơ bộ — Technical Study GS52':failed?'Không đạt':incomplete?
-   (verticalOK?'OH/PD đạt — còn điều kiện khác chưa xác minh':'Chưa xác minh — xem chi tiết'):result.specialSize?'Đạt để lập spec — cần xác nhận nhà máy':'Đạt';
-  top.className='check-top '+(failed?'fail':incomplete||result.specialSize?'partial':'source-pass');
+   (verticalOK?'OH/PD đạt — còn điều kiện khác chưa xác minh':'Chưa xác minh — xem chi tiết'):(result.specialSize||result.tiNotes?.length)?'Đạt để lập spec — cần xác nhận nhà máy':'Đạt';
+  top.className='check-top '+(failed?'fail':incomplete||result.specialSize||result.tiNotes?.length?'partial':'source-pass');
  }
  if(!wrap)return;
  wrap.replaceChildren();
@@ -3940,6 +3966,7 @@ async function buildFinalExport(includeTechDetails=Boolean($('export-tech-detail
   // Optional presentation-only detail rows; defaults OFF for both models.
   applyXlsFeatureProjection(evaluation,model);
   evaluation.includeTechDetails=nexwayActive()?false:includeTechDetails; evaluation.onlyVi=onlyVi; evaluation.compactHidden=compactHidden;
+  if(compactHidden&&window.parent===window&&nonAlphaInquiryAllowed())evaluation.singleTINotes=window.__lastCheck?.tiNotes||[];
   evaluation.flooringWeight=currentValue(flooringAddresses(model).weight);
   evaluation.decorationWeight=currentValue(model==='MR'?'D61':'D57');
   if(window.parent===window&&ownerFlooring){

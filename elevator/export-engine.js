@@ -406,16 +406,17 @@
    // MR FE HK (FE-C30): the historical template omits a dedicated row.
    // In this variant the existing FE bilingual export slot represents FE-C30.
    // Avoid adding rows to the XLSX layout or mislabeling standard FE.
-   if(model==='MR' && window.SPEC_CEILING_EXIT.c30Selected(changes)){
+   if((model==='MR'||(model==='MRL'&&isSpecial)) && window.SPEC_CEILING_EXIT.c30Selected(changes)){
+     const feRow=model==='MR'?93:97;
      const heading=nameAddr(db,'SpecFormExport','K37_Title_EmergencyFeatures');
      if(heading)hiddenRows.delete(cellRow(heading));
-     hiddenRows.delete(93);hiddenRows.delete(94);
-     cells.D93='FE-C30';cells.D94='FE-C30';
-     cells.A93='FE HK with MELCO switch FE-C30';
-     cells.C93=window.SPEC_CEILING_EXIT.en;
-     cells.A94='Vận hành khẩn cấp chữa cháy FE HK (FE-C30)';
-     cells.C94=window.SPEC_CEILING_EXIT.vi;
-     includedFeatures.push({group:'Emergency',code:'FE-C30',row:null,option:'A',exportRows:[93,94]});
+     hiddenRows.delete(feRow);hiddenRows.delete(feRow+1);
+     cells['D'+(feRow)]='FE-C30';cells['D'+(feRow+1)]='FE-C30';
+     cells['A'+(feRow)]='FE HK with MELCO switch FE-C30';
+     cells['C'+(feRow)]=window.SPEC_CEILING_EXIT.en;
+     cells['A'+(feRow+1)]='Vận hành khẩn cấp chữa cháy FE HK (FE-C30)';
+     cells['C'+(feRow+1)]=window.SPEC_CEILING_EXIT.vi;
+     includedFeatures.push({group:'Emergency',code:'FE-C30',row:null,option:'A',exportRows:[feRow,feRow+1]});
    }
    // Hidden/manual-only Version02 feature definitions are used for source checks and
    // availability, not shown in the customer-facing SpecFormExport appendix.
@@ -5599,6 +5600,7 @@ async function styleHoistwayPartitionNote(zip,x){
      }
    }
    if(doc.compactHidden)doc.compacted=await compactHiddenExport(zip,x,finalpath,all(workbook,'definedName'));
+   if(doc.singleTINotes?.length)await singleTIColumn(zip,x,model,doc.singleTINotes);
    zip.file(finalpath,serial(x));zip.file('xl/workbook.xml',serial(workbook));zip.file('xl/_rels/workbook.xml.rels',serial(rels));
    // remove unused worksheets and their sheet relationships; keep style and drawing parts.
    for(const old of sheetnodes.filter(s=>s!==sheet)){
@@ -5745,6 +5747,38 @@ async function styleHoistwayPartitionNote(zip,x){
  function isMelcoPO(model,standard){return ['MRL','FIT'].includes(model)&&/^(?:Mitsubishi Standard|MELCO(?:\s+std\.?)?)$/i.test(String(standard??'').trim());}
  function poOilBuffer(speed){return window.SPEC_PO.oilBufferBySpeed(speed);}
  function melcoPONoteLines(speed){const oil=poOilBuffer(speed);return ['1. MBS-2D','2. Oil buffer switch: '+(oil||'No at 60 mpm; Yes at other speeds'),'3. Require Tension sheave SW.','4. Lazy-side door close confirmation sw. (Hall)','5. Governor type based on EN81-20','6. Safety gear based on EN81-20','7. Triangle key hole (optional item)'];}
+ // R238: append internal Excel notes after all row/column compaction.
+ async function singleTIColumn(zip,x,model,notes){
+   const sharedFile=zip.file('xl/sharedStrings.xml'),shared=sharedFile?all(parse(await sharedFile.async('string')),'si'):[];
+   const value=c=>!c?'':c.getAttribute('t')==='s'?all(shared[+child(c,'v')?.textContent],'t').map(t=>t.textContent).join(''):all(c,'t').map(t=>t.textContent).join('');
+   const cell=(row,col)=>Array.from(row.children).find(c=>c.getAttribute('r')===col+row.getAttribute('r'));
+   const rows=all(x,'row').filter(row=>row.getAttribute('hidden')!=='1');
+   const labels=model==='MR'?{D39:'Hành trình',D41:'Đỉnh hố thang',D61:'Khối lượng trang trí',D45:'Trần phòng thang',D67:'Tay vịn',D65:'Bảng điều khiển',MR_NA_AUX_COP:'Bảng điều khiển cho người khuyết tật',D20:'Loại mở cửa',D12:'Vách phòng thang'}:{D64:'Tay vịn',D41:'Trần phòng thang',D14:'Vách phòng thang',D57:'Khối lượng trang trí',D60:'Bảng điều khiển',D16:'Loại mở cửa'};
+   const found=new Map();
+   for(const note of notes){
+     const code=note.cell==='FE_C30'?'FE-C30':note.message.match(/^(?:Technical inquiry for )?([A-Z][A-Z0-9-]+):?/i)?.[1];
+     const label=labels[note.cell];
+     const row=label?rows.find(r=>value(cell(r,'A')).trim().startsWith(label)):rows.find(r=>code&&[value(cell(r,'A')),value(cell(r,'B'))].some(v=>new RegExp('(?:^|[^A-Z0-9-])'+code+'(?:$|[^A-Z0-9-])','i').test(v)));
+     if(!row)continue;
+     if(!found.has(row))found.set(row,new Set());found.get(row).add(note.message);
+   }
+   if(!found.size)return;
+   const sp='xl/styles.xml',sty=parse(await zip.file(sp).async('string'));
+   const mk=(doc,tag,attrs={})=>{const e=doc.createElementNS(n,tag);for(const [k,v] of Object.entries(attrs))e.setAttribute(k,String(v));return e;};
+   const add=(p,e)=>{const id=p.children.length;p.append(e);p.setAttribute('count',String(p.children.length));return id;};
+   const font=mk(sty,'font');font.append(mk(sty,'sz',{val:11}),mk(sty,'color',{rgb:'FF000000'}),mk(sty,'name',{val:'Arial'}));
+   const fontId=add(all(sty,'fonts')[0],font);
+   const fill=mk(sty,'fill'),pattern=mk(sty,'patternFill',{patternType:'solid'});pattern.append(mk(sty,'fgColor',{rgb:'FFFFFF00'}),mk(sty,'bgColor',{indexed:64}));fill.append(pattern);
+   const fillId=add(all(sty,'fills')[0],fill);
+   const xf=mk(sty,'xf',{numFmtId:0,fontId,fillId,borderId:0,xfId:0,applyFont:1,applyFill:1,applyAlignment:1});xf.append(mk(sty,'alignment',{horizontal:'left',vertical:'center',wrapText:1}));
+   const styleId=add(all(sty,'cellXfs')[0],xf);
+   let cols=all(x,'cols')[0];if(!cols){cols=mk(x,'cols');x.documentElement.insertBefore(cols,all(x,'sheetData')[0]);}
+   for(const c of Array.from(cols.children)){const a=+c.getAttribute('min'),b=+c.getAttribute('max');if(a>4||b<4)continue;if(a<4){const left=c.cloneNode(true);left.setAttribute('max','3');cols.insertBefore(left,c);}if(b>4){const right=c.cloneNode(true);right.setAttribute('min','5');cols.insertBefore(right,c);}c.remove();}
+   const d=mk(x,'col',{min:4,max:4,width:46,customWidth:1});cols.insertBefore(d,Array.from(cols.children).find(c=>+c.getAttribute('min')>4)||null);
+   for(const [row,messages] of found){let c=cell(row,'D');if(!c){c=mk(x,'c',{r:'D'+row.getAttribute('r')});row.insertBefore(c,Array.from(row.children).find(e=>/^[E-Z]/.test(e.getAttribute('r')||''))||null);}updateCell(x,c,[...messages].join('\n'));c.setAttribute('s',String(styleId));const lines=[...messages].reduce((t,m)=>t+Math.ceil(m.length/43),0);row.setAttribute('ht',String(Math.max(Number(row.getAttribute('ht'))||15,lines*15+9)));row.setAttribute('customHeight','1');}
+   const dim=all(x,'dimension')[0];if(dim&&/^[A-Z]+\d+:C\d+$/.test(dim.getAttribute('ref')))dim.setAttribute('ref',dim.getAttribute('ref').replace(':C',':D'));
+   zip.file(sp,serial(sty));
+ }
  async function appendPONote(zip,entries){
    const applicable=entries.filter(e=>isMelcoPO(e.model,e.standard));
    if(!applicable.length)return false;

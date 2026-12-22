@@ -1,3 +1,34 @@
+// R238: use the same Non Alpha technical rules; Summary presents T/I in its
+// existing per-car commercial field instead of the standalone XLSX column D.
+function summaryTechnicalInquiry(){
+ if(nexwayActive())return nxCommercialSpecialSize(mrSpecialResult());
+ if(!nonAlphaInquiryAllowed())return null;
+ syncMRLFL1FireFeature();
+ const messages=[];
+ const base=mrSpecialActive()?mrCommercialSpecialSize(mrSpecialResult(),currentValue,specialSelectedFeature):null;
+ if(base?.tiNo)messages.push(base.tiNo);
+ if(specialActive()){
+  for(const item of specialCompatibility().pending){
+   if(/Technical inquiry for /i.test(item.message)||/^[A-Z0-9-]+: cần technical inquiry/i.test(item.message)||/2D-2G: xác nhận technical inquiry/i.test(item.message)||/NY-40C .*Technical Inquiry/i.test(item.message))messages.push(item.message);
+  }
+  if(specialCeiling()==='FL1'){
+   const r=specialResult(),decor=evaluateMRLDecoration();
+   if(r?.errors?.some(m=>/^FL1 ngoài phạm vi/i.test(m))||decor?.state==='unavailable'&&/FL1|CageMassCeiling|Ceiling mass missing|[Cc]eiling|loại trần/i.test(decor.reason||''))messages.push('Technical inquiry for FL1');
+  }
+  if(/^NY-40[A-E]$/.test(String(currentValue('D14')))){
+   const decor=evaluateMRLDecoration();
+   if(decor?.state==='unavailable'&&/NY-?40|observation/i.test(decor.reason||''))messages.push('Technical inquiry for '+currentValue('D14'));
+  }
+ }else{
+  for(const f of sourceFeatureRows().filter(featureIsSelected)){
+   const code=window.SPEC_V52_FEATURES?.canonical(f.code)||f.code;
+   if(mrNAFeatureRule(code,String(currentValue('D21')))==='D')messages.push('Technical inquiry for '+code);
+  }
+ }
+ if(specialSelectedFeature('FE-C30'))messages.push('Technical inquiry for FE-C30');
+ const tiNo=[...new Set(messages)].filter(Boolean).join('\n');
+ return tiNo||base?{...(base||{}),tiNo,copOnly:base?.copOnly??true}:null;
+}
 // Summary uses the same model-specific Use choices and change handler as the single form.
 function ensureSummaryBedOption(input,field){
  if(input?.dataset.cell!=='D12'||input.tagName!=='SELECT'||!field||!['MR','MRL'].includes($('model').value))return;
@@ -204,7 +235,7 @@ window.addEventListener('message',async event=>{
     activeFeatureTable=previous;renderFeatures();
    }else readControls(section==='P'?$('project-fields'):document.querySelector('.spec-section[data-section="'+section+'"]'));
    if(section==='I'){
-    result.push({key:'ui:summary-package',title:'Non Alpha Package',group:'Thông số',value:nonAlphaActive()?'1':'0',alphaAssessment:alphaPackageAssessment(),ebopsNote:specialSelectedFeature('EBOPS')?'Dry contact for UPS/EBOS':'',specialSize:nexwayActive()?nxCommercialSpecialSize(mrSpecialResult()):mrSpecialActive()?mrCommercialSpecialSize(mrSpecialResult(),currentValue,specialSelectedFeature):null,locked:true});
+    result.push({key:'ui:summary-package',title:'Non Alpha Package',group:'Thông số',value:nonAlphaActive()?'1':'0',alphaAssessment:alphaPackageAssessment(),ebopsNote:specialSelectedFeature('EBOPS')?'Dry contact for UPS/EBOS':'',specialSize:summaryTechnicalInquiry(),locked:true});
     if($('model').value==='MRL'&&String(currentValue('D16'))==='1D-2G'){const a=window.SPEC_TWO_GATE_FLOORS.analyze(changes.D19_FRONT,changes.D19_REAR,changes.D19_ORDER,currentValue('D18'));for(const f of result)if(/^D19_(?:FRONT|REAR)$/.test(f.key))f.topFloor=a.top;}
     const mr=$('model').value==='MR';
     const entrance=result.find(f=>f.key===(mr?'D20':'D16'));
