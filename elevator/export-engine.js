@@ -888,7 +888,7 @@ window.SPEC_CWT_DIRECTION=Object.freeze({
    }
    if(model==='MRL'&&String(changes.SPECIAL_NON_ALPHA)==='1'){
     const v=c=>String(changes[c]??eng.safe('SpecForm',c).value??'');const put=(addr,val)=>{cells[addr]=val;for(let i=unresolved.length-1;i>=0;i--)if(unresolved[i].addr===addr)unresolved.splice(i,1);};
-    put('C17',v('D13').match(/(\d+)\s*KG/i)?.[1]+' kg');put('C25',groupDescription(v('D22')));{const code=v('D59')+'-'+v('D61'),old=text(cells.C59);if(!old.includes(code)||!old.includes('Bề mặt inox sọc nhuyễn'))put('C59',`Kiểu ${code} hiển thị tầng và chiều hoạt động.\n(Model ${code} display floor and direction.)\nBề mặt inox sọc nhuyễn ${exportCopGrade}.`);}put('C85',/^EN81-58\(II\)(?: E120)?$/i.test(v('D84'))?'EN81-58(II) E120':v('D84'));
+    {const cap=Number(v('D13').match(/(\d+)\s*KG/i)?.[1]);if(cap>0){const persons=({450:6,630:8,825:11,1000:13,1275:17,1350:18,1600:21,1800:24}[cap]);put('C17',`${cap} kg/${persons} người (${cap} kg/${persons} persons)`);}}put('C25',groupDescription(v('D22')));{const code=v('D59')+'-'+v('D61'),old=text(cells.C59);if(!old.includes(code)||!old.includes('Bề mặt inox sọc nhuyễn'))put('C59',`Kiểu ${code} hiển thị tầng và chiều hoạt động.\n(Model ${code} display floor and direction.)\nBề mặt inox sọc nhuyễn ${exportCopGrade}.`);}put('C85',/^EN81-58\(II\)(?: E120)?$/i.test(v('D84'))?'EN81-58(II) E120':v('D84'));
     // Rev.R glossary and Tables 4.2/4.4: descriptions, not bare finish codes.
     const finishDescription=m=>{
       const epa=m.match(/EPA-[1-6]\b/i)?.[0]?.toUpperCase()||'';
@@ -915,7 +915,7 @@ window.SPEC_CWT_DIRECTION=Object.freeze({
     const v=c=>String(changes[c]??eng.safe('SpecForm',c).value??'');const put=(addr,val)=>{cells[addr]=val;for(let i=unresolved.length-1;i>=0;i--)if(unresolved[i].addr===addr)unresolved.splice(i,1);};
     // Reuse the Alpha customer-facing template and wording. Replace only values
     // that the Alpha lookup cannot produce for a Special configuration.
-    const cap=duty.capacity,persons=Math.floor(cap/(nx?75:65)),speed=+v('D15'),rate=(speed/60).toFixed(2).replace(/0$/,'');
+    const cap=duty.capacity,persons=(nx?Math.floor(cap/75):({450:6,550:8,600:9,700:10,750:11,900:13,1000:15,1150:17,1350:20,1600:24}[cap])),speed=+v('D15'),rate=(speed/60).toFixed(2).replace(/0$/,'');
     put('C13',nx?(String(changes.NEXWAY_R)==='1'?'NEXWAY-S Package R':'NEXWAY-S'):'NEXIEZ-MR');put('C16',nx?`${cap} kg/${persons} người (${cap} kg/${persons} persons)`:`${cap} KG/${persons} người (${cap} KG/${persons} persons)`);
     if(nx||!text(cells.C18).includes('mpm')||!text(cells.C18).includes('m/giây'))put('C18',`${speed} m/phút - ${rate} m/giây\n${speed} mpm - ${rate} m/s`);
     const op=v('D21'),n=+op.match(/^([1-8])C/)?.[1];if(n)put('C24',`${n===1?'Điều khiển đơn':n===2?'Điều khiển đôi':'Điều khiển nhóm '+n+' thang'} ${op}.\n${n===1?'Simplex control':n===2?'Duplex control':'Group '+n+' control'} ${op}.`);

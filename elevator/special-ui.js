@@ -144,7 +144,7 @@ function specialResult(){if(!specialActive())return null;let p=specialParams();l
  specialCacheResult=result;return result;
 }
 function specialUnlock(){if(!specialActive())return;for(const c of SPECIAL_FREE){const e=activeInput(c);if(!e)continue;e.disabled=false;e.readOnly=false;delete e.dataset.cfLocked;e.closest('.field')?.classList.remove('cf-locked','locked');if(c==='D32'){e.style.backgroundColor='';e.style.color='';e.style.cursor='';e.title='';e.setAttribute('aria-label','HH – Door height');}}
- const cap=activeInput('D13');if(cap?.tagName==='SELECT')for(const op of cap.options){const n=op.value.match(/\((\d+)\s*KG\)/i)?.[1];if(n)op.textContent=n+' kg';}
+ const cap=activeInput('D13');if(cap?.tagName==='SELECT')for(const op of cap.options){const n=op.value.match(/\((\d+)\s*KG\)/i)?.[1];if(n)op.textContent=n+' kg/'+({450:6,630:8,825:11,1000:13,1275:17,1350:18,1600:21,1800:24}[n])+' người';}
  const hs=activeInput('D30');if(hs){hs.title='HL theo loại trần và cửa G11L1';}const r=specialResult();for(const [id,k] of [['mrl-car-rail','CarGuideRail'],['mrl-cwt-rail','CwtGuideRail']])if($(id))$(id).value=r?.ok?r.details[k]:'—';
 }
 // Non Alpha only: use the calculated dimensions on configuration changes.
