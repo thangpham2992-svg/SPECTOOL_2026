@@ -2156,22 +2156,20 @@ function bedUseFeatureRows(){
  const codes=new Set(allowed.map(key)),seen=new Set();
  return allowed.filter(f=>{const code=key(f);if(seen.has(code)||code==='HE-B'&&!(codes.has('DKO-TB')&&codes.has('EXCL')))return false;seen.add(code);return true;});
 }
-// BED: three handrails on three walls, preserving an already selected type.
-// Two-gate cars and observation layouts retain their actual allowed locations.
+// Use = BED: select the flat YH-57S handrail, independently of the existing
+// B750/B1000 capacity preset (factory Table 11-C, YH-56S).
 function applyBedHandrailDefaults(){
  const model=$('model').value;if(!['MR','MRL'].includes(model))return;
  const mr=model==='MR',type=mr?'D67':'D64',qty=mr?'D68':'D65';
- if(/2G$/.test(String(currentValue(mr?'D20':'D16'))))return;
+ const twoGate=/2G$/.test(String(currentValue(mr?'D20':'D16')));
  const typeField=current.fields.find(f=>f.cell===type),qtyField=current.fields.find(f=>f.cell===qty);
  if(!typeField||!qtyField)return;
- const types=workbookChoices(typeField).map(String),old=String(currentValue(type));
- const available=v=>types.includes(v)&&! /^(?:no|not supplied|without)$/i.test(v);
- const preferred=mr?(isMRBedCapacity()?'YH-56S (SUS304)':'YH-59S (SUS304)'):'YH-57S (SUS304)';
- const next=available(old)?old:[preferred,String(typeField.value??''),...types].find(v=>available(v)&&!/^By local$/i.test(v));
- if(!next)return;
- if(next!==old)applyValue(type,next);
- if(workbookChoices(qtyField).map(String).includes('3 pcs on 3 walls'))applyValue(qty,'3 pcs on 3 walls');
- else if(next!==old)applyValue(type,old);
+ const types=workbookChoices(typeField).map(String);
+ // Where the dedicated B-car rule also applies, retain the verified factory variant.
+ const preferred=mr&&isMRBedCapacity()?'YH-56S (SUS304)':'YH-57S (SUS304)';
+ if(types.includes(preferred))applyValue(type,preferred);
+ // Do not substitute an unavailable type in an observation or other restricted layout.
+ if(!twoGate&&workbookChoices(qtyField).map(String).includes('3 pcs on 3 walls'))applyValue(qty,'3 pcs on 3 walls');
 }
 function applyBedUseDefaults(){
  const model=$('model').value;if(!['MR','MRL'].includes(model))return;
