@@ -532,6 +532,17 @@ function summaryChildVisible(input,fieldsByCell,fieldsByName){
  if(input.classList.contains('hall-qty'))return !input.disabled;
  return input.dataset.cfLocked!=='1'&&!input.closest('.car-finish-inactive,.car-design-no-variant');
 }
+function refresh2SDirection(){
+ const mr=$('model').value==='MR',native=activeInput(mr?'D14':'D15');
+ if(!native)return;
+ const door=mr&&!nonAlphaActive()&&$('mr-door-choice')?$('mr-door-choice'):native;
+ if(door.classList.contains('mr-original-internal'))return;
+ let select=$('spec-2s-direction');
+ if(!select){select=document.createElement('select');select.id='spec-2s-direction';select.setAttribute('aria-label','Hướng mở cửa 2S');for(const [value,label] of window.SPEC_2S_DIRECTION.options)select.add(new Option(label,value));select.onchange=()=>{changes.DOOR_2S_DIRECTION=select.value;invalidateCheck();};}
+ select.value=window.SPEC_2S_DIRECTION.normalize(changes.DOOR_2S_DIRECTION);
+ if(String(door.value).toUpperCase()==='2S')changes.DOOR_2S_DIRECTION=select.value;
+ window.SPEC_2S_DIRECTION.attach(door,select);
+}
 function refreshChildVisibility(){
  if(!['MR','MRL'].includes($('model').value))return;
  const fieldList=current?.fields||[];
@@ -546,7 +557,7 @@ function refreshChildVisibility(){
   const fields=Array.from(row.querySelectorAll('.field'));
   row.classList.toggle('dependent-row-off',fields.length>0&&fields.every(f=>f.classList.contains('dependent-off')));
  }
- refreshSingleNonAlphaHall();
+ refreshSingleNonAlphaHall();refresh2SDirection();
 }
 // R69: fire-rated landing doors and DSJ1/Large Window are mutually exclusive.
 const landingFireNames=['K36_DoorFinishMainFloorMaterial','K36_DoorFinishOtherFloorMaterial'];
@@ -4432,7 +4443,7 @@ function poDraftSnapshot(meta={}){
  if(!mr&&window.SPEC_HALL_LANTERN)for(const [key,scope] of [['HL_TOP','top floor'],['HL_MAIN','main floor'],['HL_OTHER','other floors']]){
   const h=window.SPEC_HALL_LANTERN,choice=h.selection(changes,key),desc=choice!==h.none&&h.exportDescription(choice);if(desc?.en)lanterns.push({description:desc.en,scope});
  }
- return window.SPEC_PO.makeDraft(values,{model,bedRequiredFeatures:String(currentValue('D12'))==='Tải cáng (BED)'?bedUseFeatureRows().map(f=>f.code==='EXCLC'?'EXCL-C':f.code):undefined,nonAlpha:false,packageR:nxIsR(),seriesName:nxIsR()?e.cells.C13:undefined,regulation:nxIsR()?e.cells.C34:undefined,ti:nxIsR()?nxCommercialSpecialSize(mrSpecialResult())?.tiNo:undefined,features:e.poVisibleFeatures,removedFeatures:e.removedFeatures,itp:currentValue(itpCell()),rails,cop,copGrade,ceilingGrade:window.SPEC_EXPORT.ceilingMaterialGrade(model,values[mr?'D45':'D41'],values[mr?'D46':'D42'],full),ownerFlooring,ownerFloorWeight:computedFlooringWeight(),twoGate:e.twoGate,jambDepths:e.jambDepths,lanterns,hallMaterials,carSill,emergencyFloor:changes[window.SPEC_EMER_DOOR?.floorKey],emergencyExit:window.SPEC_CEILING_EXIT?.sized(model,values[mr?'D45':'D41'])?'Provided on the ceiling 500x700 mm; telescopic ladder supplied locally':undefined,automaticOperation:e.automaticOperation,...meta});
+ return window.SPEC_PO.makeDraft(values,{model,doorDirection:changes.DOOR_2S_DIRECTION,bedRequiredFeatures:String(currentValue('D12'))==='Tải cáng (BED)'?bedUseFeatureRows().map(f=>f.code==='EXCLC'?'EXCL-C':f.code):undefined,nonAlpha:false,packageR:nxIsR(),seriesName:nxIsR()?e.cells.C13:undefined,regulation:nxIsR()?e.cells.C34:undefined,ti:nxIsR()?nxCommercialSpecialSize(mrSpecialResult())?.tiNo:undefined,features:e.poVisibleFeatures,removedFeatures:e.removedFeatures,itp:currentValue(itpCell()),rails,cop,copGrade,ceilingGrade:window.SPEC_EXPORT.ceilingMaterialGrade(model,values[mr?'D45':'D41'],values[mr?'D46':'D42'],full),ownerFlooring,ownerFloorWeight:computedFlooringWeight(),twoGate:e.twoGate,jambDepths:e.jambDepths,lanterns,hallMaterials,carSill,emergencyFloor:changes[window.SPEC_EMER_DOOR?.floorKey],emergencyExit:window.SPEC_CEILING_EXIT?.sized(model,values[mr?'D45':'D41'])?'Provided on the ceiling 500x700 mm; telescopic ladder supplied locally':undefined,automaticOperation:e.automaticOperation,...meta});
 }
 async function exportMainSpecPO(){
  try{if(nonAlphaActive())throw Error('Main spec PO chỉ áp dụng Alpha.');if(!canExportBriefly())return;

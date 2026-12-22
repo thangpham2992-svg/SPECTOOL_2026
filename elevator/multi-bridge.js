@@ -161,7 +161,7 @@ window.addEventListener('message',async event=>{
     if(!root)return;
     const keys=new Set();
     for(const input of root.querySelectorAll('select,input[data-cell]')){
-     if(input.matches('.mr-original-internal,[aria-hidden="true"]')||input.hidden||input.closest('[hidden]'))continue;
+     if(input.id==='spec-2s-direction'||input.matches('.mr-original-internal,[aria-hidden="true"]')||input.hidden||input.closest('[hidden]'))continue;
      if(section!=='V'&&!summaryChildVisible(input,fieldsByCell,fieldsByName))continue;
      if(section==='I'&&input.dataset.cell==='D12')ensureSummaryBedOption(input,fieldsByCell.get('D12'));
      const hall=input.closest('.hall-choice-item');
@@ -238,6 +238,8 @@ window.addEventListener('message',async event=>{
     result.push({key:'ui:summary-package',title:'Non Alpha Package',group:'Thông số',value:nonAlphaActive()?'1':'0',alphaAssessment:alphaPackageAssessment(),ebopsNote:specialSelectedFeature('EBOPS')?'Dry contact for UPS/EBOS':'',specialSize:summaryTechnicalInquiry(),locked:true});
     if($('model').value==='MRL'&&String(currentValue('D16'))==='1D-2G'){const a=window.SPEC_TWO_GATE_FLOORS.analyze(changes.D19_FRONT,changes.D19_REAR,changes.D19_ORDER,currentValue('D18'));for(const f of result)if(/^D19_(?:FRONT|REAR)$/.test(f.key))f.topFloor=a.top;}
     const mr=$('model').value==='MR';
+    const door=result.find(f=>f.key===(mr?'ui:mr-door-choice':'D15'))||result.find(f=>f.key===(mr?'D14':'D15'));
+    if(door&&String(door.value).toUpperCase()==='2S')door.doorDirection=window.SPEC_2S_DIRECTION.normalize(changes.DOOR_2S_DIRECTION);
     const entrance=result.find(f=>f.key===(mr?'D20':'D16'));
     if(entrance){entrance.semantic='common:entrance';entrance.title='Loại mở cửa (Entrance type)';}
     if(mr){
@@ -268,6 +270,10 @@ window.addEventListener('message',async event=>{
    reply.result=section==='IV'?consolidateHallFields(result):result;
   }else if(data.action==='set'){
    const {key,value}=data.payload;
+   if(key==='DOOR_2S_DIRECTION'){
+    if(String(currentValue($('model').value==='MR'?'D14':'D15')).toUpperCase()!=='2S'||!['L','R'].includes(value))throw Error('Chỉ áp dụng hướng mở trái/phải cho cửa 2S.');
+    changes.DOOR_2S_DIRECTION=value;refresh2SDirection();invalidateCheck();reply.result=true;event.source.postMessage(reply,'*');return;
+   }
    if(key.startsWith('ui:hall-combined:')){setCombinedHallField(key,value);reply.result=true;event.source.postMessage(reply,'*');return;}
    if(data.payload.section==='P'&&['C7','C8'].includes(key)){
     applyValue(key,value);changes[key]=String(value??'');invalidateCheck();reply.result=true;event.source.postMessage(reply,'*');return;

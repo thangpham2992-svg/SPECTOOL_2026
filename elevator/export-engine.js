@@ -1,4 +1,24 @@
- 'use strict';
+'use strict';
+// R240: supplemental 2S opening direction; never change the source door code.
+window.SPEC_2S_DIRECTION=Object.freeze({
+ options:[['L','Mở lùa về trái'],['R','Mở lùa về phải']],
+ normalize(value){return value==='R'?'R':'L';},
+ vi(value){return '2S - Hai cánh mở về một phía('+(this.normalize(value)==='R'?'Bên phải':'Bên trái')+')';},
+ en(value){return '2-panel side sliding doors ('+(this.normalize(value)==='R'?'Right opening':'Left opening')+')';},
+ attach(door,select){
+  if(!door||!select)return;
+  let wrap=door.parentElement;
+  if(!wrap.classList.contains('spec-2s-inline')){
+   wrap=document.createElement('div');wrap.className='spec-2s-inline';wrap.style.cssText='display:flex;align-items:center;gap:6px;width:100%;min-width:0';
+   door.before(wrap);wrap.append(door);
+  }
+  if(select.parentElement!==wrap)wrap.append(select);
+  const show=String(door.value).toUpperCase()==='2S';
+  select.hidden=!show;select.style.display=show?'':'none';
+  door.style.setProperty('width',show?'30%':'100%','important');door.style.minWidth='0';door.style.flex=show?'0 0 30%':'1 1 auto';
+  select.style.cssText='width:68%;min-width:0;flex:1 1 auto;'+(show?'':'display:none;');
+ }
+});
 /* Source-aligned, deterministic SpecFormExport builder for NEXIEZ ALPHA workbooks.
    Source C#: FormSpecGXLM2P.cs and FormSpecGQXL2P.cs, barButtonExportSpec_ItemClick,
    DeleteFeature. Evaluate formulas against currently loaded workbook; no cached pass values.
@@ -779,6 +799,9 @@
      };
      if(doorWording[doorType])cells.C18=doorWording[doorType];
    }
+   const sideDoor=String(eng.safe('SpecForm',model==='MR'?'D14':'D15').value).trim().toUpperCase()==='2S';
+   const doorDirection=window.SPEC_2S_DIRECTION.normalize(changes.DOOR_2S_DIRECTION);
+   if(sideDoor)cells['C'+(model==='MR'?17:18)]=window.SPEC_2S_DIRECTION.vi(doorDirection)+' ('+window.SPEC_2S_DIRECTION.en(doorDirection)+')';
    // v5.8.243: Export the customer's bilingual Control system description and
    // explain actual MRL group-operation codes without changing any SpecForm values.
    // Both XLSX and PDF are built from these same frozen customer-facing cells.
@@ -976,7 +999,7 @@
    const fatal=unresolved.filter(e=>!hiddenRows.has(cellRow(e.addr))&&/^[ABC]/.test(e.addr));
    if(fatal.length)throw Error('Công thức Export chưa tính được / Cannot evaluate '+fatal.slice(0,5).map(x=>x.addr+' '+x.error).join(' | '));
    const twoGate=model==='MRL'&&String(eng.safe('SpecForm','D16').value)==='1D-2G'?window.SPEC_TWO_GATE_FLOORS.analyze(changes.D19_FRONT,changes.D19_REAR,changes.D19_ORDER,eng.safe('SpecForm','D18').value):null;
-   return {model,flooringWeight:eng.safe('SpecForm',model==='MR'?'D60':'D56').value,decorationWeight:eng.safe('SpecForm',model==='MR'?'D61':'D57').value,jambDepths,powerFeeder,feeder,twoGate,poHallMaterials,rails:model==='MRL'?mrlGuideRails(...['D13','D17','D35','D26','D24'].map(a=>eng.safe('SpecForm',a).value),isSpecial?(validation.mrlStudy||null):undefined):null,cells,hiddenRows,removedFeatures,includedFeatures,sections,hiddenHall,hallLanternExportRows,totalFormulaUnresolved:unresolved.length,fatal,traction:model==='MR'?(nx?{...duty,found:null}:mrStudy?{...duty,found:{motor:feeder?.motor,sheave:/PM(?:F)?0(?:15|21)S/i.test(mrStudy.traction)?500:410,rope:'Ø'+String(mrStudy.rope).replace('x',' × ')}}:mrDutyBySpec(eng)):null,mrlMotor:model==='MRL'?mrlMotorBySpec(eng):null};
+   return {model,doorDirection,flooringWeight:eng.safe('SpecForm',model==='MR'?'D60':'D56').value,decorationWeight:eng.safe('SpecForm',model==='MR'?'D61':'D57').value,jambDepths,powerFeeder,feeder,twoGate,poHallMaterials,rails:model==='MRL'?mrlGuideRails(...['D13','D17','D35','D26','D24'].map(a=>eng.safe('SpecForm',a).value),isSpecial?(validation.mrlStudy||null):undefined):null,cells,hiddenRows,removedFeatures,includedFeatures,sections,hiddenHall,hallLanternExportRows,totalFormulaUnresolved:unresolved.length,fatal,traction:model==='MR'?(nx?{...duty,found:null}:mrStudy?{...duty,found:{motor:feeder?.motor,sheave:/PM(?:F)?0(?:15|21)S/i.test(mrStudy.traction)?500:410,rope:'Ø'+String(mrStudy.rope).replace('x',' × ')}}:mrDutyBySpec(eng)):null,mrlMotor:model==='MRL'?mrlMotorBySpec(eng):null};
  }
  // Material thickness for MR and MRL Version2; applied only when technical export is enabled.
  // Laminated steel sheet corresponds to the PPS column of the supplied material-thickness chart.
@@ -4294,7 +4317,7 @@ async function styleHoistwayPartitionNote(zip,x){
        if(rn<40&&/Loại cửa\s*\(Door type\)/i.test(label)&&/^(?:CO|2S)(?:\s*-.*)?$/i.test(trimmed)){
          const d=trimmed.slice(0,2).toUpperCase(),desc=d==='CO'
            ?['CO - Hai cánh mở ra hai bên từ trung tâm','2-panel center opening doors']
-           :['2S - Hai cánh mở về một phía','2-panel side sliding doors'];
+           :[window.SPEC_2S_DIRECTION.vi(doc.doorDirection),window.SPEC_2S_DIRECTION.en(doc.doorDirection)];
          rewrite(c,[{text:desc[0]+'\n',english:false},{text:desc[1],english:true}]);doorFixed++;continue;
        }
        // The hall indicator body may be one cell (VI+EN+quantity), or
@@ -5938,7 +5961,7 @@ function makeDraft(v,meta={}){
  if(!no(p.nonstop)&&!/\b(?:display|not displayed|shown|not shown|hiển thị|không hiển thị)\b/i.test(p.nonstop))check('nonstop','NEW PO dòng 67: Xác nhận tầng Non-stop có hiển thị trên COP hay không.');
  if(!no(p.emergency)&&!/\b(?:factory|local)\b/i.test(p.emergency))check('emergency','NEW PO dòng 68: Xác nhận Emergency door do Factory hay Local supply.');
  const number=(k,x,zero=false)=>clean(x)&&Number.isFinite(+x)&&(zero?+x>=0:+x>0)?clean(x):check(k,'Thiếu hoặc sai giá trị số: '+k);
- p.travel=number('travel',val('D39','D35'))+' mm';p.door=door==='CO'?(mr?'2-panel center opening doors (CO)':'CO (2-panel center opening doors)'):door==='2S'?'2-panel side sliding doors (2S)':check('door','Chưa có mapping cửa '+door,door);
+ p.travel=number('travel',val('D39','D35'))+' mm';p.door=door==='CO'?(mr?'2-panel center opening doors (CO)':'CO (2-panel center opening doors)'):door==='2S'?'2S ('+window.SPEC_2S_DIRECTION.en(meta.doorDirection)+')':check('door','Chưa có mapping cửa '+door,door);
  const cwt=val('D22','D23');let pos=cwt.match(/\((Rear drop|Side drop)\)/i)?.[1]||cwt.match(/(?:Rear|Side) drop/i)?.[0];
  assigned('cwt',pos&&(mr?pos:pos+(cwt.match(/BWH-[-\w]+/i)?' ('+cwt.match(/BWH-[-\w]+/i)[0]+')':'')),'Chưa đọc được vị trí/loại đối trọng.');
  if(mr)p.machine='Direct above the hoistway';

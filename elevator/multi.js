@@ -70,7 +70,7 @@ window.addEventListener('message',async e=>{
 function createFrame(name,frameModel){
  const frame=make('iframe');frame.title=name;frame.hidden=true;
  const ready=new Promise(resolve=>frame.addEventListener('load',resolve,{once:true}));
- frame.src='spec.html?v=R174237&model='+(['NX','NXR'].includes(frameModel)?frameModel+'&nexway=1':frameModel);document.querySelector('main').append(frame);
+ frame.src='spec.html?v=R174240&model='+(['NX','NXR'].includes(frameModel)?frameModel+'&nexway=1':frameModel);document.querySelector('main').append(frame);
  return {name,model:frameModel,frame,ready,nonAlpha:['NX','NXR'].includes(frameModel),location:{text:""},commercial:{},hoistwayPartition:false,ownerFlooring:false};
 }
 function add(){
@@ -729,6 +729,12 @@ function drawSection(section,cache,matrix,from,to,view){
      try{if(partner)await selectGroupMode(car,input.value);else await editFeature(car,item,{key:item.key,value:input.value,section,featureGroup:item.featureTable||el('featureGroup').value});status(car.name+' ✓')}
      catch(e){status(e.message)}finally{await refresh(state);main.inert=false}
     };cell.append(input);
+    if(section==='I'&&item.doorDirection&&String(item.value).toUpperCase()==='2S'){
+     const select=make('select');select.setAttribute('aria-label',car.name+' · Hướng mở cửa 2S');select.dataset.fieldKey='DOOR_2S_DIRECTION';select.dataset.carIndex=String(from+j);
+     for(const [v,l] of [['L','Mở lùa về trái'],['R','Mở lùa về phải']])select.add(new Option(l,v));select.value=item.doorDirection;
+     const wrap=make('div');wrap.style.cssText='display:flex;align-items:center;gap:5px;width:100%;min-width:0';cell.append(wrap);wrap.append(input,select);input.style.setProperty('width','30%','important');input.style.minWidth='0';select.style.setProperty('width','68%','important');select.style.minWidth='0';
+     select.onchange=async()=>{const state=rememberSummaryView(select),main=document.querySelector('main');main.inert=true;try{await request(car,'set',{section:'I',key:'DOOR_2S_DIRECTION',value:select.value});status(car.name+' ✓')}catch(e){status(e.message)}finally{await refresh(state);main.inert=false}};
+    }
     if(item.nxNotice){const note=make('small',item.nxNotice.message);note.style.cssText='display:block;font-size:11px;line-height:1.3;font-weight:600;color:'+(item.nxNotice.blocked?'#b42318':'#81521d');cell.append(note);}
    });
    // Independent supply-scope flag; do not alter flooring mass or technical selection.
