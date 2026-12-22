@@ -22,7 +22,7 @@ window.SPEC_2S_DIRECTION=Object.freeze({
 window.SPEC_CWT_DIRECTION=Object.freeze({
  options:[['L','Left'],['R','Right']],normalize(v){return v==='R'?'R':'L';},isSide(v){return /\bside\b/i.test(String(v));},
  vi(v){return this.normalize(v)==='R'?'Bên phải':'Bên trái';},en(v){return this.normalize(v)==='R'?'Right':'Left';},
- attach(input,select){window.SPEC_2S_DIRECTION.attach(input,select);const show=this.isSide(input.value);select.hidden=!show;select.style.display=show?'':'none';input.style.setProperty('width',show?'68%':'100%','important');input.style.flex=show?'0 0 68%':'1 1 auto';select.style.width='30%';},
+ attach(input,select){window.SPEC_2S_DIRECTION.attach(input,select);const show=this.isSide(input.value);select.hidden=!show;select.style.display=show?'':'none';input.style.setProperty('width',show?'68%':'100%','important');input.style.flex=show?'0 0 68%':'1 1 auto';select.style.width='30%';select.classList.add('spec-cwt-side-direction');},
  description(raw,v){const code=String(raw).match(/BWH-[-\w]+/i)?.[0];return 'Bên hông phòng thang ('+this.vi(v)+')'+(code?' - '+code:'')+'.\n(Side drop ('+this.en(v)+').)';}
 });
 /* Source-aligned, deterministic SpecFormExport builder for NEXIEZ ALPHA workbooks.
@@ -806,7 +806,7 @@ window.SPEC_CWT_DIRECTION=Object.freeze({
      if(doorWording[doorType])cells.C18=doorWording[doorType];
    }
    const sideDoor=String(eng.safe('SpecForm',model==='MR'?'D14':'D15').value).trim().toUpperCase()==='2S';
-   const doorDirection=window.SPEC_2S_DIRECTION.normalize(changes.DOOR_2S_DIRECTION);
+   const doorDirection=window.SPEC_2S_DIRECTION.normalize(sideDoor&&window.SPEC_CWT_DIRECTION.isSide(eng.safe('SpecForm',model==='MR'?'D22':'D23').value)?changes.CWT_SIDE_DIRECTION:changes.DOOR_2S_DIRECTION);
    if(sideDoor)cells['C'+(model==='MR'?17:18)]=window.SPEC_2S_DIRECTION.vi(doorDirection)+' ('+window.SPEC_2S_DIRECTION.en(doorDirection)+')';
    // v5.8.243: Export the customer's bilingual Control system description and
    // explain actual MRL group-operation codes without changing any SpecForm values.

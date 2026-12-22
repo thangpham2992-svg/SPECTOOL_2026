@@ -70,7 +70,7 @@ window.addEventListener('message',async e=>{
 function createFrame(name,frameModel){
  const frame=make('iframe');frame.title=name;frame.hidden=true;
  const ready=new Promise(resolve=>frame.addEventListener('load',resolve,{once:true}));
- frame.src='spec.html?v=R174240&model='+(['NX','NXR'].includes(frameModel)?frameModel+'&nexway=1':frameModel);document.querySelector('main').append(frame);
+ frame.src='spec.html?v=R174243&model='+(['NX','NXR'].includes(frameModel)?frameModel+'&nexway=1':frameModel);document.querySelector('main').append(frame);
  return {name,model:frameModel,frame,ready,nonAlpha:['NX','NXR'].includes(frameModel),location:{text:""},commercial:{},hoistwayPartition:false,ownerFlooring:false};
 }
 function add(){
@@ -731,12 +731,12 @@ function drawSection(section,cache,matrix,from,to,view){
     };cell.append(input);
     if(section==='I'&&item.doorDirection&&String(item.value).toUpperCase()==='2S'){
      const select=make('select');select.setAttribute('aria-label',car.name+' · Hướng mở cửa 2S');select.dataset.fieldKey='DOOR_2S_DIRECTION';select.dataset.carIndex=String(from+j);
-     for(const [v,l] of [['L','Mở lùa về trái'],['R','Mở lùa về phải']])select.add(new Option(l,v));select.value=item.doorDirection;
+     for(const [v,l] of [['L','Mở lùa về trái'],['R','Mở lùa về phải']])select.add(new Option(l,v));select.value=item.doorDirection;select.disabled=Boolean(item.directionLocked);
      const wrap=make('div');wrap.style.cssText='display:flex;align-items:center;gap:5px;width:100%;min-width:0';cell.append(wrap);wrap.append(input,select);input.style.setProperty('width','30%','important');input.style.minWidth='0';select.style.setProperty('width','68%','important');select.style.minWidth='0';
      select.onchange=async()=>{const state=rememberSummaryView(select),main=document.querySelector('main');main.inert=true;try{await request(car,'set',{section:'I',key:'DOOR_2S_DIRECTION',value:select.value});status(car.name+' ✓')}catch(e){status(e.message)}finally{await refresh(state);main.inert=false}};
     }
     if(section==='I'&&item.cwtDirection){
-     const select=make('select');select.setAttribute('aria-label',car.name+' · CWT Left / Right');select.dataset.fieldKey='CWT_SIDE_DIRECTION';select.dataset.carIndex=String(from+j);for(const [v,l] of [['L','Left'],['R','Right']])select.add(new Option(l,v));select.value=item.cwtDirection;
+     const select=make('select');select.setAttribute('aria-label',car.name+' · CWT Left / Right');select.classList.add('spec-cwt-side-direction');select.dataset.fieldKey='CWT_SIDE_DIRECTION';select.dataset.carIndex=String(from+j);for(const [v,l] of [['L','Left'],['R','Right']])select.add(new Option(l,v));select.value=item.cwtDirection;select.disabled=!!item.directionLocked;
      const wrap=make('div');wrap.style.cssText='display:flex;align-items:center;gap:5px;width:100%;min-width:0';cell.append(wrap);wrap.append(input,select);input.style.setProperty('width','68%','important');input.style.minWidth='0';select.style.setProperty('width','30%','important');select.style.minWidth='0';
      select.onchange=async()=>{const state=rememberSummaryView(select),main=document.querySelector('main');main.inert=true;try{await request(car,'set',{section:'I',key:'CWT_SIDE_DIRECTION',value:select.value});status(car.name+' ✓')}catch(e){status(e.message)}finally{await refresh(state);main.inert=false}};
     }

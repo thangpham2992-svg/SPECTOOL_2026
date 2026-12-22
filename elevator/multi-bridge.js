@@ -241,6 +241,7 @@ window.addEventListener('message',async event=>{
     const door=result.find(f=>f.key===(mr?'ui:mr-door-choice':'D15'))||result.find(f=>f.key===(mr?'D14':'D15'));
     if(door&&String(door.value).toUpperCase()==='2S')door.doorDirection=window.SPEC_2S_DIRECTION.normalize(changes.DOOR_2S_DIRECTION);
     const cwt=result.find(f=>f.key==='ui:mr-cwt-choice')||result.find(f=>f.key===(mr?'D22':'D23'));if(cwt&&window.SPEC_CWT_DIRECTION.isSide(cwt.value))cwt.cwtDirection=window.SPEC_CWT_DIRECTION.normalize(changes.CWT_SIDE_DIRECTION);
+    if(door?.doorDirection&&cwt?.cwtDirection){cwt.cwtDirection=door.doorDirection;cwt.directionLocked=true;changes.CWT_SIDE_DIRECTION=door.doorDirection;}
     const entrance=result.find(f=>f.key===(mr?'D20':'D16'));
     if(entrance){entrance.semantic='common:entrance';entrance.title='Loại mở cửa (Entrance type)';}
     if(mr){
@@ -271,10 +272,10 @@ window.addEventListener('message',async event=>{
    reply.result=section==='IV'?consolidateHallFields(result):result;
   }else if(data.action==='set'){
    const {key,value}=data.payload;
-   if(key==='CWT_SIDE_DIRECTION'){if(!['L','R'].includes(value))throw Error('Invalid CWT direction');changes.CWT_SIDE_DIRECTION=value;refreshCwtDirection();reply.result=true;event.source.postMessage(reply,'*');return;}
+   if(key==='CWT_SIDE_DIRECTION'){if(!['L','R'].includes(value))throw Error('Invalid CWT direction');changes.CWT_SIDE_DIRECTION=value;refreshCwtDirection();refresh2SDirection();reply.result=true;event.source.postMessage(reply,'*');return;}
    if(key==='DOOR_2S_DIRECTION'){
     if(String(currentValue($('model').value==='MR'?'D14':'D15')).toUpperCase()!=='2S'||!['L','R'].includes(value))throw Error('Chỉ áp dụng hướng mở trái/phải cho cửa 2S.');
-    changes.DOOR_2S_DIRECTION=value;refresh2SDirection();invalidateCheck();reply.result=true;event.source.postMessage(reply,'*');return;
+    changes.DOOR_2S_DIRECTION=value;refresh2SDirection();refreshCwtDirection();invalidateCheck();reply.result=true;event.source.postMessage(reply,'*');return;
    }
    if(key.startsWith('ui:hall-combined:')){setCombinedHallField(key,value);reply.result=true;event.source.postMessage(reply,'*');return;}
    if(data.payload.section==='P'&&['C7','C8'].includes(key)){

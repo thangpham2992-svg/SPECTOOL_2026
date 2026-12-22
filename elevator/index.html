@@ -1648,7 +1648,12 @@ html body .workspace .r123-model-row select.r123-model.r123-model{box-sizing:bor
  #fields .mrl-basic-ghcl>.rail-vertical{order:4;grid-column:2}
 }
 </style>
-<style>#model option{font-weight:800!important}</style></head>
+<style>#model option{font-weight:800!important}</style>
+<style>/* R247: match both direction pairs, including disabled controls. */
+html body .workspace .spec-2s-inline > :is(select,input),html body #overview .matrix div:has(>select[data-field-key="DOOR_2S_DIRECTION"],>select.spec-cwt-side-direction) > :is(select,input){box-sizing:border-box!important;height:30px!important;min-height:30px!important;max-height:30px!important;padding:3px 7px!important;margin:0!important;border-radius:3px!important;font:12px/1.3 Arial,sans-serif!important;align-self:center!important;}
+@media(max-width:850px){html body .workspace .spec-2s-inline > :is(select,input),html body #overview .matrix div:has(>select[data-field-key="DOOR_2S_DIRECTION"],>select.spec-cwt-side-direction) > :is(select,input){height:34px!important;min-height:34px!important;max-height:34px!important}}
+</style>
+</head>
 <body>
 <header class="site-header"><div class="brand"><i class="brand-bar" aria-hidden="true"></i><div class="brand-text">MITSUBISHI ELECTRIC <span class="brand-country">VIETNAM</span><span class="brand-sub">SALES ENGINEERING • TECHNICAL SPECIFICATION</span></div></div><div class="header-tools" style="display:flex;align-items:center;gap:8px"><div class="summary-group" style="display:inline-flex;align-items:center;gap:6px;padding:3px 6px;border:1px solid #aabdd2;border-radius:3px"><span class="btn" style="background:#234461;color:white;white-space:nowrap">Spec đơn</span><a class="summary-tab btn btn-secondary" data-spec-mode="summary" href="multi.html?v=R174237" target="spec-summary-MR">Spec Summary</a></div><span class="brand-side">SPEC ENGINEERING</span></div><button class="phone-fullscreen" type="button" aria-label="Toàn màn hình" title="Toàn màn hình" hidden>⛶</button><a class="spec-home-link" href="../index.html" title="Quay về chọn loại Spec">⌂ Chọn loại Spec</a></header>
 <main class="workspace">
