@@ -735,6 +735,11 @@ function drawSection(section,cache,matrix,from,to,view){
      const wrap=make('div');wrap.style.cssText='display:flex;align-items:center;gap:5px;width:100%;min-width:0';cell.append(wrap);wrap.append(input,select);input.style.setProperty('width','30%','important');input.style.minWidth='0';select.style.setProperty('width','68%','important');select.style.minWidth='0';
      select.onchange=async()=>{const state=rememberSummaryView(select),main=document.querySelector('main');main.inert=true;try{await request(car,'set',{section:'I',key:'DOOR_2S_DIRECTION',value:select.value});status(car.name+' ✓')}catch(e){status(e.message)}finally{await refresh(state);main.inert=false}};
     }
+    if(section==='I'&&item.cwtDirection){
+     const select=make('select');select.setAttribute('aria-label',car.name+' · CWT Left / Right');select.dataset.fieldKey='CWT_SIDE_DIRECTION';select.dataset.carIndex=String(from+j);for(const [v,l] of [['L','Left'],['R','Right']])select.add(new Option(l,v));select.value=item.cwtDirection;
+     const wrap=make('div');wrap.style.cssText='display:flex;align-items:center;gap:5px;width:100%;min-width:0';cell.append(wrap);wrap.append(input,select);input.style.setProperty('width','68%','important');input.style.minWidth='0';select.style.setProperty('width','30%','important');select.style.minWidth='0';
+     select.onchange=async()=>{const state=rememberSummaryView(select),main=document.querySelector('main');main.inert=true;try{await request(car,'set',{section:'I',key:'CWT_SIDE_DIRECTION',value:select.value});status(car.name+' ✓')}catch(e){status(e.message)}finally{await refresh(state);main.inert=false}};
+    }
     if(item.nxNotice){const note=make('small',item.nxNotice.message);note.style.cssText='display:block;font-size:11px;line-height:1.3;font-weight:600;color:'+(item.nxNotice.blocked?'#b42318':'#81521d');cell.append(note);}
    });
    // Independent supply-scope flag; do not alter flooring mass or technical selection.

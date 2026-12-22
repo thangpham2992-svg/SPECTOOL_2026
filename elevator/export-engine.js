@@ -3,7 +3,7 @@
 window.SPEC_2S_DIRECTION=Object.freeze({
  options:[['L','Mở lùa về trái'],['R','Mở lùa về phải']],
  normalize(value){return value==='R'?'R':'L';},
- vi(value){return '2S - Hai cánh mở về một phía('+(this.normalize(value)==='R'?'Bên phải':'Bên trái')+')';},
+ vi(value){return '2S - Hai cánh mở về một phía ('+(this.normalize(value)==='R'?'Bên phải':'Bên trái')+').';},
  en(value){return '2-panel side sliding doors ('+(this.normalize(value)==='R'?'Right opening':'Left opening')+')';},
  attach(door,select){
   if(!door||!select)return;
@@ -18,6 +18,12 @@ window.SPEC_2S_DIRECTION=Object.freeze({
   door.style.setProperty('width',show?'30%':'100%','important');door.style.minWidth='0';door.style.flex=show?'0 0 30%':'1 1 auto';
   select.style.cssText='width:68%;min-width:0;flex:1 1 auto;'+(show?'':'display:none;');
  }
+});
+window.SPEC_CWT_DIRECTION=Object.freeze({
+ options:[['L','Left'],['R','Right']],normalize(v){return v==='R'?'R':'L';},isSide(v){return /\bside\b/i.test(String(v));},
+ vi(v){return this.normalize(v)==='R'?'Bên phải':'Bên trái';},en(v){return this.normalize(v)==='R'?'Right':'Left';},
+ attach(input,select){window.SPEC_2S_DIRECTION.attach(input,select);const show=this.isSide(input.value);select.hidden=!show;select.style.display=show?'':'none';input.style.setProperty('width',show?'68%':'100%','important');input.style.flex=show?'0 0 68%':'1 1 auto';select.style.width='30%';},
+ description(raw,v){const code=String(raw).match(/BWH-[-\w]+/i)?.[0];return 'Bên hông phòng thang ('+this.vi(v)+')'+(code?' - '+code:'')+'.\n(Side drop ('+this.en(v)+').)';}
 });
 /* Source-aligned, deterministic SpecFormExport builder for NEXIEZ ALPHA workbooks.
    Source C#: FormSpecGXLM2P.cs and FormSpecGQXL2P.cs, barButtonExportSpec_ItemClick,
@@ -995,6 +1001,11 @@ window.SPEC_2S_DIRECTION=Object.freeze({
        hiddenRows.add(rn);
        for(const col of ['A','B','C'])cells[col+rn]='';
      }
+   }
+   const cwtRaw=String(eng.safe('SpecForm',model==='MR'?'D22':'D23').value);
+   if(window.SPEC_CWT_DIRECTION.isSide(cwtRaw)){
+    const row=Object.keys(cells).find(k=>/^A\d+$/.test(k)&&/Vị trí đối trọng|CWT location|Counterweight location/i.test(text(cells[k])));
+    if(row){const k='C'+row.slice(1);cells[k]=window.SPEC_CWT_DIRECTION.description(cwtRaw+' '+text(cells[k]),changes.CWT_SIDE_DIRECTION);}
    }
    const fatal=unresolved.filter(e=>!hiddenRows.has(cellRow(e.addr))&&/^[ABC]/.test(e.addr));
    if(fatal.length)throw Error('Công thức Export chưa tính được / Cannot evaluate '+fatal.slice(0,5).map(x=>x.addr+' '+x.error).join(' | '));

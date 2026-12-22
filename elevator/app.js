@@ -543,6 +543,12 @@ function refresh2SDirection(){
  if(String(door.value).toUpperCase()==='2S')changes.DOOR_2S_DIRECTION=select.value;
  window.SPEC_2S_DIRECTION.attach(door,select);
 }
+function refreshCwtDirection(){
+ const mr=$('model').value==='MR',native=activeInput(mr?'D22':'D23');if(!native)return;
+ const input=mr&&!nonAlphaActive()&&$('mr-cwt-choice')?$('mr-cwt-choice'):native;if(input.classList.contains('mr-original-internal'))return;
+ let select=$('spec-cwt-direction');if(!select){select=document.createElement('select');select.id='spec-cwt-direction';select.setAttribute('aria-label','CWT Left / Right');for(const [v,l] of window.SPEC_CWT_DIRECTION.options)select.add(new Option(l,v));select.onchange=()=>{changes.CWT_SIDE_DIRECTION=select.value;};}
+ select.value=window.SPEC_CWT_DIRECTION.normalize(changes.CWT_SIDE_DIRECTION);window.SPEC_CWT_DIRECTION.attach(input,select);
+}
 function refreshChildVisibility(){
  if(!['MR','MRL'].includes($('model').value))return;
  const fieldList=current?.fields||[];
@@ -557,7 +563,7 @@ function refreshChildVisibility(){
   const fields=Array.from(row.querySelectorAll('.field'));
   row.classList.toggle('dependent-row-off',fields.length>0&&fields.every(f=>f.classList.contains('dependent-off')));
  }
- refreshSingleNonAlphaHall();refresh2SDirection();
+ refreshSingleNonAlphaHall();refresh2SDirection();refreshCwtDirection();
 }
 // R69: fire-rated landing doors and DSJ1/Large Window are mutually exclusive.
 const landingFireNames=['K36_DoorFinishMainFloorMaterial','K36_DoorFinishOtherFloorMaterial'];
