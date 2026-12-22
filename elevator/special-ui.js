@@ -4,9 +4,22 @@ const SPECIAL_FIRE=['Not supplied','GHCL E30','EN81-58(II) E120','EN81-58(II) EW
 const SPECIAL_FREE=['D11','D22','D49','D52','D54','D56','D57','D59','D60','D61','D62','D64','D65','D66','D58','D13','D14','D15','D16','D17','D23','D24','D28','D29','D30','D31','D32','D33','D34','D35','D36','D37','D41','D43','D46','D55','D56','D84','E71','E72','E73','E74'];
 // R238: one technical rule for single form and Summary; presentation differs.
 function nonAlphaInquiryAllowed(){return (specialActive()||(mrSpecialActive()&&!nexwayActive()));}
-function handrailOutsideRange(code,a,b,front){
- if(/^YH-57S\b/.test(code))return !(a>=950&&a<2201&&b>=(front?850:1200)&&b<2501);
- if(/^YH-100(?:SL|GL|SM)\b/.test(code))return !(a>=1000&&a<1601&&b>=1300&&b<(/YH-100GL/.test(code)?1601:2101));
+function handrailOutsideRange(code,a,b,front,position,alpha=false){
+ const pos=String(position||'').toLowerCase();
+ if(pos==='no')return false;
+ const three=/3 walls|three/.test(pos);
+ const rear=three||/rear/.test(pos);
+ const side=three||/side/.test(pos);
+ // Unknown placement retains the previous conservative check.
+ const checkAA=rear||!side,checkBB=side||!rear;
+ // Alpha MRL Version2 has its own handrail limits, independent of COP position.
+ // Check only the cabin dimension(s) corresponding to installed rail walls.
+ if(alpha){
+  if(/^YH-(?:57S|100SL)\b/.test(code))return (checkAA&&!(a>=1000&&a<2351))||(checkBB&&!(b>=1300&&b<2401));
+  return false;
+ }
+ if(/^YH-57S\b/.test(code))return (checkAA&&!(a>=950&&a<2201))||(checkBB&&!(b>=(front?850:1200)&&b<2501));
+ if(/^YH-100(?:SL|GL|SM)\b/.test(code))return (checkAA&&!(a>=1000&&a<1601))||(checkBB&&!(b>=1300&&b<(/YH-100GL/.test(code)?1601:2101)));
  return false;
 }
 function specialActive(){return $('model')?.value==='MRL'&&String(changes.SPECIAL_NON_ALPHA)==='1';}
@@ -204,7 +217,7 @@ function specialCompatibility(){const v=c=>String(currentValue(c)||''),a=+v('D28
  if(front){const width=co?(a-j)/2:a-j-10;if(width<250)fail('D60','Front return panel không đủ 250 mm cho COP.');if(/^D/.test(cop)&&width<350&&(st>24||/^D740/.test(cop)))fail('D61','COP swing: F 250–349 mm chỉ tối đa 24 stops, không dùng LCD 10.4 inch.');}
  const copRule=mrlNonAlphaCopStopRule(currentValue);if(copRule?.blocked)fail('D61',copRule.message);if(two&&/^D740/.test(cop))fail('D61','LCD 10.4 inch không áp dụng hai cửa.');if(obs){const ny=specialNY40Check();errors.push(...ny.errors);pending.push(...ny.pending);}
  if(g>=3&&['D46','E73','E74'].some(c=>glass(v(c))))fail('D46','Cửa kính không áp dụng ΣAI-2200C.');if(fire&&['E73','E74'].some(c=>glass(v(c))))fail('D84','Cửa kính tầng không kết hợp cửa chống cháy.');if(!co&&['D46','E73','E74'].some(c=>/^SUS-M|\bDS1\b/i.test(v(c))))fail('D46','SUS-M hoặc DS1 chỉ dùng CO.');
- if(nonAlphaInquiryAllowed()){if(handrailOutsideRange(v('D64'),a,b,front))inquiry('D64','Technical inquiry for '+v('D64').split(' ')[0]);}else{if(v('D64').startsWith('YH-57S')&&(a>2200||b<(front?850:1200)))fail('D64','YH-57S ngoài giới hạn AA/BB.');if(!obs&&/^YH-100/.test(v('D64'))&&(a<1000||a>1600||b<1300||b>(v('D64').includes('100GL')?1600:2100)))fail('D64','YH-100 ngoài phạm vi kích thước.');}if(/^YZ-5[23]A/.test(v('D66'))&&(a>2200||h>2300))fail('D66','Gương YZ-52A/53A không dùng cabin trần cao hoặc AA >2200.');if(v('D66')==='YZ-100S'&&!two)fail('D66','YZ-100S chỉ dùng hai cửa.');if(/^YZ-55SN/.test(v('D66'))&&(a<1100||a>2100))fail('D66','YZ-55SN: AA 1100–2100.');
+ if(nonAlphaInquiryAllowed()){if(handrailOutsideRange(v('D64'),a,b,front,v('D65')))inquiry('D64','Technical inquiry for '+v('D64').split(' ')[0]);}else{if(v('D64').startsWith('YH-57S')&&(a>2200||b<(front?850:1200)))fail('D64','YH-57S ngoài giới hạn AA/BB.');if(!obs&&/^YH-100/.test(v('D64'))&&(a<1000||a>1600||b<1300||b>(v('D64').includes('100GL')?1600:2100)))fail('D64','YH-100 ngoài phạm vi kích thước.');}if(/^YZ-5[23]A/.test(v('D66'))&&(a>2200||h>2300))fail('D66','Gương YZ-52A/53A không dùng cabin trần cao hoặc AA >2200.');if(v('D66')==='YZ-100S'&&!two)fail('D66','YZ-100S chỉ dùng hai cửa.');if(/^YZ-55SN/.test(v('D66'))&&(a<1100||a>2100))fail('D66','YZ-55SN: AA 1100–2100.');
  if(f('EMS')&&mrlG11Regulation()==='EN81-20')fail('D26','EMS không áp dụng EN81-20/50.');if(f('HE-B')&&(!f('DKO-TB')||!f('EXCL')))fail('D22','HE-B cần DKO-TB và EXCL.');if(f('FNS')&&(f('FER')||f('SHBT')))fail('D22','FNS không kết hợp FER/SHBT.');if(f('ACC')&&!f('ITV'))fail('D22','ACC cần ITV.');if(f('SETS-L')===false&&capacityKg()>1000&&+v('D17')===150&&+v('D35')>60000)fail('D35','Travel >60 m với 2.5 m/s và tải >1000 kg cần SETS-L.');
  for(const feat of sourceFeatureRows().filter(featureIsSelected)){const code=window.SPEC_V52_FEATURES?.canonical(feat.code)||feat.code,rule=specialFeatureStatus(code);if(rule==='X')fail('D22',code+' không áp dụng với cấu hình hiện tại.');else if(rule==='D')inquiry('D22',code+': cần technical inquiry.');}
  if(two&&v('D16')==='2D-2G')inquiry('D16','2D-2G: xác nhận technical inquiry theo G11L1.');if(fire&&/SUS-HE/i.test(v('E73')+' '+v('E74')+' '+v('E71')+' '+v('E72')))inquiry('D84','Kiểm tra chứng chỉ cửa chống cháy cho SUS-HE theo S-31-10.131-2-E.');

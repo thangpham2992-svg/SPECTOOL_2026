@@ -173,12 +173,18 @@ function workbookEngineData(){
  window.SPEC_V52_FEATURES?.fixDatabase(model,db);
  window.SPEC_MIRROR_RULES?.fixDatabase(model,db);
  window.SPEC_COP_FRONT_RULE?.patchDatabase(model,db);
+ // EDM is an optional feature, initially unchecked even in older source workbooks.
+ // Explicit user selections are kept in changes, not written back to source defaults.
+ const spec=db?.sheets?.SpecForm;
+ if(spec)for(const [cell,raw] of Object.entries(spec)){
+  if(/^B\d+$/.test(cell)&&String(raw&&typeof raw==='object'?raw.v:raw).trim().toUpperCase()==='EDM')spec['A'+cell.slice(1)]=0;
+ }
  return db;
 }
 function bsoAllowed(){return /(?:^|[-Σ])(?:S)?AI-?(?:22|2200C)$/i.test(String(currentValue($('model').value==='MRL'?'D22':'D21')).trim());}
 function sourceFeatureRows(){
  if($('model').value!=='MRL'&&Object.hasOwn(changes,'MR_NA_FEATURE_22'))changes.MR_NA_FEATURE_22='0';
- const db=workbookEngineData();if(!db)return (xrules().features||[]).filter(f=>{if($('model').value!=='MRL'&&String(f.code||'').trim().toUpperCase()==='SETS-L'){changes[f.cell]='0';return false;}return true;});
+ const db=workbookEngineData();if(!db)return (xrules().features||[]).map(f=>f.code==='EDM'?{...f,apply:0}:f).filter(f=>{if($('model').value!=='MRL'&&String(f.code||'').trim().toUpperCase()==='SETS-L'){changes[f.cell]='0';return false;}return true;});
  const fromSource=[];
  for(const [name,t] of Object.entries(db.tables||{})){
   if(!/^TblFeature_/.test(name)||t.sheet!=='SpecForm')continue;
@@ -267,7 +273,7 @@ function sourceFeatureRows(){
    vi:'Cáp động cấp nguồn cho điều hòa cabin, nằm bên trong giếng thang (hố thang máy).',
    en:'Power supply traveling cable for the elevator car air conditioner, inside the hoistway.',suggestion:'Requires ITV'});
  }
- return (fromSource.length?fromSource:xrules().features||[]).filter(f=>{
+ return (fromSource.length?fromSource:xrules().features||[]).map(f=>f.code==='EDM'?{...f,apply:0}:f).filter(f=>{
   const code=String(f.code||'').trim().toUpperCase();
   if(code==='EBOPS')return ebopsAllowed;
   if(code==='BSO')return bsoAllowed();
@@ -3460,7 +3466,7 @@ function refreshLeadTime(){
 document.addEventListener('change',()=>queueMicrotask(refreshLeadTime));
 
 document.addEventListener('change',e=>{if(e.target.closest?.('#fields,#features'))queueMicrotask(refreshChildVisibility)},true);
-function load(){nonAlphaShaftKey=null;ownerFlooring=false;mrlTravelEN8172='No';mrlVerticalBufferCap='No';clearGroupControlPreview();hallManualSelections=new Set();hallAutoSelections=new Set();hallManualQuantities=new Set();featureTouched=new Set();window.__lastCheck=null;if($('check-top')){$('check-top').textContent='Chưa kiểm tra';$('check-top').className='check-top';}if($('check-issues'))$('check-issues').replaceChildren();changes={};let model=$('model').value;current=models[model];restoreHallLanternFromSource();renderAllSpecRows();if(model==='MR')applyValue('D33','2100');setMRDefaultGroupAndFER();const edm=sourceFeatureRows().find(f=>f.code==='EDM');if(edm)changes[edm.cell]='1';setMRLHandrailDefault();if(isMRBedCapacity())applyMRBedDefaults(currentValue('D13'));captureMRRoomAllowance();refreshTwoStopTravelWarning();refreshMRBedShaftNotes();setupSpecialOptions();refreshMRLTravelMinimum();flooringManual=false;updateFlooringWeight(true);syncDropdownOptions();syncLandingFinishFromCar();syncPaintInputs();refreshNY40CopChoices();refreshSideDrop();refreshLocks();refreshDesignHints();updateFinishPreviews();refreshMirrorWeightHint();refreshMRLOverheadMinimum(false);refreshMRLShaftMinimum();renderFeatures();refreshMRLTravelMinimum();refreshGroupControlPreview();refreshHallQuantities();refreshMRLDecorationMaximum();$('numvalid').textContent=current.validations.length;$('numtables').textContent=current.table_count;$('filename').textContent=sourceFiles[model]?.name||modelFiles[model]+' (embedded copy)';status('Đã hiển thị '+(current.layout||layouts[model]).length+' dòng có nội dung trong SpecForm của '+$('model').selectedOptions[0].text+'.\nCheck Spec: tính lại công thức DataTable. Export Excel/A4 theo dữ liệu SpecFormExport, chỉ khi Check Spec PASS.','');refreshLeadTime();}
+function load(){nonAlphaShaftKey=null;ownerFlooring=false;mrlTravelEN8172='No';mrlVerticalBufferCap='No';clearGroupControlPreview();hallManualSelections=new Set();hallAutoSelections=new Set();hallManualQuantities=new Set();featureTouched=new Set();window.__lastCheck=null;if($('check-top')){$('check-top').textContent='Chưa kiểm tra';$('check-top').className='check-top';}if($('check-issues'))$('check-issues').replaceChildren();changes={};let model=$('model').value;current=models[model];restoreHallLanternFromSource();renderAllSpecRows();if(model==='MR')applyValue('D33','2100');setMRDefaultGroupAndFER();const edm=sourceFeatureRows().find(f=>f.code==='EDM');if(edm)changes[edm.cell]='0';setMRLHandrailDefault();if(isMRBedCapacity())applyMRBedDefaults(currentValue('D13'));captureMRRoomAllowance();refreshTwoStopTravelWarning();refreshMRBedShaftNotes();setupSpecialOptions();refreshMRLTravelMinimum();flooringManual=false;updateFlooringWeight(true);syncDropdownOptions();syncLandingFinishFromCar();syncPaintInputs();refreshNY40CopChoices();refreshSideDrop();refreshLocks();refreshDesignHints();updateFinishPreviews();refreshMirrorWeightHint();refreshMRLOverheadMinimum(false);refreshMRLShaftMinimum();renderFeatures();refreshMRLTravelMinimum();refreshGroupControlPreview();refreshHallQuantities();refreshMRLDecorationMaximum();$('numvalid').textContent=current.validations.length;$('numtables').textContent=current.table_count;$('filename').textContent=sourceFiles[model]?.name||modelFiles[model]+' (embedded copy)';status('Đã hiển thị '+(current.layout||layouts[model]).length+' dòng có nội dung trong SpecForm của '+$('model').selectedOptions[0].text+'.\nCheck Spec: tính lại công thức DataTable. Export Excel/A4 theo dữ liệu SpecFormExport, chỉ khi Check Spec PASS.','');refreshLeadTime();}
 
 function issueDetails(raw){
  const m=/^([A-Z]{1,3}\d+):\s*(.*)$/.exec(raw);
@@ -3630,6 +3636,11 @@ function check(){
  const engineData=workbookEngineData();
  const result=window.SPEC_SOURCE_CHECK?.(model,changes,engineData);
  if(!result)throw Error('Source Check Engine chưa được tải / Calculation engine not loaded');
+ if(model==='MRL'&&handrailOutsideRange(String(currentValue('D64')),Number(currentValue('D28')),Number(currentValue('D29')),currentValue('D60')==='Front',currentValue('D65'),true)){
+  result.errors.push({id:'MRL_ALPHA!HandrailRange',cell:'D64',message:'Tay vịn '+String(currentValue('D64')).split(' ')[0]+': vị trí vách sau yêu cầu AA 1000–2350 mm; vách bên yêu cầu BB 1300–2400 mm.'});
+  result.status='FAIL';
+ }
+
  if(model==='MR'&&/^P6C3-CO\b/i.test(String(currentValue('D13')||''))){
   const expected=[['D14','CO','Loại cửa / Door Type'],['D29',1200,'AA'],['D30',1000,'BB'],['D32',700,'JJ']];
   for(const [cell,value,label] of expected){
@@ -4058,7 +4069,7 @@ async function exportFinalExcel(){
 // R107: optional read-only graphics. Only loaded on explicit preview or single MRL PDF export.
 // Renderer compatibility is based on its public API, not exact release equality.
 // A newer compatible engine may be served during a GitHub Pages deployment.
-const DESIGN_ENGINE_REVISION='R174251';
+const DESIGN_ENGINE_REVISION='R174253';
 const DESIGN_ENGINE_API=1;
 let designPreviewLoading;
 function loadDesignPreview(){
