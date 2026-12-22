@@ -544,7 +544,8 @@ function refresh2SDirection(){
  const door=directionInput('door');if(!door||door.classList.contains('mr-original-internal'))return;
  let select=$('spec-2s-direction');
  if(!select){select=document.createElement('select');select.id='spec-2s-direction';select.setAttribute('aria-label','Hướng mở cửa 2S');for(const [v,l] of window.SPEC_2S_DIRECTION.options)select.add(new Option(l,v));}
- select.onchange=e=>{e.stopPropagation();changes.DOOR_2S_DIRECTION=e.target.value;refreshCwtDirection();window.__lastCheck=null;};
+ const saveDirection=e=>{e.stopPropagation();changes.DOOR_2S_DIRECTION=window.SPEC_2S_DIRECTION.normalize(e.currentTarget.value);refreshCwtDirection();window.__lastCheck=null;};
+ select.oninput=saveDirection;select.onchange=saveDirection;
  select.disabled=false;select.value=window.SPEC_2S_DIRECTION.normalize(changes.DOOR_2S_DIRECTION);
  if(String(door.value).trim().toUpperCase()==='2S')changes.DOOR_2S_DIRECTION=select.value;
  window.SPEC_2S_DIRECTION.attach(door,select);
@@ -555,9 +556,24 @@ function refreshCwtDirection(){
  let select=$('spec-cwt-direction');if(!select){select=document.createElement('select');select.id='spec-cwt-direction';select.setAttribute('aria-label','CWT Left / Right');for(const [v,l] of window.SPEC_CWT_DIRECTION.options)select.add(new Option(l,v));}
  const linked=String(directionInput('door')?.value).trim().toUpperCase()==='2S'&&window.SPEC_CWT_DIRECTION.isSide(input.value);
  if(linked)changes.CWT_SIDE_DIRECTION=window.SPEC_2S_DIRECTION.normalize(changes.DOOR_2S_DIRECTION);
- select.onchange=e=>{e.stopPropagation();if(!linked)changes.CWT_SIDE_DIRECTION=e.target.value;refreshCwtDirection();window.__lastCheck=null;};
+ select.oninput=select.onchange=e=>{e.stopPropagation();if(!select.disabled)changes.CWT_SIDE_DIRECTION=window.SPEC_CWT_DIRECTION.normalize(e.currentTarget.value);window.__lastCheck=null;};
  select.value=window.SPEC_CWT_DIRECTION.normalize(changes.CWT_SIDE_DIRECTION);window.SPEC_CWT_DIRECTION.attach(input,select);select.disabled=linked;
 }
+// Capture supplemental direction inputs before generic form refresh handlers.
+function saveSupplementalDirection(e){
+ const el=e.target;
+ if(!['spec-2s-direction','spec-cwt-direction'].includes(el?.id))return;
+ e.stopImmediatePropagation();
+ if(el.disabled)return;
+ const value=el.value==='R'?'R':'L';
+ if(el.id==='spec-2s-direction'){
+  changes.DOOR_2S_DIRECTION=value;
+  refreshCwtDirection();
+ }else changes.CWT_SIDE_DIRECTION=value;
+ window.__lastCheck=null;
+}
+document.addEventListener('input',saveSupplementalDirection,true);
+document.addEventListener('change',saveSupplementalDirection,true);
 function refreshChildVisibility(){
  if(!['MR','MRL'].includes($('model').value))return;
  const fieldList=current?.fields||[];
