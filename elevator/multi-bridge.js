@@ -1,10 +1,12 @@
 // R238: use the same Non Alpha technical rules; Summary presents T/I in its
 // existing per-car commercial field instead of the standalone XLSX column D.
 function summaryTechnicalInquiry(){
- if(nexwayActive())return nxCommercialSpecialSize(mrSpecialResult());
- if(!nonAlphaInquiryAllowed())return null;
+ const note=window.SPEC_AUX_COP.note($('model').value,currentValue);
+ const lines=(...v)=>[...new Set(v.flatMap(x=>String(x||'').split(/\r?\n/)).map(x=>x.trim()).filter(Boolean))].join('\n');
+ if(nexwayActive()){const result=mrSpecialResult(),base=nxCommercialSpecialSize(result),mass=result.auxCount?'Technical inquiry for COP weight ('+result.auxCount+' additional COP'+(result.mainCopMass?' × '+result.mainCopMass+' kg':'')+')':'';const tiNo=lines(base?.tiNo,note?.message,mass);return tiNo?{...(base||{}),tiNo,copOnly:base?.copOnly??true}:base;}
+ if(!nonAlphaInquiryAllowed())return note?{tiNo:note.message,copOnly:true}:null;
  syncMRLFL1FireFeature();
- const messages=[];
+ const messages=note?[note.message]:[];
  const base=mrSpecialActive()?mrCommercialSpecialSize(mrSpecialResult(),currentValue,specialSelectedFeature):null;
  if(base?.tiNo)messages.push(base.tiNo);
  if(specialActive()){
@@ -26,7 +28,7 @@ function summaryTechnicalInquiry(){
   }
  }
  if(specialSelectedFeature('FE-C30'))messages.push('Technical inquiry for FE-C30');
- const tiNo=[...new Set(messages)].filter(Boolean).join('\n');
+ const tiNo=lines(...messages);
  return tiNo||base?{...(base||{}),tiNo,copOnly:base?.copOnly??true}:null;
 }
 // Summary uses the same model-specific Use choices and change handler as the single form.
@@ -199,6 +201,9 @@ window.addEventListener('message',async event=>{
      if(finishProxy?.[1]==='family'&&fieldName==='K27_Kickplate')title='Viền chân vách (Kickplate)';
      if(finishProxy?.[1]==='detail')title='Hoa văn / Màu sắc (Pattern / Color)';
      if(/^MR_NA_/.test(key))semantic='MR_NA:'+key;
+     if(key==='COP_AUX_CHOICE')semantic='common:auxiliary-cop';
+     if(key==='D62'&&$('model').value==='MRL'||key==='MR_NA_AUX_COP')semantic='common:wheelchair-cop';
+     if(key==='MR_OBSERVATION'||key==='D14'&&$('model').value==='MRL')semantic='common:observation';
      // Separate entrance transom from door leaf material; match truly equivalent
      // hall devices by floor, not by their original workbook address.
      const suffix=key.match(/_(MAIN|OTHER|TOP)$/)?.[1],floorName={MAIN:'MainFloor',OTHER:'OtherFloor',TOP:'TopFloor'}[suffix];

@@ -6,7 +6,7 @@ let loading;
 function loadLibrary(){
  if(library())return Promise.resolve();
  if(!loading)loading=new Promise((resolve,reject)=>{
-  const s=document.createElement('script');s.src='design-car-assets.js?v=R174255';s.onload=()=>library()?resolve():reject(Error('Invalid cabin library'));s.onerror=()=>{s.remove();reject(Error('Không tải được thư viện ảnh cabin.'))};document.head.append(s);
+  const s=document.createElement('script');s.src='design-car-assets.js?v=R174259';s.onload=()=>library()?resolve():reject(Error('Invalid cabin library'));s.onerror=()=>{s.remove();reject(Error('Không tải được thư viện ảnh cabin.'))};document.head.append(s);
  }).catch(e=>{loading=null;throw e});
  return loading;
 }
@@ -36,7 +36,7 @@ function normalizeDesign(v){
  if(v._model!=='MR')return o;
  const map={D15:'D14',D16:'D20',D18:'D16',D41:'D45',D42:'D46',D43:'D47',D44:'D48',D45:'D49',D46:'D50',D47:'D51',D48:'D52',D49:'D53',D50:'D54',D51:'D55',D52:'D56',D53:'D57',D54:'D58',D55:'D59',D59:'D63',D60:'D64',D61:'D65',D64:'D67',D65:'D68',D66:'D69',D71:'D74',E71:'E74',F71:'F74',D72:'D75',E72:'E75',F72:'F75',E73:'E76',F73:'F76',E74:'E77',F74:'F77'};
  for(const [k,x] of Object.entries(map))o[k]=v[x];
- o.D14='No';o.D62=v._nonAlpha?norm(v.MR_NA_AUX_COP)||'Not supplied':'Not supplied';o.E83=v._nonAlpha?norm(v.MR_NA_PIH_OTHER)||'Not supplied':'Not supplied';
+ o.D14=v._nonAlpha&&/^NY-30[A-E]$/.test(norm(v.MR_OBSERVATION))?v.MR_OBSERVATION:'No';o.D62=v._nonAlpha?norm(v.MR_NA_AUX_COP)||'Not supplied':'Not supplied';o.E83=v._nonAlpha?norm(v.MR_NA_PIH_OTHER)||'Not supplied':'Not supplied';
  o.D61=v._nonAlpha&&/^F(?:660|670)E$/.test(norm(v.D65))?norm(v.D65):(norm(v.D64)==='Side'?'N':v._nonAlpha&&/^(740|750)$/.test(norm(v.D65))?'D':'C')+norm(v.D65).replace(/^[CN]/,'');
  return o;
 }
@@ -46,7 +46,7 @@ const baseLayerName=name=>String(name??'').split('::')[0];
 const layerTag=name=>String(name??'').split('::')[1]||'';
 // NY-40 wall library. Left/right refer to the physical cabin, looking in from the entrance.
 const ny40Walls=Object.freeze({A:[true,true,true],B:[false,true,false],C:[true,false,true],D:[true,true,false],E:[false,true,true]});
-function ny40Code(v){const m=norm(v.D14).toUpperCase().replace(/[\s_‐‑–—-]/g,'').match(/^NY40([A-E])$/);return v._model==='MRL'&&m?m[1]:null;}
+function ny40Code(v){const m=norm(v.D14).toUpperCase().replace(/[\s_‐‑–—-]/g,'').match(/^NY(?:30|40)([A-E])$/);return m?m[1]:null;}
 // Dimensions are for ONE leaf; a CO set consists of two equal leaves.
 function largeWindowSize(text){
  const m=norm(text).match(/Large\s*window\s*\(?\s*W?\s*(200|300)\s*[x×]\s*H?\s*(1300)\s*\)?/i);
@@ -154,7 +154,7 @@ async function open(values){
 let hallLoading;
 function loadHall(){
  if(window.R107_HALL_LIBRARY)return Promise.resolve(window.R107_HALL_LIBRARY);
- if(!hallLoading)hallLoading=new Promise((resolve,reject)=>{const s=document.createElement('script');s.src='design-hall-assets.js?v=R174255';s.onload=()=>window.R107_HALL_LIBRARY?resolve(window.R107_HALL_LIBRARY):reject(Error('Invalid hall library'));s.onerror=()=>{s.remove();reject(Error('Không tải được thư viện cửa tầng.'))};document.head.append(s);}).catch(e=>{hallLoading=null;throw e});
+ if(!hallLoading)hallLoading=new Promise((resolve,reject)=>{const s=document.createElement('script');s.src='design-hall-assets.js?v=R174259';s.onload=()=>window.R107_HALL_LIBRARY?resolve(window.R107_HALL_LIBRARY):reject(Error('Invalid hall library'));s.onerror=()=>{s.remove();reject(Error('Không tải được thư viện cửa tầng.'))};document.head.append(s);}).catch(e=>{hallLoading=null;throw e});
  return hallLoading;
 }
 const absent=v=>!norm(v)||none(norm(v));
@@ -1273,7 +1273,7 @@ async function collectDesign(v,cabinOnly=false){
  const items=[];
  async function item(title,details,load,resolve,w,h){const o={title,details,missing:[],src:''};items.push(o);try{const lib=await load();const plan=resolve(lib);o.missing=plan.missing;if(plan.details)o.details=plan.details;o.pair=!!plan.hallDepth?.pair;o.details=designMaterialDetails(o.details,v);if(!o.missing.length)o.src=await composite(plan.layers,lib,w,h,v,plan.hbvOverlays,plan.doorWindow,plan.hallDepth);}catch(e){o.missing=[{name:'Thư viện / Library',value:e.message}];}return o;}
  const val=k=>norm(v[k]);
- const cabinDetails=[...(ny40Code(v)?[['Observation','NY-40'+ny40Code(v)]]:[]),['Ceiling',val('D41')+' · '+val('D42')],['Doors',[val('D46'),val('D46')==='Painted'?val('D47'):/Laminated|Pattern-printed/.test(val('D46'))?val('D48'):'',val('D15')].filter(Boolean).join(' · ')],['Walls',[val('D43'),val('D43')==='Painted'?val('D44'):/Laminated|Pattern-printed/.test(val('D43'))?val('D45'):''].filter(Boolean).join(' · ')],['Transom',[val('D49'),val('D49')==='Painted'?val('D50'):/Laminated|Pattern-printed/.test(val('D49'))?val('D51'):''].filter(Boolean).join(' · ')],['Front return',[val('D52'),val('D52')==='Painted'?val('D53'):''].filter(Boolean).join(' · ')],['Kick plate',val('D54')],['Flooring (reference)', floorLabel(v._floor)],['COP',absent(val('D59'))||absent(val('D61'))?'':val('D59')+'-'+val('D61')+(v._nonAlpha?' · '+(v.NA_COP_FINISH==='SUS-M'?'SUS-M (SUS304)':'SUS-HL (SUS430)'):'')],['Handrails',absent(val('D64'))?'': [val('D64'),val('D65')].filter(Boolean).join(' · ')],['Mirror',val('D66')],...(wheelchairAux(v)?[['Wheelchair COP',val('D62')+' · Left wall · Reference photo']]:[]),...(v._model==='MR'&&v._nonAlpha&&/^F(?:660|670)E$/.test(val('D61'))?[['Wheelchair COP',val('D59')+'-'+val('D61')+' · Reference photo']]:[])];
+ const cabinDetails=[...(ny40Code(v)?[['Observation',norm(v.D14)]]:[]),['Ceiling',val('D41')+' · '+val('D42')],['Doors',[val('D46'),val('D46')==='Painted'?val('D47'):/Laminated|Pattern-printed/.test(val('D46'))?val('D48'):'',val('D15')].filter(Boolean).join(' · ')],['Walls',[val('D43'),val('D43')==='Painted'?val('D44'):/Laminated|Pattern-printed/.test(val('D43'))?val('D45'):''].filter(Boolean).join(' · ')],['Transom',[val('D49'),val('D49')==='Painted'?val('D50'):/Laminated|Pattern-printed/.test(val('D49'))?val('D51'):''].filter(Boolean).join(' · ')],['Front return',[val('D52'),val('D52')==='Painted'?val('D53'):''].filter(Boolean).join(' · ')],['Kick plate',val('D54')],['Flooring (reference)', floorLabel(v._floor)],['COP',absent(val('D59'))||absent(val('D61'))?'':val('D59')+'-'+val('D61')+(v._nonAlpha?' · '+(v.NA_COP_FINISH==='SUS-M'?'SUS-M (SUS304)':'SUS-HL (SUS430)'):'')],['Handrails',absent(val('D64'))?'': [val('D64'),val('D65')].filter(Boolean).join(' · ')],['Mirror',val('D66')],...(wheelchairAux(v)?[['Wheelchair COP',val('D62')+' · Left wall · Reference photo']]:[]),...(v._model==='MR'&&v._nonAlpha&&/^F(?:660|670)E$/.test(val('D61'))?[['Wheelchair COP',val('D59')+'-'+val('D61')+' · Reference photo']]:[])];
  await item('Cabin / Phòng thang',cabinDetails,async()=>{await loadLibrary();return library();},lib=>resolveSpec(v,lib),705,570);
  if(cabinOnly)return items;
  // A single representative entrance per floor category; merge only identical actual selections.
@@ -1343,7 +1343,7 @@ function designMarkup(items,v,onlyVi=false,complete=false){
  const floorTitle=s=>s.split(' · ').map(part=>{const a=part.split(' / ');return bilingual(a[1]||a[0],a[0]);}).join(' · ');
  const content=o=>(o.src?'<img width="'+(o.title===items[0].title?(complete?1410:705):(o.pair?(complete?1420:710):(complete?810:405)))+'" height="'+(complete?1140:570)+'" alt="'+e(o.title)+'" src="'+o.src+'">':(complete?'<div class="r107-missing">'+bilingual('Chưa có hình minh họa','Artwork unavailable')+' · '+e(o.missing.map(m=>m.name+': '+m.value).join(' | '))+'</div>':''))+((o.src||complete)?details(o):'');
  const nv=normalizeDesign(v);
- const cabin=complete?{...items[0],details:[...(!items[0].details.some(([k])=>k==='Observation')?[['Observation',norm(nv.D14)]]:[]),...items[0].details,...(shown(nv.D59)&&shown(nv.D61)?[['COP location',norm(nv.D60)]]:[]),['Auxiliary COP',norm(nv.D62)],['SDE',v._sdeBoth?'Both Sides':v._sdeOne?'One Side':'No']]}:items[0];
+ const cabin=complete?{...items[0],details:[...(!items[0].details.some(([k])=>k==='Observation')?[['Observation',norm(nv.D14)]]:[]),...items[0].details,...(shown(nv.D59)&&shown(nv.D61)?[['COP location',norm(nv.D60)]]:[]),['Wheelchair COP',norm(nv.D62)],['SDE',v._sdeBoth?'Both Sides':v._sdeOne?'One Side':'No']]}:items[0];
  const halls=items.slice(1).filter(o=>complete||o.src);
  const omitted=complete?[]:items.slice(1).filter(o=>!o.src&&o.missing.length);
  const hallNotice=omitted.length?'<p class="design-note">'+omitted.map(o=>floorTitle(o.title)+': '+bilingual('Chưa có hình minh họa','Artwork unavailable')+' ('+e(o.missing.map(m=>m.value).join(', '))+')').join(' · ')+'</p>':'';

@@ -393,35 +393,33 @@ const NY40_POPUP_DATA={
  'NY-40D':{vi:'Kính phía sau và một bên',en:'Rear & one side',img:'assets/NY-40D.png'},
  'NY-40E':{vi:'Kính phía sau và một bên',en:'Rear & one side',img:'assets/NY-40E.png'}
 };
+// The NY-30 reference uses the corresponding NY-40 wall arrangement images.
+// Reuse assets; keep actual product codes distinct in input, popup and export.
+const NY30_POPUP_DATA=Object.fromEntries(Object.entries(NY40_POPUP_DATA).map(([k,v])=>[k.replace('40','30'),{...v,...(k.endsWith('D')?{vi:'Kính phía sau và bên trái',en:'Rear & left side'}:k.endsWith('E')?{vi:'Kính phía sau và bên phải',en:'Rear & right side'}:{})}]));
 let ny40Active='NY-40A';
+function observationPopupData(value){return /^NY-30/.test(String(value))?NY30_POPUP_DATA:NY40_POPUP_DATA;}
 function syncObservationButton(input){
  const field=input?.closest('.field');const btn=field?.querySelector('.obs-preview-btn');
- if(!btn)return;const active=/^NY-40/i.test(String(input.value||''));btn.disabled=!active;btn.title=active?'Xem minh họa kiểu kính':'Chỉ dùng khi chọn NY-40';
+ if(!btn)return;const active=/^NY-(?:30|40)[A-E]$/i.test(String(input.value||''));btn.disabled=!active;btn.title=active?'Xem minh họa kiểu kính':'Chỉ dùng khi chọn cabin quan sát';
 }
 function selectNy40Option(value){
- const data=NY40_POPUP_DATA[value]||NY40_POPUP_DATA['NY-40A'];ny40Active=data===NY40_POPUP_DATA[value]?value:'NY-40A';
- $('ny40-title').textContent=ny40Active+' — Quan sát';
- $('ny40-image').src=data.img;$('ny40-image').alt=ny40Active;
+ const list=observationPopupData(value),key=Object.hasOwn(list,value)?value:Object.keys(list)[0],data=list[key];ny40Active=key;
+ $('ny40-title').textContent=key+' — Quan sát';
+ $('ny40-image').src=data.img;$('ny40-image').alt=key;
  $('ny40-vi').textContent=data.vi;$('ny40-en').textContent=data.en;
  for(const el of $('ny40-choices').children)el.classList.toggle('active',el.dataset.value===ny40Active);
 }
 function openNy40Popup(value){
- if(!/^NY-40/i.test(String(value||'')))return;
+ if(!/^NY-(?:30|40)[A-E]$/i.test(String(value||'')))return;
  const overlay=$('ny40-popup');if(!overlay)return;
- if(!$('ny40-choices').children.length){
-  for(const key of Object.keys(NY40_POPUP_DATA)){
-   const b=document.createElement('button');b.type='button';b.className='ny40-choice';b.dataset.value=key;
-   b.innerHTML='<img src="'+NY40_POPUP_DATA[key].img+'" alt="'+key+'"><b>'+key+'</b>';
-   b.onclick=()=>selectNy40Option(key);
-   $('ny40-choices').append(b);
-  }
- }
- // Only the upstream car/door/entrance conditions restrict NY-40 choices.
- // Ceiling and handrail choices are validated later by Check Spec, not by this popup.
- const allowed=new Set(allowedObservationCodes());
- for(const b of $('ny40-choices').children){
-  b.disabled=!allowed.has(b.dataset.value);
-  b.title=b.disabled?'Không phù hợp tải trọng hoặc loại cửa':'';
+ const data=observationPopupData(value),mr=/^NY-30/.test(value);
+ const choices=$('ny40-choices');choices.replaceChildren();
+ const allowed=new Set(mr?Object.keys(NY30_POPUP_DATA):allowedObservationCodes());
+ for(const key of Object.keys(data)){
+  const b=document.createElement('button');b.type='button';b.className='ny40-choice';b.dataset.value=key;
+  b.innerHTML='<img src="'+data[key].img+'" alt="'+key+'"><b>'+key+'</b>';
+  b.onclick=()=>selectNy40Option(key);b.disabled=!allowed.has(key);
+  b.title=b.disabled?'Không phù hợp tải trọng hoặc loại cửa':'';choices.append(b);
  }
  selectNy40Option(value);
  overlay.classList.add('show');overlay.setAttribute('aria-hidden','false');
@@ -594,7 +592,7 @@ function refreshChildVisibility(){
   const fields=Array.from(row.querySelectorAll('.field'));
   row.classList.toggle('dependent-row-off',fields.length>0&&fields.every(f=>f.classList.contains('dependent-off')));
  }
- refreshSingleNonAlphaHall();refresh2SDirection();refreshCwtDirection();
+ refreshSingleNonAlphaHall();refresh2SDirection();refreshCwtDirection();refreshCombinedAuxCOP();
 }
 // R69: fire-rated landing doors and DSJ1/Large Window are mutually exclusive.
 const landingFireNames=['K36_DoorFinishMainFloorMaterial','K36_DoorFinishOtherFloorMaterial'];
@@ -1330,7 +1328,6 @@ function workbookChoices(field,engine=null){
  }
  // v5.8.65: MRL Version02 only. Limit visible choices but NEVER overwrite an
  // existing selection; Check Spec flags incompatible saved/imported values.
- if($('model').value==='MRL'&&field.cell==='D62'&&String(currentValue('D60')).trim()==='Side')list=['No'];
  // v5.8.76: Default Handrail Type (D64) never presets or narrows
  // Handrail Quantity / Location (D65). Use its independent workbook choices.
  // Observation-car location choices remain governed by NY-40A..E above;
@@ -1439,6 +1436,57 @@ function refreshR160Inputs(){
  else{original.value=String(currentValue('D19'));}
 }
 
+
+function refreshCombinedAuxCOP(){
+ const model=$('model').value;if(!['MR','MRL'].includes(model))return;
+ const mr=model==='MR',key=mr?'MR_NA_AUX_COP':'D62',rule=window.SPEC_AUX_COP;
+ const anchor=activeInput(mr?'D65':'D61');if(!anchor)return;
+ const host=anchor.closest('.spec-row');if(!host)return;
+ function field(k,title,after,handler){
+  let sel=activeInput(k);if(sel)return sel;
+  const row=document.createElement('div');row.className='spec-row span-full';
+  const head=document.createElement('div');head.className='spec-row-title';head.textContent=title;
+  const area=document.createElement('div');area.className='spec-row-inputs';
+  const box=document.createElement('div');box.className='field';
+  sel=document.createElement('select');sel.dataset.cell=k;sel.id='spec-'+k;sel.setAttribute('aria-label',title);sel.onchange=handler;
+  box.append(sel);area.append(box);row.append(head,area);after.after(row);return sel;
+ }
+ function opts(sel,list,value){
+  const sig=JSON.stringify(list);if(sel.dataset.choices!==sig){sel.replaceChildren(...list.map(([v,l])=>new Option(l,v)));sel.dataset.choices=sig;}
+  sel.value=value;
+ }
+ function refresh(){if(mrSpecialActive())mrSpecialRefresh(false);else if(specialActive())specialRefresh(false);refreshMRLDecorationMaximum();invalidateCheck();}
+ const normal=field('COP_AUX_CHOICE','Bảng điều khiển phụ / Auxiliary COP',host,()=>{changes.AUX_COP=normal.value==='normal'?'1':'0';refreshCombinedAuxCOP();refresh();});
+ const code=rule.fromMain(rule.main(model,currentValue,changes)),allowed=rule.allowed(model,currentValue,changes),selected=String(changes.AUX_COP)==='1'?'normal':'No';
+ const choices=[['No','Không cung cấp (Not supplied)']];if(allowed||selected==='normal')choices.push(['normal',allowed?code:'COP phụ (không hợp lệ)']);
+ opts(normal,choices,selected);
+ // Use the existing wheelchair selector in MRL/MR Non Alpha. MR Alpha uses a
+ // separate Side-only selector, as in the previous version.
+ let wheel=activeInput(key);
+ if(mr&&!mrSpecialActive()){
+  wheel=field(key,'Bảng điều khiển cho người sử dụng xe lăn / Wheelchair COP',normal.closest('.spec-row'),()=>{changes[key]=wheel.value;refreshCombinedAuxCOP();refresh();});
+  const value=String(changes[key]||'Not supplied'),list=[['Not supplied','Không cung cấp (Not supplied)']];
+  if(currentValue('D64')==='Side')for(const w of MR_NA_WHEEL_COP)list.push([w,w]);
+  if(!list.some(x=>x[0]===value))list.push([value,value+' (không hợp lệ)']);opts(wheel,list,value);
+ }
+ if(wheel){
+  const title='Bảng điều khiển cho người sử dụng xe lăn / Wheelchair COP';
+  wheel.setAttribute('aria-label',title);
+  const row=wheel.closest('.spec-row'),head=row?.querySelector('.spec-row-title');if(head)head.textContent=title;
+ }
+ if(mrSpecialActive()&&!nexwayActive()){
+  const useRow=activeInput('D12')?.closest('.spec-row');if(!useRow)return;
+  const obs=field('MR_OBSERVATION','Cabin quan sát / Observation',useRow,()=>{changes.MR_OBSERVATION=obs.value;mrNY30Apply();syncDropdownOptions();mrSpecialRefresh(false);invalidateCheck();syncObservationButton(obs);if(window.parent===window&&/^NY-30[A-E]$/.test(obs.value))openNy40Popup(obs.value);});
+  const obsRow=obs.closest('.spec-row');if(useRow.nextElementSibling!==obsRow)useRow.after(obsRow);
+  opts(obs,[['No','Không (No)'],...['A','B','C','D','E'].map(x=>['NY-30'+x,'NY-30'+x+' – '+({A:'Sau và hai bên',B:'Vách sau',C:'Hai vách bên',D:'Sau và bên trái',E:'Sau và bên phải'})[x]])],String(changes.MR_OBSERVATION||'No'));
+  const obsHost=obs.closest('.field');if(!obsHost.querySelector('.obs-preview-btn')){
+   const wrap=document.createElement('div');wrap.className='obs-inline';
+   const btn=document.createElement('button');btn.type='button';btn.className='btn btn-small obs-preview-btn';btn.textContent='Xem mô tả';btn.onclick=()=>openNy40Popup(obs.value);
+   obsHost.append(wrap);wrap.append(obs,btn);
+  }syncObservationButton(obs);
+ }
+}
+
 function syncDropdownOptions(){
  if(mrSpecialActive()){for(const suf of ['MAIN','OTHER']){const jamb=String(currentValue(suf==='MAIN'?'D74':'D75'));const transom=['E-212','E-312'].includes(jamb);for(const [k,all,limited] of [['MR_NA_PIE_'+suf,['Not supplied','PIE-B45','PIE-B47'],['Not supplied']],...(suf==='OTHER'?[['MR_NA_PIH_OTHER',['Not supplied',...MR_NA_INDICATORS],['Not supplied','PIH-C117','PID-D415','PID-D417']]]:[])]){const el=activeInput(k);if(!el)continue;const old=String(changes[k]||el.value||'Not supplied'),opts=transom?limited:all;if([...el.options].map(o=>o.value).join('|')!==opts.join('|')){el.replaceChildren(...opts.map(v=>new Option(v,v)));if(!opts.includes(old)){const o=new Option(old+' (không hợp lệ)',old);o.disabled=true;el.add(o);}el.value=old;}}}}
  const workbook=workbookEngineData();if(!workbook||!window.SpecExcelSourceEngine)return;
@@ -1489,6 +1537,7 @@ function syncDropdownOptions(){
  }
  syncPaintInputs();
  refreshR160Inputs();
+ refreshCombinedAuxCOP();
 }
 
 // Mitsubishi design guide — visual reference beside the existing source-compatible dropdowns.
@@ -3774,6 +3823,13 @@ function check(){
    result.status='FAIL';
   }
  }
+ if(model==='MR'){
+   const count=window.SPEC_AUX_COP.count(model,currentValue,changes);
+   if(count){const mass=MRStudy.copMass(mrSpecialParams()),calc=new window.SpecExcelSourceEngine.SourceEngine(engineData,changes),max=Number(calc.safe('DataTable','AP15').value),used=Number(calc.safe('DataTable','B7').value);
+    if(Number.isFinite(mass)&&mass>0&&Number.isFinite(max)&&Number.isFinite(used)&&used+1.1*count*mass>max)result.errors.push({id:'MR!AuxCOPMass',cell:'D61',message:'COP bổ sung: '+count+' × '+mass+' kg; tổng khối lượng trang trí và sàn vượt mức cho phép '+max+' kg (đã gồm dự phòng 10%).'});
+    else if(!(Number.isFinite(mass)&&mass>0))result.errors.push({id:'MR!AuxCOPMass',cell:'COP_AUX_CHOICE',message:'Chưa xác định khối lượng COP chính từ dữ liệu U1830.'});
+   }
+ }
  // R103: keep source validation; identify the exact field for required/locked errors.
  for(const [cell,label] of [['C7','Tên dự án / Project name'],['C8','Hạng mục / Item'],['MAIN_FLOOR_NAME','Tên tầng chính / Main floor']]){
   if(!(cell==='MAIN_FLOOR_NAME'?mainFloorName(currentValue(cell)):String(currentValue(cell)??'').trim())&&!result.errors.some(e=>e.cell===cell&&/\/ Required$/.test(String(e.id)))){
@@ -3794,6 +3850,8 @@ function check(){
    required&&cell==='MAIN_FLOOR_NAME'?'Chưa nhập tên tầng chính / Main floor is required.':
    label+(required?' — Chưa nhập dữ liệu bắt buộc. / Required input is blank.':' — Trường không áp dụng cho cấu hình này, cần xóa dữ liệu. / Clear inapplicable input.');
  }
+ result.errors.push(...window.SPEC_AUX_COP.errors(model,currentValue,changes));
+ const wheelchairNote=window.SPEC_AUX_COP.note(model,currentValue);if(wheelchairNote){result.tiNotes=[...(result.tiNotes||[]),wheelchairNote];result.specialSizeNotice=[result.specialSizeNotice,wheelchairNote.message].filter(Boolean).join(' | ');}
  if(result.errors.length)result.status='FAIL';
  result.pass=result.status==='PASS';
  renderSourceCheck(result);
@@ -4015,11 +4073,15 @@ async function buildFinalExport(includeTechDetails=Boolean($('export-tech-detail
   ensureFreeFeatureDefaults(sourceFeatureRows());
   ensureITPDefault(sourceFeatureRows());
   // Source validation MUST pass before any export side effect.
-  const evaluation=window.SPEC_EXPORT.exportModel(model,changes,db,(model==='MRL'||mrSpecialActive())?()=>{check();return window.__lastCheck;}:undefined);
+  const evaluation=window.SPEC_EXPORT.exportModel(model,changes,db,(model==='MRL'||mrSpecialActive()||window.SPEC_AUX_COP.count(model,currentValue,changes))?()=>{check();return window.__lastCheck;}:undefined);
   // Optional presentation-only detail rows; defaults OFF for both models.
   applyXlsFeatureProjection(evaluation,model);
   evaluation.includeTechDetails=nexwayActive()?false:includeTechDetails; evaluation.onlyVi=onlyVi; evaluation.compactHidden=compactHidden;
-  if(compactHidden&&window.parent===window&&nonAlphaInquiryAllowed())evaluation.singleTINotes=window.__lastCheck?.tiNotes||[];
+  if(compactHidden&&window.parent===window){
+   const note=window.SPEC_AUX_COP.note(model,currentValue);
+   const notes=(nonAlphaInquiryAllowed()||nexwayActive())?window.__lastCheck?.tiNotes||[]:[];
+   evaluation.singleTINotes=[...notes,...(note?[note]:[])];
+  }
   evaluation.flooringWeight=currentValue(flooringAddresses(model).weight);
   evaluation.decorationWeight=currentValue(model==='MR'?'D61':'D57');
   if(window.parent===window&&ownerFlooring){
@@ -4043,7 +4105,7 @@ function canExportBriefly(){
   // Only MRL Version02 requires the decoration limit to be checked in addition
   // to the existing source check. The same validation is used on the Check Spec
   // button and before Excel/PDF export, so an over-limit input cannot bypass it.
-  if(model==='MRL'||mrSpecialActive()){
+  if(model==='MRL'||mrSpecialActive()||window.SPEC_AUX_COP.count(model,currentValue,changes)){
    check();
    if(window.__lastCheck?.status==='PASS'||(nexwayActive()&&window.__lastCheck?.status==='TI'))return true;
    alert('Spec chưa đạt hoặc Maximum Decoration Weight chưa được xác minh. Vui lòng xem Check Spec.');
@@ -4069,7 +4131,7 @@ async function exportFinalExcel(){
 // R107: optional read-only graphics. Only loaded on explicit preview or single MRL PDF export.
 // Renderer compatibility is based on its public API, not exact release equality.
 // A newer compatible engine may be served during a GitHub Pages deployment.
-const DESIGN_ENGINE_REVISION='R174255';
+const DESIGN_ENGINE_REVISION='R174259';
 const DESIGN_ENGINE_API=1;
 let designPreviewLoading;
 function loadDesignPreview(){
@@ -4090,7 +4152,7 @@ function loadDesignPreview(){
  }
  return designPreviewLoading;
 }
-function designSnapshot(){const features=sourceFeatureRows().filter(featureIsSelected);const values={_nonAlpha:nonAlphaActive(),_mainFloor:mainFloorName(changes.MAIN_FLOOR_NAME),_itpType:String(currentValue(itpCell())),_itp:features.some(f=>/^ITP$/i.test(f.code)),_fer:features.some(f=>/^FER$/i.test(f.code)),_fe:features.some(f=>/^(?:FE|FE[- ]C30|FE[- ]?HK)$/i.test(f.code)),_model:$('model').value,_floor:window.SPEC_GRANITE.get(),_hallManual:[...hallManualSelections],_hallAuto:[...hallAutoSelections],_sdeOne:sourceFeatureRows().some(f=>/^SDE - One Side$/i.test(f.code)&&featureIsSelected(f)),_sdeBoth:sourceFeatureRows().some(f=>/^SDE - Both Sides$/i.test(f.code)&&featureIsSelected(f))};for(const cell of ['C7','C8','HL_MAIN','HL_OTHER','HL_TOP','JD_MAIN','JD_OTHER',...Array.from({length:75},(_,i)=>'D'+(i+10)),...Array.from({length:15},(_,i)=>'E'+(i+70)),...Array.from({length:15},(_,i)=>'F'+(i+70))])values[cell]=activeInput(cell)?.value??currentValue(cell);for(const [key,value] of Object.entries(changes))if((nonAlphaActive()&&key==='NA_COP_FINISH')||/^HALL_QTY_/.test(key)||(mrSpecialActive()&&/^MR_NA_/.test(key))||(nonAlphaActive()&&/^NA_(?:MH|TRANSOM|PID)_/.test(key)))values[key]=value;return values;}
+function designSnapshot(){const features=sourceFeatureRows().filter(featureIsSelected);const values={AUX_COP:changes.AUX_COP||'0',MR_OBSERVATION:changes.MR_OBSERVATION||'No',MR_NA_AUX_COP:changes.MR_NA_AUX_COP||'Not supplied',_nonAlpha:nonAlphaActive(),_mainFloor:mainFloorName(changes.MAIN_FLOOR_NAME),_itpType:String(currentValue(itpCell())),_itp:features.some(f=>/^ITP$/i.test(f.code)),_fer:features.some(f=>/^FER$/i.test(f.code)),_fe:features.some(f=>/^(?:FE|FE[- ]C30|FE[- ]?HK)$/i.test(f.code)),_model:$('model').value,_floor:window.SPEC_GRANITE.get(),_hallManual:[...hallManualSelections],_hallAuto:[...hallAutoSelections],_sdeOne:sourceFeatureRows().some(f=>/^SDE - One Side$/i.test(f.code)&&featureIsSelected(f)),_sdeBoth:sourceFeatureRows().some(f=>/^SDE - Both Sides$/i.test(f.code)&&featureIsSelected(f))};for(const cell of ['C7','C8','HL_MAIN','HL_OTHER','HL_TOP','JD_MAIN','JD_OTHER',...Array.from({length:75},(_,i)=>'D'+(i+10)),...Array.from({length:15},(_,i)=>'E'+(i+70)),...Array.from({length:15},(_,i)=>'F'+(i+70))])values[cell]=activeInput(cell)?.value??currentValue(cell);for(const [key,value] of Object.entries(changes))if((nonAlphaActive()&&key==='NA_COP_FINISH')||/^HALL_QTY_/.test(key)||(mrSpecialActive()&&/^MR_NA_/.test(key))||(nonAlphaActive()&&/^NA_(?:MH|TRANSOM|PID)_/.test(key)))values[key]=value;return values;}
 async function exportInteriorPdf(){
  const buttons=['desktop-export-cabin','m-cabin'].map(id=>$(id)).filter(Boolean);
  if(buttons.some(b=>b.disabled))return;
@@ -4287,8 +4349,8 @@ $('file').addEventListener('change',async(e)=>{const file=e.target.files[0];if(!
 $('ny40-close')?.addEventListener('click',closeNy40Popup);
 $('ny40-ok')?.addEventListener('click',closeNy40Popup);
 $('ny40-apply')?.addEventListener('click',()=>{
- const input=activeInput('D14');
- if($('model').value!=='MRL'||!input||!allowedObservationCodes().includes(ny40Active))return;
+ const mr=$('model').value==='MR'&&mrSpecialActive()&&!nexwayActive(),input=activeInput(mr?'MR_OBSERVATION':'D14');
+ if(!input||(mr?!Object.hasOwn(NY30_POPUP_DATA,ny40Active):$('model').value!=='MRL'||!allowedObservationCodes().includes(ny40Active)))return;
  input.value=ny40Active;
  input.dispatchEvent(new Event('change',{bubbles:true}));
  closeNy40Popup();
@@ -4462,8 +4524,8 @@ function poDraftSnapshot(meta={}){
  if(!['MR','MRL'].includes(model)||(nonAlphaActive()&&!nxIsR()))throw Error('Chỉ hỗ trợ NEXIEZ-MR, NEXIEZ-MRL Version2 Alpha và NEXWAY-S Package R.');
  syncPaintInputs();ensureFreeFeatureDefaults(sourceFeatureRows());ensureITPDefault(sourceFeatureRows());refreshHallQuantities();
  const db=workbookEngineData();
- const e=applyXlsFeatureProjection(window.SPEC_EXPORT.exportModel(model,changes,db,model==='MRL'||nxIsR()?()=>{check();return window.__lastCheck;}:undefined),model);
- const values=designSnapshot();
+ const e=applyXlsFeatureProjection(window.SPEC_EXPORT.exportModel(model,changes,db,model==='MRL'||nxIsR()||window.SPEC_AUX_COP.count(model,currentValue,changes)?()=>{check();return window.__lastCheck;}:undefined),model);
+ const values=designSnapshot();values.AUX_COP=changes.AUX_COP;values.MR_NA_AUX_COP=changes.MR_NA_AUX_COP;
  for(const cell of ['F63','F59','F62','C7','C8',...Object.keys(changes).filter(k=>k.startsWith('HALL_QTY_'))])values[cell]=activeInput(cell)?.value??currentValue(cell);
  const mr=model==='MR';
  // The UI snapshot omits some fixed/derived source fields. Read only the

@@ -14,7 +14,7 @@ function alphaPackageValue(car){
  return 'No (Chọn Non Alpha)';
 }
 function autoCommercial(car,key){return key==='tiNo'?mergeCommercial(mergeCommercial(car.specialSize?.tiNo||'',mixedGroupInquiry(car)),car.ebopsNote||''):key==='specialPrice'?car.specialSize?.specialPrice||'':'';}
-function mergeCommercial(manual,automatic){const value=String(manual??'');if(!automatic)return value;const known=new Set(value.split(/\r?\n/).map(x=>x.trim()));const extra=String(automatic).split(/\r?\n/).map(x=>x.trim()).filter(x=>x&&!known.has(x));return extra.length?[value.trim(),...extra].filter(Boolean).join('\n'):value;}
+function mergeCommercial(manual,automatic){const value=String(manual??'');if(!automatic)return value;return [...new Set([value,automatic].flatMap(x=>String(x||'').split(/\r?\n/)).map(x=>x.trim()).filter(Boolean))].join('\n');}
 function commercialValues(car,includeAuto=true){return Object.fromEntries(commercialFields.map(([key])=>[key,key==='alphaPackage'?alphaPackageValue(car):mergeCommercial(car.commercial?.[key],includeAuto?autoCommercial(car,key):'')]));}
 const featureDisclosure=new Map();
 async function readLeadTime(car){
@@ -70,7 +70,7 @@ window.addEventListener('message',async e=>{
 function createFrame(name,frameModel){
  const frame=make('iframe');frame.title=name;frame.hidden=true;
  const ready=new Promise(resolve=>frame.addEventListener('load',resolve,{once:true}));
- frame.src='spec.html?v=R174255&model='+(['NX','NXR'].includes(frameModel)?frameModel+'&nexway=1':frameModel);document.querySelector('main').append(frame);
+ frame.src='spec.html?v=R174259&model='+(['NX','NXR'].includes(frameModel)?frameModel+'&nexway=1':frameModel);document.querySelector('main').append(frame);
  return {name,model:frameModel,frame,ready,nonAlpha:['NX','NXR'].includes(frameModel),location:{text:""},commercial:{},hoistwayPartition:false,ownerFlooring:false};
 }
 function add(){
@@ -592,6 +592,9 @@ function drawSection(section,cache,matrix,from,to,view){
   if(!buckets.has(group))buckets.set(group,[]);buckets.get(group).push({f,row,owner,id});
  }
  if(section==='I')for(const rows of buckets.values()){
+  const use=rows.find(x=>x.row.some(f=>f?.key==='D12')||/Loại thang|Elevator use/i.test(x.f.title||''));
+  const obs=rows.find(x=>x.f.semantic==='common:observation');
+  if(use&&obs){rows.splice(rows.indexOf(obs),1);rows.splice(rows.indexOf(use)+1,0,obs);}
   const car=rows.find(x=>x.f.semantic==='common:car-rail');
   const cwt=rows.find(x=>x.f.semantic==='common:cwt-rail');
   if(car&&cwt){rows.splice(rows.indexOf(cwt),1);rows.splice(rows.indexOf(car)+1,0,cwt);}
@@ -638,7 +641,7 @@ function drawSection(section,cache,matrix,from,to,view){
   const extra=summaryTableColumns(make('table'),view.length);extra.className='commercial-info-table';
   for(const [key,label] of commercialFields){
    const row=extra.insertRow();row.insertCell().textContent=label;
-   for(const car of view){const td=row.insertCell(),input=make('textarea');input.rows=1;input.value=key==='alphaPackage'?alphaPackageValue(car):car.commercial?.[key]??'';if(key==='alphaPackage'){input.readOnly=true;input.title='Tự kiểm tra theo cấu hình và rule Alpha hiện có';}input.placeholder='Nhập…';input.setAttribute('aria-label',label+' · '+car.name);input.dataset.commercialKey=key;input.oninput=()=>{(car.commercial??={})[key]=input.value};td.append(input);const automatic=autoCommercial(car,key);if(automatic){const note=make('small',automatic);note.style.cssText='display:block;color:#854b16;font-weight:700;white-space:normal;line-height:1.35;margin-top:3px';note.title=mixedGroupInquiry(car)&&key==='tiNo'?'Technical inquiry for Group control Model':['NX','NXR'].includes(car.model)?'NEXWAY-S — Technical inquiry':car.specialSize?.reference?.source||'Technical Study 1830 — outside size range';td.append(note);}}
+   for(const car of view){const td=row.insertCell(),input=make('textarea');input.rows=1;input.value=key==='alphaPackage'?alphaPackageValue(car):car.commercial?.[key]??'';if(key==='alphaPackage'){input.readOnly=true;input.title='Tự kiểm tra theo cấu hình và rule Alpha hiện có';}input.placeholder='Nhập…';input.setAttribute('aria-label',label+' · '+car.name);input.dataset.commercialKey=key;input.oninput=()=>{(car.commercial??={})[key]=input.value};td.append(input);const automatic=autoCommercial(car,key);if(automatic){const note=make('small',automatic);note.style.cssText='display:block;color:#854b16;font-weight:700;white-space:pre-line;line-height:1.35;margin-top:3px';note.title=mixedGroupInquiry(car)&&key==='tiNo'?'Technical inquiry for Group control Model':['NX','NXR'].includes(car.model)?'NEXWAY-S — Technical inquiry':car.specialSize?.reference?.source||'Technical Study 1830 — outside size range';td.append(note);}}
   }matrix.append(extra);
  }
  const groupTable=summaryTableColumns(make('table'),view.length);

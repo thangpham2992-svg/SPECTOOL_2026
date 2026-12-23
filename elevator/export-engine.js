@@ -141,7 +141,7 @@ window.SPEC_CWT_DIRECTION=Object.freeze({
  const isNotSupplied=v=>/^\s*Not suppl(?:ied|y)\s*$/i.test(text(v));
  function currentResult(model,changes,db,validateVersion2){
    if(!window.SPEC_SOURCE_CHECK)throw Error('Thiếu Source Check Engine / Validation engine not loaded');
-   const result=(model==='MRL'||(model==='MR'&&String(changes.SPECIAL_NON_ALPHA)==='1'))?(typeof validateVersion2==='function'?validateVersion2():null):window.SPEC_SOURCE_CHECK(model,changes,db);
+   const result=typeof validateVersion2==='function'?validateVersion2():(model==='MRL'||(model==='MR'&&String(changes.SPECIAL_NON_ALPHA)==='1'))?null:window.SPEC_SOURCE_CHECK(model,changes,db);
    if(!result)throw Error('Version2: cần kiểm tra Technical Study G11L1 trước khi xuất / Unified validation required');
    if(result.status!=='PASS'&&!(String(changes.NEXWAY_S)==='1'&&result.status==='TI'))throw Error('Chỉ xuất khi Check Spec = PASS / Export blocked: '+result.status+'. '+result.errors.slice(0,3).map(e=>e.message).join(' | ')+' '+result.unverified.slice(0,2).join(' | '));
    return result;
@@ -206,6 +206,8 @@ window.SPEC_CWT_DIRECTION=Object.freeze({
    const validation=currentResult(model,changes,db,validateVersion2),isSpecial=String(changes.SPECIAL_NON_ALPHA)==='1';
    const nx=model==='MR'&&String(changes.NEXWAY_S)==='1';const mrStudy=model==='MR'&&isSpecial?validation.mrStudy:null;
    const eng=new window.SpecExcelSourceEngine.SourceEngine(db,changes);
+   const auxGet=k=>Object.hasOwn(changes,k)?changes[k]:eng.safe('SpecForm',k).value;
+   const auxErrors=window.SPEC_AUX_COP.errors(model,auxGet,changes);if(auxErrors.length)throw Error(auxErrors.map(e=>e.message).join(' | '));
    // JD is a Webtool-only supplemental field, not an Excel DataTable formula.
    // Validate it before any export is built, even when exportModel is invoked directly.
    if(['MR','MRL'].includes(model)&&window.SPEC_JAMB_DEPTH){
@@ -1007,10 +1009,24 @@ window.SPEC_CWT_DIRECTION=Object.freeze({
     const row=Object.keys(cells).find(k=>/^A\d+$/.test(k)&&/Vị trí đối trọng|CWT location|Counterweight location/i.test(text(cells[k])));
     if(row){const k='C'+row.slice(1);cells[k]=window.SPEC_CWT_DIRECTION.description(cwtRaw+' '+text(cells[k]),sideDoor?doorDirection:changes.CWT_SIDE_DIRECTION);}
    }
+   if(model==='MR'&&isSpecial&&!nx&&/^NY-30[A-E]$/.test(String(changes.MR_OBSERVATION))){
+     const obs=String(changes.MR_OBSERVATION),side=obs.at(-1),vi={A:'vách sau và hai vách bên',B:'vách sau',C:'hai vách bên',D:'vách sau và vách bên trái',E:'vách sau và vách bên phải'}[side],en={A:'rear and both side walls',B:'rear wall',C:'both side walls',D:'rear and left side walls',E:'rear and right side walls'}[side];
+     cells.C48=String(cells.C48||'')+'\nCabin quan sát '+obs+': kính tại '+vi+'.';cells.C49=String(cells.C49||'')+'\n('+obs+' observation glass at '+en+'.)';
+     cells.C15=String(cells.C15||'')+' / '+obs;
+     if(/^NY-30[A-D]$/.test(obs))cells.C58='—';
+   }
+   // Ordinary auxiliary COP shares the main COP's actual model and finish.
+   const copRow=model==='MR'?'C60':'C59';
+   const mainCOP=text(cells[copRow]).match(/\bCBV[1-6]-[CMNPD]\d+(?:E\d*)?\b/i)?.[0];
+   if(String(changes.AUX_COP)==='1'){
+     const aux=window.SPEC_AUX_COP.fromMain(mainCOP);if(!aux)throw Error('Không xác định được mã COP phụ từ COP chính.');
+     cells[copRow]+='\nBảng điều khiển phụ: '+aux+'.\n(Auxiliary COP: '+aux+'.)';
+   }
+   if(model==='MR'&&!isSpecial){const wheel=window.SPEC_AUX_COP.wheelchair(model,auxGet);if(wheel)cells[copRow]+='\nBảng điều khiển phụ cho người sử dụng xe lăn: '+wheel+'.\n(Wheelchair COP: '+wheel+'.)';}
    const fatal=unresolved.filter(e=>!hiddenRows.has(cellRow(e.addr))&&/^[ABC]/.test(e.addr));
    if(fatal.length)throw Error('Công thức Export chưa tính được / Cannot evaluate '+fatal.slice(0,5).map(x=>x.addr+' '+x.error).join(' | '));
    const twoGate=model==='MRL'&&String(eng.safe('SpecForm','D16').value)==='1D-2G'?window.SPEC_TWO_GATE_FLOORS.analyze(changes.D19_FRONT,changes.D19_REAR,changes.D19_ORDER,eng.safe('SpecForm','D18').value):null;
-   return {model,doorDirection,flooringWeight:eng.safe('SpecForm',model==='MR'?'D60':'D56').value,decorationWeight:eng.safe('SpecForm',model==='MR'?'D61':'D57').value,jambDepths,powerFeeder,feeder,twoGate,poHallMaterials,rails:model==='MRL'?mrlGuideRails(...['D13','D17','D35','D26','D24'].map(a=>eng.safe('SpecForm',a).value),isSpecial?(validation.mrlStudy||null):undefined):null,cells,hiddenRows,removedFeatures,includedFeatures,sections,hiddenHall,hallLanternExportRows,totalFormulaUnresolved:unresolved.length,fatal,traction:model==='MR'?(nx?{...duty,found:null}:mrStudy?{...duty,found:{motor:feeder?.motor,sheave:/PM(?:F)?0(?:15|21)S/i.test(mrStudy.traction)?500:410,rope:'Ø'+String(mrStudy.rope).replace('x',' × ')}}:mrDutyBySpec(eng)):null,mrlMotor:model==='MRL'?mrlMotorBySpec(eng):null};
+   return {model,skipDecoration:model==='MR'&&isSpecial&&!nx&&/^NY-30[A-D]$/.test(String(changes.MR_OBSERVATION)),doorDirection,flooringWeight:eng.safe('SpecForm',model==='MR'?'D60':'D56').value,decorationWeight:eng.safe('SpecForm',model==='MR'?'D61':'D57').value,jambDepths,powerFeeder,feeder,twoGate,poHallMaterials,rails:model==='MRL'?mrlGuideRails(...['D13','D17','D35','D26','D24'].map(a=>eng.safe('SpecForm',a).value),isSpecial?(validation.mrlStudy||null):undefined):null,cells,hiddenRows,removedFeatures,includedFeatures,sections,hiddenHall,hallLanternExportRows,totalFormulaUnresolved:unresolved.length,fatal,traction:model==='MR'?(nx?{...duty,found:null}:mrStudy?{...duty,found:{motor:feeder?.motor,sheave:/PM(?:F)?0(?:15|21)S/i.test(mrStudy.traction)?500:410,rope:'Ø'+String(mrStudy.rope).replace('x',' × ')}}:mrDutyBySpec(eng)):null,mrlMotor:model==='MRL'?mrlMotorBySpec(eng):null};
  }
  // Material thickness for MR and MRL Version2; applied only when technical export is enabled.
  // Laminated steel sheet corresponds to the PPS column of the supplied material-thickness chart.
@@ -2165,7 +2181,7 @@ async function styleHoistwayPartitionNote(zip,x){
    const floorWeight=doc.ownerFlooring?.weight??doc.flooringWeight;
    rich(at(row,'A'),FLOOR_LABELS[1][0],doc.onlyVi?'':FLOOR_LABELS[1][1]);updateCell(x,at(row,'C'),flooringNumber(floorWeight));
    const oldDecor=read(at(decor,'C')).match(/^\s*(\d+(?:[.,]\d+)?)/)?.[1];
-   rich(at(decor,'A'),FLOOR_LABELS[2][0],doc.onlyVi?'':FLOOR_LABELS[2][1]);updateCell(x,at(decor,'C'),flooringNumber(doc.decorationWeight??oldDecor));
+   rich(at(decor,'A'),FLOOR_LABELS[2][0],doc.onlyVi?'':FLOOR_LABELS[2][1]);updateCell(x,at(decor,'C'),doc.skipDecoration?'—':flooringNumber(doc.decorationWeight??oldDecor));
    const lines=(v,w)=>String(v).split('\n').reduce((a,b)=>a+Math.max(1,Math.ceil(b.length/w)),0);
    for(const r of [floor,row,decor]){const h=Math.max(18,Math.max(lines(read(at(r,'A')),39),lines(read(at(r,'C')),62))*14+5);r.setAttribute('ht',String(h));r.setAttribute('customHeight','1');r.removeAttribute('hidden');}
    await centerFloorWeights(zip,x);
@@ -5787,7 +5803,7 @@ async function styleHoistwayPartitionNote(zip,x){
    const value=c=>!c?'':c.getAttribute('t')==='s'?all(shared[+child(c,'v')?.textContent],'t').map(t=>t.textContent).join(''):all(c,'t').map(t=>t.textContent).join('');
    const cell=(row,col)=>Array.from(row.children).find(c=>c.getAttribute('r')===col+row.getAttribute('r'));
    const rows=all(x,'row').filter(row=>row.getAttribute('hidden')!=='1');
-   const labels=model==='MR'?{D39:'Hành trình',D41:'Đỉnh hố thang',D61:'Khối lượng trang trí',D45:'Trần phòng thang',D67:'Tay vịn',D65:'Bảng điều khiển',MR_NA_AUX_COP:'Bảng điều khiển cho người khuyết tật',D20:'Loại mở cửa',D12:'Vách phòng thang'}:{D64:'Tay vịn',D41:'Trần phòng thang',D14:'Vách phòng thang',D57:'Khối lượng trang trí',D60:'Bảng điều khiển',D16:'Loại mở cửa'};
+   const labels=model==='MR'?{D39:'Hành trình',D41:'Đỉnh hố thang',D61:'Khối lượng trang trí',D45:'Trần phòng thang',D67:'Tay vịn',D65:'Bảng điều khiển',MR_NA_AUX_COP:'Bảng điều khiển',MR_OBSERVATION:'Vách phòng thang',D20:'Loại mở cửa',D12:'Vách phòng thang'}:{D64:'Tay vịn',D41:'Trần phòng thang',D14:'Vách phòng thang',D57:'Khối lượng trang trí',D60:'Bảng điều khiển',D62:'Bảng điều khiển cho người khuyết tật',D16:'Loại mở cửa'};
    const found=new Map();
    for(const note of notes){
      const code=note.cell==='FE_C30'?'FE-C30':note.message.match(/^(?:Technical inquiry for )?([A-Z][A-Z0-9-]+):?/i)?.[1];
@@ -6060,6 +6076,8 @@ function makeDraft(v,meta={}){
   if(!featureCodes.includes('EVRC-S')||!featureCodes.includes('EVRC-C'))check('features','NEW PO dòng 121/124: Hai ghi chú yêu cầu EVRC-S và EVRC-C; cần đối chiếu riêng với Spec tính giá, không tự thay thế một mã bằng mã kia.');
   if(!featureCodes.some(x=>/^AS(?:\b|\s|[-(])/.test(x)))check('features','NEW PO dòng 124: COP '+cop+' cần xác nhận AS (with buzzer).');
  }
+ if(String(get('AUX_COP'))==='1')p.auxiliaryCop=window.SPEC_AUX_COP.fromMain(poCopCode(cop,model));
+ if(mr&&!no(get('MR_NA_AUX_COP')))p.wheelchairCop=String(get('MR_NA_AUX_COP'));
  if(!mr&&!no(get('D62')))p.wheelchairCop=poCopCode((get('F62')&&!/[-]No$/i.test(get('F62'))?get('F62'):('CBV1-'+get('D62'))),model);
  p.hallLantern=(meta.lanterns||[]).map(f=>f.description+' for '+f.scope).join('; ')||'No';
  function hallRow(start,scope){
@@ -6186,7 +6204,8 @@ async function docx(d,Zip=ROOT.JSZip){
   for(const [label,key] of Object.entries(fixed))if(plain.startsWith(label+':')||plain.startsWith(label+' :')){result=row(label,key);break;}
   // Braille belongs to Signal fixture, after the final hall-position row.
   if(p.includes('{{hallOther}}'))result=(d.values.model==='NEXIEZ-S'&&!clean(d.values.hallOther)?'':row('', 'hallOther'))+row('Braille plate','braille');
-  if(p.includes('{{cop}}')&&!no(d.values.wheelchairCop))result+=row(d.template==='FIT'?'Wheelchair COP (main COP)':'Auxiliary COP','wheelchairCop');
+  if(p.includes('{{cop}}')&&!no(d.values.auxiliaryCop))result+=row('Auxiliary COP','auxiliaryCop');
+  if(p.includes('{{cop}}')&&!no(d.values.wheelchairCop))result+=row(d.template==='FIT'?'Wheelchair COP (main COP)':'Wheelchair COP','wheelchairCop');
   if(d.template==='FIT'){
    if(/^Power supply\s*:/i.test(plain))result=row('Power supply','powerSupply');
    if(/^Lighting supply\s*:/i.test(plain))result=row('Lighting supply','lightingSupply');

@@ -205,7 +205,7 @@ root.G11L1_MACHINE_SOURCE={run:doRun,round:banker};
    if(!IL)throw Error('missing original IL');
    const aa=+i.aa,bb=+i.bb,jj=+i.jj,hh=+i.hh,hl=+i.hl,kk=+i.kk,
       ent=i.entrance,dt=i.doorType,cap=+i.capacity,stop=+i.stops;
-   const hasAux=!!i.auxCop&&i.auxCop!=='No';
+   const auxCount=Number.isInteger(i.auxCount)?i.auxCount:Number(!!i.auxCop&&i.auxCop!=='No');
    // The selected model is retained in the user interface and source inputs.
    // Mass/assembly terms are evaluated with one fixed COP reference only.
    const cop=COP_MASS_REFERENCE,aux='No';
@@ -234,13 +234,13 @@ root.G11L1_MACHINE_SOURCE={run:doRun,round:banker};
    comp.column=dt==='CO'?0:round(calcOne(72,[wallHeight,i.frontPanel,dt,kk])*twoG,1);
    comp.kickplate=calcOne(73,[aa,bb,ent,cap]);
    comp.mainCop=calcOne(74,[al,cop,aux,stop,wallHeight,hh,ent,dt,bb,kk]);
-   comp.auxCop=hasAux?calcOne(75,[al,cop,COP_MASS_REFERENCE,stop,wallHeight,ent]):0;
+   comp.auxCop=round(comp.mainCop*auxCount,1);
    comp.mirror=calcOne(76,[aa,wallHeight,i.mirror,i.rearWall,i.sideWall]);
    const parts=['ceiling','wall','handrail','front','transom','column','kickplate','mainCop','auxCop','mirror'];
    const sum=parts.reduce((s,k)=>s+comp[k],0);
    const cage=round(sum*1.1);
    const door=round(round(carDoor(i),1)*twoG*1.1);
-   return {cage,door,components:comp,sum,wallHeight,al,massCopReference:COP_MASS_REFERENCE,additionalCopUnits:hasAux?1:0};
+   return {cage,door,components:comp,sum,wallHeight,al,massCopReference:COP_MASS_REFERENCE,additionalCopUnits:auxCount};
  }
  root.G11L1_CAGE_SOURCE={calculate,ceiling,carDoor};
 })(typeof window!=='undefined'?window:globalThis);
@@ -403,7 +403,7 @@ function single(i,side,opening){
   phase='cage mass';
   const cage=CE.calculate({aa,bb,jj,hh,hl,kk:d.KKxx,kup:d.KUPx,capacity:cap,speed,ceiling:i.ceiling,special:i.code==='Special',
     rearWall:i.rearWall,sideWall:i.sideWall,frontPanel:i.frontPanel,transom:i.transom,
-    carDoor:i.carDoor,mainCop:i.mainCop,auxCop:i.auxCop||'No',stops:d.Stops,
+    carDoor:i.carDoor,mainCop:i.mainCop,auxCop:i.auxCop||'No',auxCount:i.auxCount,stops:d.Stops,
     handrails:i.handrails,handrailsLocation:i.handrailsLocation,mirror:i.mirror,
     doorType:opening,entrance:i.entrance,observation:i.observation,
     regulation:i.regulation,emergencyExit:d.EmergencyExit,ventilation:d.Ventilation,ee:d.EExx});
@@ -549,7 +549,7 @@ root.G11L1_SOURCE_DECOR={evaluate,groups:['CageMass','CarDoorMass','MachineMass'
    carDoor:doorFinish(v('D46')),transom:material(v('D49')),frontPanel:material(v('D52')),
    flooring:floorType(v('D55')),flooringThickness:txt(v('D55'))==='Special flooring'?num(v('SPECIAL_FLOOR_MM')):num(txt(v('D55')).match(/(\d+(?:\.\d+)?)\s*mm/i)?.[1])||2,
    flooringMass:num(v('D56')),
-   mainCop:cop(rawCop),auxCop:aux,pcnv,rawAux,rawCop,
+   mainCop:cop(rawCop),auxCop:aux,auxCount:Number(String(v('AUX_COP'))==='1')+Number(!auxiliaryAbsent),pcnv,rawAux,rawCop,
    handrails:mHandrail,handrailsLocation:mHandrail==='No'?'No':railPos(v('D65')),
    mirror,rawMirror,
    ventilation:fan(v('D68')),emergencyExit:emExit(v('D67')),
