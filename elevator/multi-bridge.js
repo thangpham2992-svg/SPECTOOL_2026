@@ -223,6 +223,7 @@ window.addEventListener('message',async event=>{
       else if(/^MR_NA_SN_/.test(key))semantic='common:NoEntry'+floorName;
      }
      if(key==='NA_COP_FINISH')semantic='common:cop-material';
+     if(key==='MR_FEVN10_MATERIAL'){semantic='MR:FEVN10-material';title='Vật liệu trần FEVN10 / Ceiling material';}
      if(key==='MAIN_FLOOR_NAME'){semantic='common:main-floor-name';title='Tên tầng chính (Main floor)';}
      if(/^D19_(?:FRONT|REAR)$/.test(key)){semantic='common:'+key;title='Tầng phục vụ – '+(key.endsWith('FRONT')?'Front':'Rear');}
      if($('model').value==='MRL'&&key==='D30'&&String(currentValue('D41'))==='BN1'){semantic='common:BN1-HC';title='HC – Chiều cao trần thô / Canopy height (mm)';}

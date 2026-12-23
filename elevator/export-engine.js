@@ -1,7 +1,7 @@
 'use strict';
 // R240: supplemental 2S opening direction; never change the source door code.
 window.SPEC_2S_DIRECTION=Object.freeze({
- options:[['L','Mở lùa về trái'],['R','Mở lùa về phải']],
+ options:[['L','Mở lùa về trái (Tham khảo mô phỏng II)'],['R','Mở lùa về phải (Tham khảo mô phỏng II)']],
  normalize(value){return value==='R'?'R':'L';},
  vi(value){return '2S - Hai cánh mở về một phía ('+(this.normalize(value)==='R'?'Bên phải':'Bên trái')+').';},
  en(value){return '2-panel side sliding doors ('+(this.normalize(value)==='R'?'Right opening':'Left opening')+')';},
@@ -435,7 +435,11 @@ window.SPEC_CWT_DIRECTION=Object.freeze({
    // R81: customer-facing descriptions of firefighter ceilings, for every export.
    // Use the selected catalogue colour, not a fixed colour or an applicability note.
    const firefighterCeiling=(model==='MRL'&&ceilingName==='FL1')||(model==='MR'&&ceilingName==='FEVN10');
-   if(firefighterCeiling && !/^(SUS-HL|SUS-M)$/.test(ceilingFinish)){
+   if(window.SPEC_MR_FEVN10.applies(model,isSpecial,nx,ceilingName)&&window.SPEC_MR_FEVN10.finish(changes.MR_FEVN10_MATERIAL)==='SUS-HL'){
+     cells.C46='Trần phòng thang kiểu FEVN10, inox sọc nhuyễn (SUS-HL).';
+     cells.C47='(FEVN10 car ceiling, hairline-finish stainless steel (SUS-HL).)';
+     for(let i=unresolved.length-1;i>=0;i--)if(['C46','C47'].includes(unresolved[i].addr))unresolved.splice(i,1);
+   }else if(firefighterCeiling && !/^(SUS-HL|SUS-M)$/.test(ceilingFinish)){
      const color=text(eng.safe('SpecForm',finishCell).value).trim();
      cells['C'+ceilingOutputRow]=`Trần ${ceilingName} chuyên dùng cho lực lượng PCCC${color?', mã màu '+color:''}.`;
      cells['C'+(ceilingOutputRow+1)]=`(${ceilingName} ceiling specially designed for firefighters${color?', color code '+color:''}).`;
@@ -6040,7 +6044,8 @@ function makeDraft(v,meta={}){
  p.shaft=dim('shaft',val('D34','D33'),val('D35','D34'));p.pit=number('pit',val('D40','D36'))+' mm';p.oh=number('oh',val('D41','D37'))+' mm';
  const full304=val('D44','D40')==='SUS304',grade=full304?'SUS304':'SUS430',deep=full304?'SUS304':'SUS430J1L';
  const cm=val('D45','D41'),cf=val('D46','D42'),cg=meta.ceilingGrade||(/^SUS-HL$/i.test(cf)?grade:cf==='SUS-M'?'SUS304':'');
- assigned('ceiling',cm&&(cg||cf)?cm+' ('+(cg||cf)+')':cm,'Thiếu loại trần hoặc màu trần.');if(!cm||!(cg||cf))check('ceiling','Thiếu màu/mác vật liệu trần; không tự suy diễn.');
+ const mrFe10HL=mr&&v._nonAlpha&&!meta.packageR&&cm==='FEVN10'&&v.MR_FEVN10_MATERIAL==='SUS-HL';
+ assigned('ceiling',mrFe10HL?'FEVN10 (SUS-HL)':cm&&(cg||cf)?cm+' ('+(cg||cf)+')':cm,'Thiếu loại trần hoặc màu trần.');if(!mrFe10HL&&(!cm||!(cg||cf)))check('ceiling','Thiếu màu/mác vật liệu trần; không tự suy diễn.');
  // Word Main Spec PO only: translate Large Window Input choices into the ordering-form wording.
  function poLargeWindow(x,paint){
   const raw=String(x||''), finish=String(paint||'');

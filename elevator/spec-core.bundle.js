@@ -337,3 +337,6 @@ window.SPEC_CWT_ENGINE={
 for(const model of ['MR','MRL'])window.SPEC_CWT_ENGINE.applyDataset(window.SPEC_ENGINE_DATABASE?.[model],model);
 
 ;
+
+/* R174270 — MR Non Alpha FEVN10 finish selection; no technical calculation changes. */
+window.SPEC_MR_FEVN10={applies:(model,nonAlpha,nexway,ceiling)=>model==="MR"&&!!nonAlpha&&!nexway&&String(ceiling)==="FEVN10",finish:value=>value==="SUS-HL"?"SUS-HL":"Standard"};
