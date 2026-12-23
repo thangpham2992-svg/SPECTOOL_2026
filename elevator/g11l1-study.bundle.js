@@ -545,7 +545,7 @@ root.G11L1_SOURCE_DECOR={evaluate,groups:['CageMass','CarDoorMass','MachineMass'
    aa:num(v('D28')),bb:num(v('D29')),hl:num(v('D30')),jj:num(v('D31')),hh:num(v('D32')),
    travel:num(v('D35')),pd:num(v('D36')),
    observation:obs,ceiling:txt(v('D41')).match(/^(CL1|CL2|DL5|DL6|DL7|BN1|FL1)/i)?.[1]?.toUpperCase()||'',
-   rearWall:material(v('D43')),sideWall:material(v('D43')),
+   rearWall:material(v('D43')),sideWall:material(window.SPEC_MRL_WALLS.read(v,true).finish),
    carDoor:doorFinish(v('D46')),transom:material(v('D49')),frontPanel:material(v('D52')),
    flooring:floorType(v('D55')),flooringThickness:txt(v('D55'))==='Special flooring'?num(v('SPECIAL_FLOOR_MM')):num(txt(v('D55')).match(/(\d+(?:\.\d+)?)\s*mm/i)?.[1])||2,
    flooringMass:num(v('D56')),
@@ -567,7 +567,7 @@ root.G11L1_SOURCE_DECOR={evaluate,groups:['CageMass','CarDoorMass','MachineMass'
   if(!['1D-1G','1D-2G',...(i.code==='Special'?['2D-2G']:[])].includes(i.entrance))err('D16','Entrance không được hỗ trợ.');
   if(!KNOWN_OBS.has(i.observation))err('D14','Observation chỉ áp dụng No hoặc NY-40A/B/C/D/E.');
   if(!i.ceiling)err('D41','Không xác định được mã trần Alpha.');
-  for(let [cell,k] of [['D43','rearWall'],['D46','carDoor'],['D49','transom'],['D52','frontPanel']])if(!i[k])err(cell,'Vật liệu không có ánh xạ khối lượng trong Technical Study.');
+  for(let [cell,k] of [['D43','rearWall'],['D43_SIDE','sideWall'],['D46','carDoor'],['D49','transom'],['D52','frontPanel']])if(!i[k])err(cell,'Vật liệu không có ánh xạ khối lượng trong Technical Study.');
   if(!i.handrails)err('D64','Chưa xác định khối lượng tay vịn do local cung cấp.');
   if(!i.handrailsLocation)err('D65','Chưa xác định vị trí tay vịn trong Technical Study.');
   if(!i.mirror)err('D66','Chưa có tương đương chắc chắn cho loại gương này.');

@@ -223,6 +223,7 @@ window.addEventListener('message',async event=>{
       else if(/^MR_NA_SN_/.test(key))semantic='common:NoEntry'+floorName;
      }
      if(key==='NA_COP_FINISH')semantic='common:cop-material';
+     if($('model').value==='MRL'&&['D43','D44','D45','D43_SIDE','D44_SIDE','D45_SIDE'].includes(sourceCell)){const side=sourceCell.endsWith('_SIDE'),b=sourceCell.slice(0,3),detail=finishProxy?.[1]==='detail';semantic='MRL:wall:'+(side?'side':'rear')+':'+b+(detail?':detail':'');title=detail?'Hoa văn / Màu sắc (Rear)':b==='D43'?'Vật liệu vách phòng thang ('+(side?'Side':'Rear')+')':(b==='D44'?'Màu sơn':'Hoa văn')+' ('+(side?'Side':'Rear')+')';}
      if(key==='MR_FEVN10_MATERIAL'){semantic='MR:FEVN10-material';title='Vật liệu trần FEVN10 / Ceiling material';}
      if(key==='MAIN_FLOOR_NAME'){semantic='common:main-floor-name';title='Tên tầng chính (Main floor)';}
      if(/^D19_(?:FRONT|REAR)$/.test(key)){semantic='common:'+key;title='Tầng phục vụ – '+(key.endsWith('FRONT')?'Front':'Rear');}

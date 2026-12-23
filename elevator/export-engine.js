@@ -1064,6 +1064,16 @@ window.SPEC_CWT_DIRECTION=Object.freeze({
    if(model==='MR'&&wheel)extraCop.push({vi:'Bảng điều khiển cho người sử dụng xe lăn',en:'Wheelchair COP',code:wheel});
    if(model==='MRL'&&wheel)cells.A60='Bảng điều khiển cho người sử dụng xe lăn (Wheelchair COP)';
 
+   if(model==='MRL'){
+     const get=k=>Object.hasOwn(changes,k)?changes[k]:/_SIDE$/.test(k)?undefined:eng.safe('SpecForm',k).value;
+     const rule=window.SPEC_MRL_WALLS;
+     if(!rule.observation(get)&&!rule.same(get)){
+       const rear=rule.read(get),side=rule.read(get,true),grade=String(get('D40')||'');
+       cells.C47='Vách sau (Rear): '+rule.label(rear,grade)+'.\nVách bên (Side): '+rule.label(side,grade)+'.';
+       cells.C48='(Rear wall: '+rule.label(rear,grade,true)+'.\nSide walls: '+rule.label(side,grade,true)+'.)';
+       for(let i=unresolved.length-1;i>=0;i--)if(['C47','C48'].includes(unresolved[i].addr))unresolved.splice(i,1);
+     }
+   }
    const fatal=unresolved.filter(e=>!hiddenRows.has(cellRow(e.addr))&&/^[ABC]/.test(e.addr));
    if(fatal.length)throw Error('Công thức Export chưa tính được / Cannot evaluate '+fatal.slice(0,5).map(x=>x.addr+' '+x.error).join(' | '));
    const twoGate=model==='MRL'&&String(eng.safe('SpecForm','D16').value)==='1D-2G'?window.SPEC_TWO_GATE_FLOORS.analyze(changes.D19_FRONT,changes.D19_REAR,changes.D19_ORDER,eng.safe('SpecForm','D18').value):null;
@@ -1280,7 +1290,22 @@ window.SPEC_CWT_DIRECTION=Object.freeze({
      ['Jamb w/o TP – other',read('E75'),jambThickness,70,71]
    ];
    doc.materialThicknessResults=[];
+   const wallGet=k=>Object.hasOwn(changes,k)?changes[k]:/_SIDE$/.test(k)?undefined:read(k);
+   const wallRule=window.SPEC_MRL_WALLS;
+   const mixed=mrl&&!wallRule.observation(wallGet)&&!wallRule.same(wallGet);
+   if(mixed){
+     const rear=wallRule.read(wallGet),side=wallRule.read(wallGet,true),grade=read('D40');
+     const lines=[['Vách sau (Rear)','Rear wall',rear],['Vách bên (Side)','Side walls',side]].map(([vi,en,w])=>{
+       const mat=material(w.finish),thickness=wallThickness(mat);
+       doc.materialThicknessResults.push({name:en,material:mat,thickness,k});
+       const verify=thickness===null&&['SUS-HL','LAMINATED'].includes(mat)&&Number.isFinite(k);
+       return [vi+': '+wallRule.label(w,grade)+(Number.isFinite(thickness)?', dày '+thickness.toFixed(1)+' mm':verify?', chiều dày cần xác minh':'')+'.',
+       en+': '+wallRule.label(w,grade,true)+(Number.isFinite(thickness)?', thickness '+thickness.toFixed(1)+' mm':verify?', thickness to be confirmed':'')+'.'];
+     });
+     doc.cells.C47=lines.map(l=>l[0]).join('\n');doc.cells.C48='('+lines.map(l=>l[1]).join('\n')+')';
+   }
    for(const [name,raw,fn,viRow,enRow] of components){
+     if(mixed&&name==='Car wall')continue;
      if(name.startsWith('Jamb')){
        const style=read(mrl?(name.endsWith('main')?'D71':'D72'):(name.endsWith('main')?'D74':'D75'));
        if(style&&!/E-102|WITHOUT\s*TP|W\/O\s*TP/i.test(style))continue;
@@ -6066,7 +6091,11 @@ function makeDraft(v,meta={}){
   const observationCode='NY-40'+obs.match(/([A-E])$/i)[1].toUpperCase();
   p.walls='Observation type: '+observationCode+'; Observation glass trim: Aluminum; Cabin wall: SUS304';
  }
- else p.walls=material('walls',wall,val('D48','D44'),val('D49','D45'),deep);
+ else if(!mr&&!window.SPEC_MRL_WALLS.same(k=>v[k])){
+  const rule=window.SPEC_MRL_WALLS;
+  const fmt=w=>material('walls',w.finish,w.paint,w.pattern,deep);
+  p.walls='Rear: '+fmt(rule.read(k=>v[k]))+'; Side: '+fmt(rule.read(k=>v[k],true));
+ }else p.walls=material('walls',wall,val('D48','D44'),val('D49','D45'),deep);
  p.carDoor=material('carDoor',val('D50','D46'),val('D51','D47'),val('D52','D48'),deep);
  // Main Spec PO only: keep source material and DS1/DSJ1 naming used by approved PO forms.
  p.carDoor=p.carDoor.replace(/^See-through door DSJ1 with window frame SUS304$/i,'SUS-HL with See through door (DSJ1)');

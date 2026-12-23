@@ -338,5 +338,30 @@ for(const model of ['MR','MRL'])window.SPEC_CWT_ENGINE.applyDataset(window.SPEC_
 
 ;
 
-/* R174270 — MR Non Alpha FEVN10 finish selection; no technical calculation changes. */
+/* R174272 — MR Non Alpha FEVN10 finish selection; no technical calculation changes. */
 window.SPEC_MR_FEVN10={applies:(model,nonAlpha,nexway,ceiling)=>model==="MR"&&!!nonAlpha&&!nexway&&String(ceiling)==="FEVN10",finish:value=>value==="SUS-HL"?"SUS-HL":"Standard"};
+
+/* R174272 — MRL Version2 independent rear/side finishes. Legacy drafts inherit rear. */
+window.SPEC_MRL_WALLS=Object.freeze({
+ keys:['D43_SIDE','D44_SIDE','D45_SIDE'],
+ observation:get=>/^NY-?40[A-E]$/i.test(String(get('D14')||'')),
+ read(get,side=false){
+  const locked=this.observation(get);
+  const rear=String(get('D43')??'').trim();
+  const explicit=side&&!locked?get('D43_SIDE'):null;
+  const finish=String(explicit||rear).trim();
+  const detail=(cell)=>{const x=side&&!locked?get(cell+'_SIDE'):null;return String(x!=null?x:(!explicit||finish===rear?get(cell):'')??'').trim()};
+  return {finish,paint:/^Painted\b/i.test(finish)?detail('D44'):'',pattern:/^(?:Laminated steel sheet|Pattern-printed|PPS)/i.test(finish)?detail('D45'):''};
+ },
+ same(get){return JSON.stringify(this.read(get))===JSON.stringify(this.read(get,true));},
+ label(w,full,english=false){
+  const f=w.finish,p=w.paint,t=w.pattern,grade=full==='SUS304'?'SUS304':'SUS430J1L';
+  if(f==='SUS-HL')return english?'Hairline stainless steel '+grade:'Inox sọc nhuyễn '+grade;
+  if(/^Painted\b/i.test(f))return (english?'Painted steel sheet':'Thép phủ sơn')+(p?(english?', color ':', màu ')+p:'');
+  if(/^(?:Laminated steel sheet|Pattern-printed|PPS)/i.test(f))return (english?'Laminated steel sheet':'Thép tấm phủ laminate')+(t?(english?', pattern ':', mã ')+t:'');
+  if(/^SUS-M/i.test(f))return english?'Mirror stainless steel SUS304 (SUS-M)':'Inox gương SUS304 (SUS-M)';
+  if(/SUS-shiny vibration/i.test(f))return english?'SUS304 stainless steel, shiny vibration finish':'Inox SUS304 xước rối bóng';
+  if(/SUS-HE|Colored SUS-HL/i.test(f))return (english?'SUS304 stainless steel: ':'Inox SUS304: ')+f;
+  return f;
+ }
+});

@@ -530,6 +530,7 @@ function refreshMRFEVN10Material(){
  box.hidden=mrFEVN10Stainless();box.style.display=box.hidden?'none':'';
 }
 function summaryChildVisible(input,fieldsByCell,fieldsByName){
+ if(window.SPEC_MRL_WALLS.keys.includes(input.dataset.cell))return $('model').value==='MRL'&&!input.closest('.field')?.hidden;
  const name=fieldsByCell.get(input.dataset.cell)?.name;
  const parentValue=key=>{
   const parent=fieldsByName.get(key);
@@ -1968,6 +1969,7 @@ function row(field,displayName='',compact=false){
  input.addEventListener('change',()=>{
    const previousValue=currentValue(field.cell);
    changes[field.cell]=input.value;input.classList.add('dirty');
+   if($('model').value==='MRL'&&field.cell==='D43'&&String(previousValue)!==String(input.value))for(const key of window.SPEC_MRL_WALLS.keys)delete changes[key];
    if(field.cell==='D12'&&input.value==='Tải cáng (BED)')applyBedUseDefaults();
    if(mrSpecialActive()&&field.cell==='D59'&&input.value==='Special flooring'&&previousValue!==input.value)applyValue('D60','');
    if(specialActive()&&field.cell==='D55'&&input.value==='Special flooring'&&previousValue!==input.value)applyValue('D56','');
@@ -2573,7 +2575,7 @@ function buildCarDesignLines(){
  const specs=[
   ['K22_SUSType','Inox sọc nhuyễn / Full SUS-HL','single'],
   ['K22_CeilingModel','Trần phòng thang / Car ceiling','K22_CeilingColor'],
-  ['K23_WallFinish','Vách phòng thang / Car wall','K23_WallPaintedColor','K23_WallPattern'],
+  ['K23_WallFinish',model==='MRL'?'Vật liệu vách phòng thang (Rear)':'Vách phòng thang / Car wall','K23_WallPaintedColor','K23_WallPattern'],
   ['K24_CarDoorFinish','Cửa phòng thang / Car door','K24_CarDoorPaintedColor','K24_CarDoorPattern'],
   ['K25_CarTransomFinish','Đố cửa trên / Transom panel','K25_CarTransomPainted','K25_CarTransomPattern'],
   ['K26_CarFrontFinish','Vách trước / Front return panel','K26_CarFrontPainted']
@@ -2678,6 +2680,69 @@ function mountLandingMaterialStandardNotes(){
   updateStandardNote(field,'landing-standard-note',grade);
  }
 }
+// Side finishes use the same eligible catalogue as Rear, not a new technical list.
+function mrlWallGet(k){return /^D4[345]_SIDE$/.test(k)?changes[k]:currentValue(k);}
+function mrlSideOptions(key){
+ if(key==='D43_SIDE'){const f=current.fields.find(f=>f.cell==='D43');return f?workbookChoices(f):[];}
+ if(key==='D44_SIDE')return window.SPEC_MRL_FACTORY_PAINT.D44.codes.slice();
+ return window.SPEC_MATERIAL_5825.LAM.slice();
+}
+function mrlSideErrors(){
+ if($('model').value!=='MRL')return [];
+ const w=window.SPEC_MRL_WALLS.read(mrlWallGet,true),errors=[];
+ for(const [key,value,required] of [['D43_SIDE',w.finish,true],['D44_SIDE',w.paint,/^Painted\b/i.test(w.finish)],['D45_SIDE',w.pattern,patternedMaterial(w.finish)]])
+  if(required&&!mrlSideOptions(key).includes(value))errors.push({id:'MRL!'+key,cell:key,message:'Vách bên (Side): vật liệu / mã hoàn thiện không hợp lệ: '+(value||'chưa chọn')});
+ return errors;
+}
+function refreshMRLSideWall(){
+ if($('model').value!=='MRL')return;
+ const rear=document.querySelector('.car-design-line[data-device="K23_WallFinish"]');if(!rear)return;
+ const rule=window.SPEC_MRL_WALLS,locked=rule.observation(mrlWallGet);let row=document.querySelector('.mrl-side-wall');
+ if(!row){
+  row=document.createElement('div');row.className='car-design-line mrl-side-wall';row.dataset.device='MRL_SIDE_WALL';
+  const label=document.createElement('div');label.className='car-design-label';label.textContent='Vật liệu vách phòng thang (Side)';
+  const material=document.createElement('div');material.className='car-design-material';
+  const variants=document.createElement('div');variants.className='car-design-variants';
+  for(const [key,title,host] of [['D43_SIDE','Vật liệu vách phòng thang (Side)',material],['D44_SIDE','Màu sơn (Side) / Paint color',variants],['D45_SIDE','Hoa văn (Side) / Pattern',variants]]){
+   const box=document.createElement('div');box.className='field';const name=document.createElement('label');name.className='nm';name.textContent=title;
+   const sel=document.createElement('select');sel.dataset.cell=key;sel.id='spec-'+key;name.htmlFor=sel.id;sel.setAttribute('aria-label',title);
+   sel.onchange=()=>{
+    if(rule.observation(mrlWallGet))return;
+    changes[key]=sel.value;
+    if(key==='D43_SIDE'){
+     delete changes.D44_SIDE;delete changes.D45_SIDE;
+     const w=rule.read(mrlWallGet,true);
+     if(/^Painted\b/i.test(w.finish)&&!w.paint)changes.D44_SIDE=mrlSideOptions('D44_SIDE')[0];
+     if(patternedMaterial(w.finish)&&!w.pattern)changes.D45_SIDE=mrlSideOptions('D45_SIDE')[0];
+    }
+    refreshMRLSideWall();refreshMRLDecorationMaximum();invalidateCheck();
+   };
+   box.append(name,sel);host.append(box);
+  }
+  row.append(label,material,variants);rear.after(row);
+ }
+ const w=rule.read(mrlWallGet,true);
+ for(const [key,value,visible] of [['D43_SIDE',w.finish,true],['D44_SIDE',w.paint,paintedMaterial(w.finish)],['D45_SIDE',w.pattern,patternedMaterial(w.finish)]]){
+  const sel=activeInput(key),box=sel.closest('.field');box.hidden=!visible;box.style.display=visible?'':'none';sel.disabled=locked||!visible;sel.title=locked?'NY-40: giữ quy tắc vật liệu cabin quan sát hiện có.':'';
+  if(!visible)continue;
+  const opts=mrlSideOptions(key);
+  sel.replaceChildren(...opts.map(v=>new Option(v,v)));
+  let chosen=value;
+  if(!chosen&&key!=='D43_SIDE'&&opts.length&&!locked){chosen=opts[0];changes[key]=chosen;}
+  if(chosen&&!opts.includes(chosen)){const invalid=new Option(chosen+' (không hợp lệ)',chosen);invalid.disabled=true;sel.prepend(invalid);}
+  sel.value=chosen||'';
+  const field=current.fields.find(f=>f.cell===key.slice(0,3)),preview=window.SPEC_MATERIAL_5825?.preview('MRL',field,sel.value);
+  let panel=box.querySelector('.finish-preview-box');
+  if(preview?.src){
+   if(!panel){panel=document.createElement('div');panel.className='finish-preview-box';const img=document.createElement('img');img.className='finish-preview-thumb';const caption=document.createElement('small');caption.className='finish-preview-caption';panel.append(img,caption);box.append(panel);}
+   panel.querySelector('img').src=preview.src;panel.querySelector('img').alt=sel.value;panel.querySelector('small').textContent=preview.caption;box.classList.add('finish-preview-inline');
+  }else{panel?.remove();box.classList.remove('finish-preview-inline');}
+ }
+ row.querySelector('.car-design-variants').classList.toggle('car-design-no-variant',!paintedMaterial(w.finish)&&!patternedMaterial(w.finish));
+ const grade=standardMaterialForCarField('K23_WallFinish',w.finish,'MRL');
+ row.querySelector('.car-design-material > .car-design-standard-note')?.remove();
+ updateStandardNote(row,'car-design-standard-note',grade);
+}
 function refreshCarDesignStates(){
  const panel=document.querySelector('.car-design-lines');if(!panel)return;
  const model=$('model').value;
@@ -2714,6 +2779,7 @@ function refreshCarDesignStates(){
  }
  if(nonAlphaActive())specialFinishProxy();
  refreshMRFEVN10Material();
+ refreshMRLSideWall();
 }
 // v5.8.92 — conditional JD (Jamb depth) for G11L1P, independent for main/other floors.
 function mountJambDepthFields(){
@@ -3707,7 +3773,9 @@ function mrlDecorationFeatureSelected(code){
 }
 function evaluateMRLDecoration(){
  if($('model').value!=='MRL'||!window.SPEC_MRL_V02_DECOR)return null;
- return window.SPEC_MRL_V02_DECOR.validate(currentValue,mrlDecorationFeatureSelected);
+ const result=window.SPEC_MRL_V02_DECOR.validate(mrlWallGet,mrlDecorationFeatureSelected),errors=mrlSideErrors();
+ if(errors.length)return {...result,state:'invalid',max:null,errors:[...(result.errors||[]),...errors]};
+ return result;
 }
 function refreshMRLDecorationMaximum(){
  
@@ -4195,7 +4263,7 @@ async function exportFinalExcel(){
 // R107: optional read-only graphics. Only loaded on explicit preview or single MRL PDF export.
 // Renderer compatibility is based on its public API, not exact release equality.
 // A newer compatible engine may be served during a GitHub Pages deployment.
-const DESIGN_ENGINE_REVISION='R174270';
+const DESIGN_ENGINE_REVISION='R174272';
 const DESIGN_ENGINE_API=1;
 let designPreviewLoading;
 function loadDesignPreview(){
@@ -4216,7 +4284,7 @@ function loadDesignPreview(){
  }
  return designPreviewLoading;
 }
-function designSnapshot(){const features=sourceFeatureRows().filter(featureIsSelected);const values={MR_FEVN10_MATERIAL:mrFEVN10Stainless()?'SUS-HL':'Standard',AUX_COP:changes.AUX_COP||'0',MR_OBSERVATION:changes.MR_OBSERVATION||'No',MR_NA_AUX_COP:changes.MR_NA_AUX_COP||'Not supplied',_nonAlpha:nonAlphaActive(),_mainFloor:mainFloorName(changes.MAIN_FLOOR_NAME),_itpType:String(currentValue(itpCell())),_itp:features.some(f=>/^ITP$/i.test(f.code)),_fer:features.some(f=>/^FER$/i.test(f.code)),_fe:features.some(f=>/^(?:FE|FE[- ]C30|FE[- ]?HK)$/i.test(f.code)),_model:$('model').value,_floor:window.SPEC_GRANITE.get(),_hallManual:[...hallManualSelections],_hallAuto:[...hallAutoSelections],_sdeOne:sourceFeatureRows().some(f=>/^SDE - One Side$/i.test(f.code)&&featureIsSelected(f)),_sdeBoth:sourceFeatureRows().some(f=>/^SDE - Both Sides$/i.test(f.code)&&featureIsSelected(f))};for(const cell of ['C7','C8','HL_MAIN','HL_OTHER','HL_TOP','JD_MAIN','JD_OTHER',...Array.from({length:75},(_,i)=>'D'+(i+10)),...Array.from({length:15},(_,i)=>'E'+(i+70)),...Array.from({length:15},(_,i)=>'F'+(i+70))])values[cell]=activeInput(cell)?.value??currentValue(cell);for(const [key,value] of Object.entries(changes))if((nonAlphaActive()&&key==='NA_COP_FINISH')||/^HALL_QTY_/.test(key)||(mrSpecialActive()&&/^MR_NA_/.test(key))||(nonAlphaActive()&&/^NA_(?:MH|TRANSOM|PID)_/.test(key)))values[key]=value;return values;}
+function designSnapshot(){const features=sourceFeatureRows().filter(featureIsSelected);const values={...($('model').value==='MRL'?(()=>{const w=window.SPEC_MRL_WALLS.read(mrlWallGet,true);return {D43_SIDE:w.finish,D44_SIDE:w.paint,D45_SIDE:w.pattern};})():{}),MR_FEVN10_MATERIAL:mrFEVN10Stainless()?'SUS-HL':'Standard',AUX_COP:changes.AUX_COP||'0',MR_OBSERVATION:changes.MR_OBSERVATION||'No',MR_NA_AUX_COP:changes.MR_NA_AUX_COP||'Not supplied',_nonAlpha:nonAlphaActive(),_mainFloor:mainFloorName(changes.MAIN_FLOOR_NAME),_itpType:String(currentValue(itpCell())),_itp:features.some(f=>/^ITP$/i.test(f.code)),_fer:features.some(f=>/^FER$/i.test(f.code)),_fe:features.some(f=>/^(?:FE|FE[- ]C30|FE[- ]?HK)$/i.test(f.code)),_model:$('model').value,_floor:window.SPEC_GRANITE.get(),_hallManual:[...hallManualSelections],_hallAuto:[...hallAutoSelections],_sdeOne:sourceFeatureRows().some(f=>/^SDE - One Side$/i.test(f.code)&&featureIsSelected(f)),_sdeBoth:sourceFeatureRows().some(f=>/^SDE - Both Sides$/i.test(f.code)&&featureIsSelected(f))};for(const cell of ['C7','C8','HL_MAIN','HL_OTHER','HL_TOP','JD_MAIN','JD_OTHER',...Array.from({length:75},(_,i)=>'D'+(i+10)),...Array.from({length:15},(_,i)=>'E'+(i+70)),...Array.from({length:15},(_,i)=>'F'+(i+70))])values[cell]=activeInput(cell)?.value??currentValue(cell);for(const [key,value] of Object.entries(changes))if((nonAlphaActive()&&key==='NA_COP_FINISH')||/^HALL_QTY_/.test(key)||(mrSpecialActive()&&/^MR_NA_/.test(key))||(nonAlphaActive()&&/^NA_(?:MH|TRANSOM|PID)_/.test(key)))values[key]=value;return values;}
 async function exportInteriorPdf(){
  const buttons=['desktop-export-cabin','m-cabin'].map(id=>$(id)).filter(Boolean);
  if(buttons.some(b=>b.disabled))return;
