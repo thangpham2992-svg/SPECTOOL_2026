@@ -3477,10 +3477,10 @@ function calculateMRLeadTime(){
  if(['L200','L200S','N130','L400'].some(x=>ceiling===x||ceiling.startsWith(x+'-')))reasons50.push('Ceiling '+val('D45'));
  if(/YZ[ -]?5(?:2A|3A|5SN)/i.test(mirror))reasons50.push('Mirror '+val('D69'));
  if(/YH[ -]?59M/i.test(handrail))reasons50.push('Handrail '+val('D67'));
- const reasons120=[];
- if(/(?:^|[^A-Z0-9])(?:FEVN10|FE10)(?=$|[^A-Z0-9])|VIETNAM/i.test(ceiling))reasons120.push('Ceiling FEVN10 (FE10 / Vietnam type): Extra 120 days');
- const extra=reasons120.length?120:(reasons90.length?90:(reasons50.length?50:0)); // Factory tier, 0 means standard 30 days.
- return {extra,days:(extra || 30)+5,reasons:[...reasons120,...reasons90,...reasons50]};
+ const reasons140=[];
+ if(/(?:^|[^A-Z0-9])(?:FEVN10|FE10)(?=$|[^A-Z0-9])|VIETNAM/i.test(ceiling))reasons140.push('Ceiling FEVN10 (FE10 / Vietnam type): Production lead time: 140 days');
+ const extra=reasons140.length?140:(reasons90.length?90:(reasons50.length?50:0)); // Factory tier, 0 means standard 30 days.
+ return {extra,days:(extra || 30)+5,reasons:[...reasons140,...reasons90,...reasons50]};
 }
 /* v5.8.47: factory table for NEXIEZ-MRL Version02; ETD equals
    the applicable production lead-time tier (30/50/90/120) + 5 days.
@@ -4155,7 +4155,7 @@ async function exportFinalExcel(){
 // R107: optional read-only graphics. Only loaded on explicit preview or single MRL PDF export.
 // Renderer compatibility is based on its public API, not exact release equality.
 // A newer compatible engine may be served during a GitHub Pages deployment.
-const DESIGN_ENGINE_REVISION='R174262';
+const DESIGN_ENGINE_REVISION='R174264';
 const DESIGN_ENGINE_API=1;
 let designPreviewLoading;
 function loadDesignPreview(){

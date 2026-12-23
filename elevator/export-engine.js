@@ -1044,9 +1044,8 @@ window.SPEC_CWT_DIRECTION=Object.freeze({
     if(row){const k='C'+row.slice(1);cells[k]=window.SPEC_CWT_DIRECTION.description(cwtRaw+' '+text(cells[k]),sideDoor?doorDirection:changes.CWT_SIDE_DIRECTION);}
    }
    if(model==='MR'&&isSpecial&&!nx&&/^NY-30[A-E]$/.test(String(changes.MR_OBSERVATION))){
-     const obs=String(changes.MR_OBSERVATION),side=obs.at(-1),vi={A:'vách sau và hai vách bên',B:'vách sau',C:'hai vách bên',D:'vách sau và vách bên trái',E:'vách sau và vách bên phải'}[side],en={A:'rear and both side walls',B:'rear wall',C:'both side walls',D:'rear and left side walls',E:'rear and right side walls'}[side];
-     cells.C48=String(cells.C48||'')+'\nCabin quan sát '+obs+': kính tại '+vi+'.';cells.C49=String(cells.C49||'')+'\n('+obs+' observation glass at '+en+'.)';
-     cells.C15=String(cells.C15||'')+' / '+obs;
+     const obs=String(changes.MR_OBSERVATION);
+     cells.C15=`Thang máy quan sát (Observation) kiểu ${obs}`;
      if(/^NY-30[A-D]$/.test(obs))cells.C58='—';
    }
    // Ordinary auxiliary COP shares the main COP's actual model and finish.
@@ -5842,7 +5841,7 @@ async function styleHoistwayPartitionNote(zip,x){
    const value=c=>!c?'':c.getAttribute('t')==='s'?all(shared[+child(c,'v')?.textContent],'t').map(t=>t.textContent).join(''):all(c,'t').map(t=>t.textContent).join('');
    const cell=(row,col)=>Array.from(row.children).find(c=>c.getAttribute('r')===col+row.getAttribute('r'));
    const rows=all(x,'row').filter(row=>row.getAttribute('hidden')!=='1');
-   const labels=model==='MR'?{D39:'Hành trình',D41:'Đỉnh hố thang',D61:'Khối lượng trang trí',D45:'Trần phòng thang',D67:'Tay vịn',D65:'Bảng điều khiển',MR_NA_AUX_COP:'Bảng điều khiển cho người sử dụng xe lăn',MR_OBSERVATION:'Vách phòng thang',D20:'Loại mở cửa',D12:'Vách phòng thang'}:{D64:'Tay vịn',D41:'Trần phòng thang',D14:'Vách phòng thang',D57:'Khối lượng trang trí',D60:'Bảng điều khiển',D62:'Bảng điều khiển cho người sử dụng xe lăn',D16:'Loại mở cửa'};
+   const labels=model==='MR'?{D39:'Hành trình',D41:'Đỉnh hố thang',D61:'Khối lượng trang trí',D45:'Trần phòng thang',D67:'Tay vịn',D65:'Bảng điều khiển',MR_NA_AUX_COP:'Bảng điều khiển cho người sử dụng xe lăn',MR_OBSERVATION:'Loại thang',D20:'Loại mở cửa',D12:'Vách phòng thang'}:{D64:'Tay vịn',D41:'Trần phòng thang',D14:'Vách phòng thang',D57:'Khối lượng trang trí',D60:'Bảng điều khiển',D62:'Bảng điều khiển cho người sử dụng xe lăn',D16:'Loại mở cửa'};
    const found=new Map();
    for(const note of notes){
      const code=note.cell==='FE_C30'?'FE-C30':note.message.match(/^(?:Technical inquiry for )?([A-Z][A-Z0-9-]+):?/i)?.[1];
