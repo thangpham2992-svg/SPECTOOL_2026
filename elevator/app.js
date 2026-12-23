@@ -3483,7 +3483,7 @@ function calculateMRLeadTime(){
  return {extra,days:(extra || 30)+5,reasons:[...reasons140,...reasons90,...reasons50]};
 }
 /* v5.8.47: factory table for NEXIEZ-MRL Version02; ETD equals
-   the applicable production lead-time tier (30/50/90/120) + 5 days.
+   the applicable production lead-time tier (30/50/60/90/120) + 5 days.
    Only assess factory conditions with an actual corresponding input in
    the current SpecForm; never assume country/regulatory/COP material. */
 function calculateMRLLeadTime(){
@@ -3518,8 +3518,10 @@ function calculateMRLLeadTime(){
  const specialCar=new Set(['P06-2S','P13D-CO','P13D-2S']);
  if(/^DL7-[CW](?:$|[- ])/i.test(ceiling)&&specialCar.has(cap))
    add(120,'Ceiling '+val('D41')+' with car '+cap);
- if(/^FL1(?:$|[- ])/i.test(ceiling)&&!new Set(['P13D-CO','P13D-2S']).has(cap))
-   add(120,'Ceiling FL1 (car khác P13D-CO/2S)');
+ if(/^FL1(?:$|[- ])/i.test(ceiling)){
+   const shortFL1=new Set(['P13D-CO','P13D-2S']).has(cap);
+   add(shortFL1?60:120,'Ceiling FL1 — Production lead time: '+(shortFL1?60:120)+' days');
+ }
  const pivCells=['E75','E78','E81'];
  const pivTriggered=pivCells.map(val).some(v=>/PIV\w*[- ]?(?:1210|1230|1280|1220|1240|1290)BA\b/i.test(v));
  if(featureCodes.has('HOS')&&pivTriggered)add(120,'HOS switch với PIVx-1210BA / 1230BA / 1280BA / 1220BA / 1240BA / 1290BA');
@@ -4155,7 +4157,7 @@ async function exportFinalExcel(){
 // R107: optional read-only graphics. Only loaded on explicit preview or single MRL PDF export.
 // Renderer compatibility is based on its public API, not exact release equality.
 // A newer compatible engine may be served during a GitHub Pages deployment.
-const DESIGN_ENGINE_REVISION='R174264';
+const DESIGN_ENGINE_REVISION='R174265';
 const DESIGN_ENGINE_API=1;
 let designPreviewLoading;
 function loadDesignPreview(){
