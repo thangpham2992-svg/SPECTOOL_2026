@@ -567,6 +567,11 @@ function refreshCwtDirection(){
 // Capture supplemental direction inputs before generic form refresh handlers.
 function saveSupplementalDirection(e){
  const el=e.target;
+ // Persist observation before any generic input refresh can restore No.
+ if(el?.id==='spec-MR_OBSERVATION'){
+  if(mrSpecialActive()&&!nexwayActive()&&/^(?:No|NY-30[A-E])$/.test(el.value))changes.MR_OBSERVATION=el.value;
+  return;
+ }
  if(!['spec-2s-direction','spec-cwt-direction'].includes(el?.id))return;
  e.stopImmediatePropagation();
  if(el.disabled)return;
@@ -1493,7 +1498,9 @@ function refreshCombinedAuxCOP(){
  if(mrSpecialActive()&&!nexwayActive()){
   const useRow=activeInput('D12')?.closest('.spec-row');if(!useRow)return;
   const obs=field('MR_OBSERVATION','Cabin quan sát / Observation',useRow,()=>{changes.MR_OBSERVATION=obs.value;mrNY30Apply();syncDropdownOptions();mrSpecialRefresh(false);invalidateCheck();syncObservationButton(obs);if(window.parent===window&&/^NY-30[A-E]$/.test(obs.value))openNy40Popup(obs.value);});
-  const obsRow=obs.closest('.spec-row');if(useRow.nextElementSibling!==obsRow)useRow.after(obsRow);
+  const obsRow=obs.closest('.spec-row');obsRow.classList.remove('span-full');obsRow.classList.add('mr-observation-row');
+  const capacityRow=activeInput('D13')?.closest('.spec-row');const layoutAnchor=capacityRow||useRow;
+  if(layoutAnchor.nextElementSibling!==obsRow)layoutAnchor.after(obsRow);
   opts(obs,[['No','Không (No)'],...['A','B','C','D','E'].map(x=>['NY-30'+x,'NY-30'+x+' – '+({A:'Sau và hai bên',B:'Vách sau',C:'Hai vách bên',D:'Sau và bên trái',E:'Sau và bên phải'})[x]])],String(changes.MR_OBSERVATION||'No'));
   const obsHost=obs.closest('.field');if(!obsHost.querySelector('.obs-preview-btn')){
    const wrap=document.createElement('div');wrap.className='obs-inline';
@@ -4148,7 +4155,7 @@ async function exportFinalExcel(){
 // R107: optional read-only graphics. Only loaded on explicit preview or single MRL PDF export.
 // Renderer compatibility is based on its public API, not exact release equality.
 // A newer compatible engine may be served during a GitHub Pages deployment.
-const DESIGN_ENGINE_REVISION='R174260';
+const DESIGN_ENGINE_REVISION='R174262';
 const DESIGN_ENGINE_API=1;
 let designPreviewLoading;
 function loadDesignPreview(){
