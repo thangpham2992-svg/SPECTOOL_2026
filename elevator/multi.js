@@ -70,7 +70,7 @@ window.addEventListener('message',async e=>{
 function createFrame(name,frameModel){
  const frame=make('iframe');frame.title=name;frame.hidden=true;
  const ready=new Promise(resolve=>frame.addEventListener('load',resolve,{once:true}));
- frame.src='spec.html?v=R174259&model='+(['NX','NXR'].includes(frameModel)?frameModel+'&nexway=1':frameModel);document.querySelector('main').append(frame);
+ frame.src='spec.html?v=R174260&model='+(['NX','NXR'].includes(frameModel)?frameModel+'&nexway=1':frameModel);document.querySelector('main').append(frame);
  return {name,model:frameModel,frame,ready,nonAlpha:['NX','NXR'].includes(frameModel),location:{text:""},commercial:{},hoistwayPartition:false,ownerFlooring:false};
 }
 function add(){
@@ -288,8 +288,26 @@ async function writeGroupMode(members,value){
 async function sharedFields(car){
  return (await request(car,'fields',{section:'V',group:'all'})).filter(f=>f.sharedCode);
 }
+const bankFeatureCode=code=>/^(?:OEPS(?:-A|-M|-SA)?|MFP)$/.test(String(code||''));
+async function syncBankFeatures(members,override=null){
+ const lists=await Promise.all(members.map(sharedFields));
+ const codes=new Set(lists.flatMap(list=>list.filter(f=>bankFeatureCode(f.sharedCode)).map(f=>f.sharedCode)));
+ const expected=new Map();let changed=false;
+ for(const code of codes){
+  const fields=lists.map(list=>list.find(f=>f.sharedCode===code));
+  const selected=override?.code===code?override.value==='1':fields.some(f=>f?.value==='1');
+  const value=selected?'1':'0';expected.set(code,value);
+  if(selected&&fields.some(f=>!f||f.locked&&f.value!=='1'))throw Error(code+' không khả dụng cho tất cả thang trong nhóm.');
+  for(let i=0;i<members.length;i++){
+   const f=fields[i];if(!f||f.value===value)continue;
+   if(f.locked)throw Error(members[i].name+' · '+code+' bị khóa.');
+   await request(members[i],'set',{section:'V',key:f.key,value,featureGroup:f.featureTable});changed=true;
+  }
+ }
+ if(changed){const actual=await Promise.all(members.map(sharedFields));for(const [code,value] of expected)if(actual.some(list=>{const f=list.find(f=>f.sharedCode===code);return value==='1'?f?.value!=='1':f?.value==='1';}))throw Error(code+' chưa đồng bộ toàn nhóm.');}
+}
 async function copyGroupFeatures(primary,members){
- const fields=await sharedFields(primary);
+ const fields=(await sharedFields(primary)).filter(f=>!bankFeatureCode(f.sharedCode));
  for(const car of members.filter(c=>c!==primary)){
   const target=new Map((await sharedFields(car)).map(f=>[f.key,f]));
   for(const f of fields){
@@ -330,6 +348,7 @@ async function bankUpdate(primary,members,apply,options={}){
   const before=options.piv?await readPivs(primary):null;
   await apply();
   if(options.features!==false&&!mrL(primary)&&!nonAlpha(primary))await copyGroupFeatures(primary,members);
+  if(options.features!==false)await syncBankFeatures(members,options.bankOverride);
   if(options.piv&&!nonAlpha(primary))await syncPivs(primary,members,before,options.joining);
  }catch(err){await Promise.all(members.map((c,i)=>request(c,'restore',saved[i])));throw err}
 }
@@ -339,6 +358,8 @@ async function editFeature(car,f,payload){
   await setBankSpeed(car,payload.value);
  }else if(car.group?.mode==='2C-2BC'&&f.pivKey===payload.key){
   await bankUpdate(car,car.group,()=>request(car,'set',payload),{piv:true,features:false});
+ }else if(car.group&&bankFeatureCode(f.sharedCode)){
+  await bankUpdate(car,car.group,()=>request(car,'set',payload),{bankOverride:{code:f.sharedCode,value:payload.value}});
  }else if(!mrL(car)&&car.group&&f.sharedCode){
   await bankUpdate(car,car.group,()=>request(car,'set',payload));
  }else await request(car,'set',payload);
@@ -354,7 +375,7 @@ window.addEventListener('message',async e=>{
  if(e.data?.channel!=='summary-feature')return;
  const car=cars.find(c=>c.frame.contentWindow===e.source);if(!car)return;
  const main=document.querySelector('main');main.inert=true;
- try{await editFeature(car,{sharedCode:true},e.data.payload)}
+ try{const f=(await sharedFields(car)).find(f=>f.key===e.data.payload.key);await editFeature(car,f||{sharedCode:true},e.data.payload)}
  catch(err){status(err.message)}finally{await refresh();main.inert=false}
 });
 async function selectGroupMode(car,value){
@@ -804,7 +825,7 @@ async function copyRow(key,section,view){
   for(const car of targets){
    const peer=await read(car);
    if(!peer||peer.locked||peer.key==='D11'&&car.group||peer.options&&!peer.options.some(o=>o[0]===f.value)){skipped.push(car.name);continue}
-   const scope=car.group&&(peer.key===speed(car)||(!mrL(car)&&peer.sharedCode))?car.group:car;
+   const scope=car.group&&(peer.key===speed(car)||(bankFeatureCode(peer.sharedCode)||!mrL(car)&&peer.sharedCode))?car.group:car;
    if(done.has(scope))continue;done.add(scope);
    if(peer.value!==f.value)await editFeature(car,peer,{key:peer.key,value:f.value,section,featureGroup:peer.featureTable||group});
    const actual=await read(car);if(actual?.value!==f.value)throw Error(car.name+' · Giá trị copy không được giữ nguyên.');count++;
@@ -838,6 +859,7 @@ async function applyColumnDraft(sourceDraft,target){
   const speed=(await readBankSpeeds([target]))[0]?.value;
   await writeBankSpeed(target.group,speed);
   if(!mrL(target)&&!nonAlpha(target))await copyGroupFeatures(target,target.group);
+  await syncBankFeatures(target.group);
   if(target.group.mode==='2C-2BC'&&!nonAlpha(target))await syncPivs(target,target.group,null,true);
   await assertBankSpeed(target.group,speed);
  }
@@ -1145,7 +1167,7 @@ async function run(format){
    const banks=new Set(cars.filter(c=>!mrL(c)).map(c=>c.group).filter(g=>g&&!g.every(nonAlpha)));
    for(const bank of banks){
     const lists=await Promise.all(bank.map(sharedFields));
-    const keys=new Map(lists.flat().map(f=>[f.key,f.sharedCode]));
+    const keys=new Map(lists.flat().filter(f=>!bankFeatureCode(f.sharedCode)).map(f=>[f.key,f.sharedCode]));
     for(const [key,code] of keys){
      if(new Set(lists.map(list=>list.find(f=>f.key===key)?.value)).size<=1)continue;
      bank.forEach((car,i)=>{
@@ -1155,6 +1177,14 @@ async function run(format){
       if(failed)failed.errors.push(issue);else failures.push({car,errors:[issue]});
      });
     }
+   }
+  }
+  for(const bank of new Set(cars.map(c=>c.group).filter(Boolean))){
+   const lists=await Promise.all(bank.map(sharedFields));
+   for(const code of new Set(lists.flatMap(list=>list.filter(f=>bankFeatureCode(f.sharedCode)).map(f=>f.sharedCode)))){
+    const fields=lists.map(list=>list.find(f=>f.sharedCode===code));
+    if(!fields.some(f=>f?.value==='1')||fields.every(f=>f?.value==='1'))continue;
+    bank.forEach((car,i)=>{const issue={cell:fields[i]?.key||control(car),message:code+' phải đồng bộ trong nhóm '+groupLabel(car)+'.'};const failed=failures.find(f=>f.car===car);if(failed)failed.errors.push(issue);else failures.push({car,errors:[issue]});});
    }
   }
   for(const [car,fields] of groupFields){
@@ -1332,7 +1362,8 @@ async function openSummaryDraft(file){
   const nextCache={};
   for(const id of Object.keys(sections))nextCache[id]=await Promise.all(next.map(c=>request(c,'fields',{section:id,group:'all'})));
   for(const [i,c] of next.entries())capturePackage(c,nextCache.I[i]);
-  for(const g of d.groups){const members=g.members.map(i=>next[i]);assertGroupRegulation(members,g.members.map(i=>nextCache.I[i]));}
+  for(const g of d.groups){const members=g.members.map(i=>next[i]);assertGroupRegulation(members,g.members.map(i=>nextCache.I[i]));await syncBankFeatures(members);}
+  nextCache.V=await Promise.all(next.map(c=>request(c,'fields',{section:'V',group:'all'})));
   ++version;const old=cars.splice(0,cars.length,...next);for(const car of old)car.frame.remove();
   setSummaryModel(d.model);cache=nextCache;if(cache.I)cache.I=cache.I.map((list,i)=>capturePackage(next[i],list));created=cars.length;
  }catch(e){for(const c of next)if(!cars.includes(c))c.frame.remove();throw e}

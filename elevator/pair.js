@@ -226,7 +226,7 @@ function alignedRows(cars){
  const orderedRows=order.map(key=>rows.get(key));
  const result=duplexExclusiveRows((cars.every(c=>c.model==='MR')?mergeMrHallCallRows(orderedRows):orderedRows).filter(r=>{
   if(r.mrHallFloor)return r.values.some(v=>v!=null&&String(v).trim());
-  if(!/Wheelchair COP|Bảng điều khiển cho người khuyết tật/i.test(r.a))return true;
+  if(!/Wheelchair COP|Bảng điều khiển cho người (?:khuyết tật|sử dụng xe lăn)/i.test(r.a))return true;
   const absent=v=>{if(v==null)return true;const t=String(v).replace(/[().]/g,' ').replace(/\s+/g,' ').trim();return /^(?:[-—–]|Không cung cấp(?: Not supplied|Not provided)?|Not supplied|Not provided|No|None|Không|Không có|Không sử dụng|N)$/i.test(t);};
   if(r.values.every(absent))return false;
   r.values=r.values.map(v=>absent(v)?'':v);
@@ -505,7 +505,7 @@ function groupSheet(template,cars,featureNotes,wideExcel=false){
   if(groupControl)r.values=r.values.map((v,i)=>v!=null&&cars[i].groupId!=null?v+'\n'+(cars[i].groupLabel||cars.filter(c=>sameControlGroup(c,cars[i])).map(c=>c.name).join(' + ')):v);
 
   const sill=/ngưỡng cửa phòng thang|car sill/i.test(r.key+' '+r.a);
-  const cop=/Car operation panel|Bảng điều khiển/i.test(r.key+' '+r.a)&&!/Wheelchair COP|người khuyết tật/i.test(r.key+' '+r.a);
+  const cop=/Car operation panel|Bảng điều khiển/i.test(r.key+' '+r.a)&&!/Wheelchair COP|Auxiliary COP|người khuyết tật|người sử dụng xe lăn|Bảng điều khiển phụ/i.test(r.key+' '+r.a);
   const perLift=/Hoistway size|Machine room size/i.test(r.a);
   const siteSpecific=Boolean(r.flooringItem&&r.flooringItem>1)||(cars.some(c=>c.hoistwayPartition)&&/Hoistway size|Kích thước hố thang|Kích thước giếng thang/i.test(r.a))||(cars.some(c=>c.ownerFlooring)&&/Sàn thang|Flooring/i.test(r.key+' '+r.a))||/Thanh dẫn hướng|\b(?:CAR|CWT) Rail\b|\bRail đối trọng\b|\bGuide rail\b/i.test(r.a+' '+r.b+' '+r.key)||perLift||/^Hành trình(?:\n|$)|^Travel(?:\n|$)|Pit depth|Overhead/i.test(r.a);
   const hall=/Hall indicators & buttons|Hiển thị và nút bấm/i.test(r.key);

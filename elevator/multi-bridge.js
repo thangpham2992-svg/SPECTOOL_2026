@@ -40,6 +40,8 @@ function ensureSummaryBedOption(input,field){
 // Selection shared by MR duplex members, reviewed against Features_MR and DataTable.
 const mrBankFeatures=new Set(['ITP','FER','COS','GCBK','SOHS','FSAT','MFP','EER-P','EER-S']);
 function sharedMrCode(input){
+ const bankCode=input.closest('.feature-line')?.querySelector('.fcode')?.textContent.trim();
+ if(/^(?:OEPS(?:-A|-M|-SA)?|MFP)$/.test(bankCode||''))return bankCode;
  if($('model').value!=='MR')return '';
  if(input.id==='itp-type')return 'ITP type';
  const code=input.closest('.feature-line')?.querySelector('.fcode')?.textContent.trim();

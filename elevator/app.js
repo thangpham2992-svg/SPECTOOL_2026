@@ -275,6 +275,7 @@ function sourceFeatureRows(){
  }
  return (fromSource.length?fromSource:xrules().features||[]).map(f=>f.code==='EDM'?{...f,apply:0}:f).filter(f=>{
   const code=String(f.code||'').trim().toUpperCase();
+  if(code==='HCL'&&nonAlphaActive())f.table='TblFeature_Operation';
   if(code==='EBOPS')return ebopsAllowed;
   if(code==='BSO')return bsoAllowed();
   if(code==='SETS-L'&&$('model').value!=='MRL'){changes[f.cell]='0';return false;}
@@ -944,12 +945,14 @@ function ensureITPDefault(features){
  const eng=db&&window.SpecExcelSourceEngine?new window.SpecExcelSourceEngine.SourceEngine(db,changes):null;
  const allowed=eng?.safe('SpecForm','E'+feature.cell.slice(1));
  const disabled=allowed?.ok&&String(allowed.value).trim().toUpperCase()==='X';
- if(!enabled||disabled){delete changes[cell];return;}
+ if(!enabled||disabled){delete changes[cell];delete changes.ITP_6V_OVERRIDE;return;}
  const options=itpOptions();
- if(!options.includes(String(changes[cell]??''))){
-  const upgraded=window.SPEC_ITP_RULE.upgrade(changes[cell]??currentValue(cell));
-  if(options.length)changes[cell]=options.includes(upgraded)?upgraded:options[0];else delete changes[cell];
- }
+ const travel=itpTravel();
+ if(travel<50000)delete changes.ITP_6V_OVERRIDE;
+ const current=String(changes[cell]??''),upgraded=window.SPEC_ITP_RULE.upgrade(changes[cell]??currentValue(cell));
+ const previous=options.includes(current)?current:upgraded;
+ const selected=window.SPEC_ITP_RULE.recommend(options,previous,travel,changes.ITP_6V_OVERRIDE==='1');
+ if(selected)changes[cell]=selected;else delete changes[cell];
 }
 // R239: FL1 on MRL Version2 Non Alpha requires FE Hong Kong (FE-C30).
 // One shared state rule for the single form, Summary, drafts and export.
@@ -966,6 +969,15 @@ function syncMRLFL1FireFeature(features=sourceFeatureRows()){
   }
  }
  return true;
+}
+function hallLanternSelected(){
+ if($('model').value==='MRL')return !!window.SPEC_HALL_LANTERN?.any(changes);
+ return ['MR_NA_LANTERN_MAIN','MR_NA_LANTERN_OTHER'].some(k=>{const v=String(currentValue(k)||'');return v&&!/^(?:No|Not supplied|None|Không cung cấp)$/i.test(v);});
+}
+function syncHallLanternFHL(features){
+ if($('model').value!=='MRL'&&!mrSpecialActive())return;
+ const f=features.find(f=>f.code==='FHL');if(!f)return;
+ changes[f.cell]=hallLanternSelected()?'1':'0';featureTouched.delete(f.cell);
 }
 function ensureFreeFeatureDefaults(features){
  const model=$('model').value,ctl=String(currentValue(model==='MR'?'D21':'D22')||'');
@@ -998,6 +1010,7 @@ function ensureFreeFeatureDefaults(features){
   }else if(f.virtual&&status==='X'){changes[f.cell]='0';featureTouched.delete(f.cell)}
  }
  syncMRLFL1FireFeature(features);
+ syncHallLanternFHL(features);
 }
 // v5.8.108 — Natural-light advisory: selected MBS + glass car door or NY-40 observation.
 function shouldShowMBSNaturalLightNote(){
@@ -1109,6 +1122,7 @@ function renderFeatures(){
     changes[f.cell]='0';featureTouched.delete(f.cell);chk.checked=false;
   }
   if(fCode==='EBOPS'||fCode==='BSO'){disabled=false;dynamicOption='A';}
+  if(fCode==='FHL'&&($('model').value==='MRL'||mrSpecialActive())){const provided=hallLanternSelected();chk.checked=provided;disabled=true;dynamicOption=provided?'S':'X';line.title=provided?'Standard – tự động theo Hall Lantern':'Chọn Hall Lantern để cung cấp FHL';}
   const mrGroupStandard=mrSpecialActive()&&MR_NA_GROUP_FEATURES.has(fCode)&&mrNAGroupFeatureStatus(fCode,currentValue('D21'))==='S';
   chk.disabled=disabled||mrGroupStandard;if(mrGroupStandard)line.title='Standard';if(chk.checked&&!disabled)line.classList.add('feature-line-selected');if(disabled)line.classList.add('x');chk.onchange=()=>{
    const code=window.SPEC_V52_FEATURES?.canonical(f.code)||f.code;
@@ -1178,6 +1192,7 @@ function renderFeatures(){
 
 
 // ITP choices always come from DataTable!DN:DP of the current workbook.
+function itpTravel(model=$('model').value){return Number(currentValue(model==='MR'?'D39':'D35'))}
 function itpCell(model=$('model').value){return model==='MR'?'H175':'H177'}
 function itpFeatureCell(model=$('model').value){return model==='MR'?'A175':'A177'}
 function itpOptions(model=$('model').value){
@@ -1196,7 +1211,7 @@ function renderITPOptions(line){
  const previous=Object.hasOwn(changes,cell)?String(changes[cell]):'';
  if(options.length){
   for(const value of options){const o=document.createElement('option');o.value=value;o.textContent=value;select.appendChild(o)}
-  const selected=options.includes(previous)?previous:options[0];
+  const selected=window.SPEC_ITP_RULE.recommend(options,previous,itpTravel(),changes.ITP_6V_OVERRIDE==='1');
   select.value=selected;
   changes[cell]=selected;
  }else{
@@ -1205,8 +1220,9 @@ function renderITPOptions(line){
   delete changes[cell];
   select.disabled=true;
  }
- select.onchange=()=>{changes[cell]=select.value;invalidateCheck();status('Đã cập nhật loại ITP. Vui lòng chạy lại Check Spec.')};
+ select.onchange=()=>{changes[cell]=select.value;if(itpTravel()>=50000&&/^6V\b/i.test(select.value))changes.ITP_6V_OVERRIDE='1';else delete changes.ITP_6V_OVERRIDE;invalidateCheck();status('Đã cập nhật loại ITP. Vui lòng chạy lại Check Spec.')};
  area.append(label,select);
+ if(itpTravel()>=50000){const hint=document.createElement('small');hint.textContent=options.some(v=>/^24V\b/i.test(v))?'Travel ≥ 50 m: khuyến nghị ITP 24V.':'Travel ≥ 50 m: khuyến nghị ITP 24V; chưa có lựa chọn 24V phù hợp hệ điều khiển.';area.append(hint)}
  if(options.length&&options.every(x=>/\b3\s+Master Stations?$/i.test(x))&&sourceFeatureRows().some(x=>/^(?:FE|FE[- ]C30|FE[- ]HK)$/i.test(x.code)&&featureIsSelected(x))){const hint=document.createElement('small');hint.textContent='FE / FE HK (FE-C30): bắt buộc chọn loại 3 Master Stations.';area.append(hint)}
  line.append(area);
 }
@@ -2064,6 +2080,7 @@ function row(field,displayName='',compact=false){
   box.append(hint);
   // Travel is a free-text input: warn while typing, not only when leaving the cell.
   input.addEventListener('input',()=>{refreshTwoStopTravelWarning();refreshMRLTravelMinimum()});
+  input.addEventListener('change',()=>{ensureITPDefault(sourceFeatureRows());renderFeatures()});
  }
  if(field.name==='K28_FlooringWeight'){
   const btn=document.createElement('button');btn.type='button';btn.className='btn btn-small';
@@ -3850,7 +3867,7 @@ function check(){
    required&&cell==='MAIN_FLOOR_NAME'?'Chưa nhập tên tầng chính / Main floor is required.':
    label+(required?' — Chưa nhập dữ liệu bắt buộc. / Required input is blank.':' — Trường không áp dụng cho cấu hình này, cần xóa dữ liệu. / Clear inapplicable input.');
  }
- result.errors.push(...window.SPEC_AUX_COP.errors(model,currentValue,changes));
+ result.errors.push(...window.SPEC_AUX_COP.errors(model,currentValue,changes,workbookEngineData()));
  const wheelchairNote=window.SPEC_AUX_COP.note(model,currentValue);if(wheelchairNote){result.tiNotes=[...(result.tiNotes||[]),wheelchairNote];result.specialSizeNotice=[result.specialSizeNotice,wheelchairNote.message].filter(Boolean).join(' | ');}
  if(result.errors.length)result.status='FAIL';
  result.pass=result.status==='PASS';
@@ -4131,7 +4148,7 @@ async function exportFinalExcel(){
 // R107: optional read-only graphics. Only loaded on explicit preview or single MRL PDF export.
 // Renderer compatibility is based on its public API, not exact release equality.
 // A newer compatible engine may be served during a GitHub Pages deployment.
-const DESIGN_ENGINE_REVISION='R174259';
+const DESIGN_ENGINE_REVISION='R174260';
 const DESIGN_ENGINE_API=1;
 let designPreviewLoading;
 function loadDesignPreview(){

@@ -191,6 +191,7 @@ window.SPEC_PANEL_DISPLAY_RULES=(()=>{
   const v=String(raw??'').trim().toUpperCase();
   if(notSupplied(v))return 'NONE';
   if(kind==='COP'){
+   const aux=/^(?:CBV\d+-)?F(660|670)E?$/i.exec(v);if(aux)return aux[1]==='660'?'SEGMENT':'DOT';
    // MR main COP: 710/760 Segment; 720/770 Dot LED; 730/780 LCD.
    if(model==='MR'){
     const match=/^(?:[CN]-?)?(710|720|730|760|770|780)$/.exec(v);
@@ -312,6 +313,15 @@ window.SPEC_MRL_GLASS_CONTROL=Object.freeze({
 window.SPEC_ITP_RULE=Object.freeze({
  on(v){return v===true||v===1||/^(?:1|TRUE|V|✓)$/i.test(String(v??'').trim());},
  upgrade(type){return String(type??'').replace(/(\b(?:6V\s+(?:Single|Multi)|24V\s*[-–—]\s*5\s+Lines)\s*[-–—]\s*)2(\s+Master Stations?)$/i,(_,prefix,suffix)=>prefix+'3'+suffix);},
+ recommend(options,current,travel,manual6V=false){
+  const valid=options.includes(current),old=valid?current:options[0]||'';
+  if(Number(travel)>=50000&&!/^24V\b/i.test(old)&&!(manual6V&&valid&&/^6V\b/i.test(old))){
+   const stations=old.match(/\b(\d+)\s+Master Stations?$/i)?.[1];
+   const candidates=options.filter(v=>/^24V\b/i.test(v));
+   return candidates.find(v=>stations&&v.match(/\b(\d+)\s+Master Stations?$/i)?.[1]===stations)||candidates[0]||old;
+  }
+  return old;
+ },
  options(db,group,fire){
   const options=[];for(let r=2;r<=24;r++){
    const op=String(db?.sheets?.DataTable?.['DN'+r]??'').trim();if(!op)break;if(op!==group && op.replace(/[^A-Z0-9]/gi,'').toUpperCase()!==String(group).replace(/[^A-Z0-9]/gi,'').toUpperCase())continue;
@@ -1134,7 +1144,7 @@ window.SPEC_TWO_GATE_FLOORS={
  analyze(front,rear,reference,stops){const f=this.list(front),r=this.list(rear),names=[...f,...r],norm=s=>s.toUpperCase(),unique=[...new Map(names.map(s=>[norm(s),s])).values()];const errors=[];if(!f.length||!r.length)errors.push('1D-2G: phải nhập tên tầng phục vụ Front và Rear.');if(new Set(f.map(norm)).size!==f.length||new Set(r.map(norm)).size!==r.length)errors.push('Tên tầng bị lặp trong cùng một phía cửa.');if(unique.length!==Number(stops))errors.push('Tổng số tầng phục vụ khác nhau ('+unique.length+') phải bằng số điểm dừng ('+stops+').');let ordered=unique.slice(),top='';const ref=this.list(reference);const refMap=new Map(ref.map((s,i)=>[norm(s),i]));const ranks=unique.map(s=>this.rank(s));if(unique.length&&ranks.every(Number.isFinite)&&new Set(ranks).size===ranks.length){ordered.sort((a,b)=>this.rank(a)-this.rank(b));top=ordered.at(-1);}else if(unique.length&&ref.length===unique.length&&unique.every(s=>refMap.has(norm(s)))&&new Set(ref.map(norm)).size===unique.length){ordered.sort((a,b)=>refMap.get(norm(a))-refMap.get(norm(b)));top=ordered.at(-1);}else if(unique.length)errors.push('Không xác định được thứ tự tầng trên cùng. Dùng tên tầng theo quy ước B1, G, M, 1, 2, RF… hoặc nhập danh sách tầng theo thứ tự dưới lên trên ở 1D-1G trước khi chuyển 1D-2G.');if(top&&!f.some(s=>norm(s)===norm(top)))errors.push('Tầng trên cùng ('+top+') phải thuộc Front.');return {front:f,rear:r,ordered,top,errors};}
 };
 
-// R174259: ordinary auxiliary COP and wheelchair COP share one input, not one code.
+// R174260: ordinary auxiliary COP and wheelchair COP share one input, not one code.
 window.SPEC_AUX_COP=Object.freeze({
  fromMain(code){const m=String(code||'').trim().match(/^(CBV[1-6]-[CMNPD]\d+)0(E\d*)?$/i);return m?m[1]+'6'+(m[2]||''):'';},
  main(model,get,flags={}){
@@ -1157,8 +1167,35 @@ window.SPEC_AUX_COP=Object.freeze({
  },
  count(model,get,flags={}){return Number(String(flags.AUX_COP??get('AUX_COP'))==='1')+Number(Boolean(this.wheelchair(model,get)));},
  note(model,get){const code=this.wheelchair(model,get);return code&&get(model==='MR'?'D64':'D60')==='Side'?{cell:model==='MR'?'MR_NA_AUX_COP':'D62',message:'Technical inquiry for COP '+code}:null;},
- errors(model,get,flags={}){
+ errors(model,get,flags={},db){
   const errors=[];
+  const wheel=this.wheelchair(model,get),wheelCell=model==='MR'?'MR_NA_AUX_COP':'D62';
+  if(db){
+   const val=x=>String(x&&typeof x==='object'?(x.v??''):x??'').trim();
+   const sheet=db.sheets?.SpecForm||{},dt=db.sheets?.DataTable||{};
+   const hcl=Object.keys(sheet).find(k=>/^B\d+$/.test(k)&&val(sheet[k])==='HCL');
+   const selected=hcl&&['1','true','v','✓'].includes(String(get('A'+hcl.slice(1))).toLowerCase());
+   if(selected&&String(flags.SPECIAL_NON_ALPHA)==='1'){
+    const hall=['E76','E79','E82','MR_NA_WHEEL_MAIN','MR_NA_WHEEL_OTHER'].some(k=>/^HBV\d*-F710N?$/i.test(String(get(k)).trim()));
+    if(!/^(?:CBV\d+-)?F(?:660|670)E?$/i.test(wheel))errors.push({id:'HCL!WheelchairCOP',cell:wheelCell,message:'HCL: bắt buộc cung cấp Wheelchair COP F660/F670.'});
+    if(!hall)errors.push({id:'HCL!HBV',cell:model==='MR'?'MR_NA_WHEEL_MAIN':'E79',message:'HCL: bắt buộc cung cấp hộp gọi tầng HBV-F710.'});
+   }
+   const mode=/F660E?$/i.test(wheel)?'SEGMENT':/F670E?$/i.test(wheel)?'DOT':'';
+   const t=db.tables?.TblK10_SFloor,ref=/^([A-Z]+)(\d+):([A-Z]+)(\d+)$/.exec(t?.ref||'');
+   const raw=[get(model==='MR'?'D17':'D19'),get('D19_FRONT'),get('D19_REAR')].join(',');
+   if(mode&&ref&&t.columns){
+    const num=s=>[...s].reduce((a,b)=>a*26+b.charCodeAt(0)-64,0);
+    const letters=n=>{let s='';for(;n;n=Math.floor((n-1)/26))s=String.fromCharCode(65+(n-1)%26)+s;return s;};
+    const ix=['FloorNameButton','SegmentLED','DotLED','LCD'].map(k=>t.columns.indexOf(k)),bad=[];
+    if(ix.every(i=>i>=0)){for(let r=+ref[2]+1;r<=+ref[4];r++){
+     const [name,segment,dot,lcd]=ix.map(i=>val(dt[letters(num(ref[1])+i)+r]));
+     if(!name)continue;
+     const token=raw.toUpperCase().split(/[^\p{L}\p{N}]+/u);
+     if(token.includes(name.toUpperCase())&&window.SPEC_PANEL_DISPLAY_RULES.incompatible(mode,{segment:segment.toUpperCase(),dot:dot.toUpperCase(),lcd:lcd.toUpperCase()}))bad.push(name);
+    }}
+    if(bad.length)errors.push({id:'FloorName!WheelchairCOP',cell:wheelCell,message:'Wheelchair COP '+wheel+' không hiển thị được tên tầng: '+bad.join(', ')+'.'});
+   }
+  }
   if(String(flags.AUX_COP)==='1'&&!this.allowed(model,get,flags))errors.push({id:'COP!AuxiliaryCode',cell:'COP_AUX_CHOICE',message:'COP phụ: chỉ áp dụng cho mã COP chính chuẩn kết thúc bằng 0 (không áp dụng NY-40).'});
   if(model==='MR'&&String(flags.SPECIAL_NON_ALPHA)!=='1'&&this.wheelchair(model,get)){
    if(get('D64')!=='Side'||Number(get('D30'))<1200)errors.push({id:'COP!WheelchairSide',cell:'COP_AUX_CHOICE',message:'COP xe lăn Side: yêu cầu COP chính Side và BB ≥ 1200 mm.'});

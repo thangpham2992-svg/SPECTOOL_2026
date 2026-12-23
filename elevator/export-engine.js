@@ -153,13 +153,47 @@ window.SPEC_CWT_DIRECTION=Object.freeze({
    if(bufferCap==='Yes')result.push({key:'AUTO_SHORT_BUFFERCAP',vi:'',en:'Short buffercap'});
    return result;
  }
+ async function insertExtraCopRows(zip,x,workbook,doc){
+   const extras=doc.extraCop||[];if(!extras.length)return;
+   const sf=zip.file('xl/sharedStrings.xml'),shared=sf?all(parse(await sf.async('string')),'si'):[];
+   const at=(row,col)=>Array.from(row.children).find(c=>c.getAttribute('r')===col+row.getAttribute('r'));
+   const read=c=>!c?'':c.getAttribute('t')==='s'?all(shared[+child(c,'v')?.textContent],'t').map(t=>t.textContent).join(''):all(c,'t').map(t=>t.textContent).join('');
+   const rows=all(x,'row'),main=rows.find(r=>/^Bảng điều khiển(?:\s*\(Car operation panel\)|\s*$|\nCar operation panel)/i.test(read(at(r,'A')).trim()));
+   if(!main)throw Error('Không tìm thấy dòng COP chính.');
+   const pivot=+main.getAttribute('r'),count=extras.length,styles=Object.fromEntries(['A','B','C'].map(c=>[c,at(main,c)?.getAttribute('s')||'0']));
+   const shift=ref=>String(ref).replace(/(\$?[A-Z]{1,3}\$?)(\d+)/g,(m,c,r)=>c+(+r>pivot?+r+count:+r));
+   for(const row of rows)if(+row.getAttribute('r')>pivot){row.setAttribute('r',String(+row.getAttribute('r')+count));for(const c of Array.from(row.children))if(c.hasAttribute('r'))c.setAttribute('r',shift(c.getAttribute('r')));}
+   for(const [tag,attr] of [['mergeCell','ref'],['dimension','ref'],['autoFilter','ref'],['conditionalFormatting','sqref'],['dataValidation','sqref'],['hyperlink','ref'],['protectedRange','sqref'],['ignoredError','sqref']])for(const el of all(x,tag))if(el.hasAttribute(attr))el.setAttribute(attr,shift(el.getAttribute(attr)));
+   for(const br of all(child(x.documentElement,'rowBreaks'),'brk'))if(+br.getAttribute('id')>=pivot)br.setAttribute('id',String(+br.getAttribute('id')+count));
+   for(const dn of all(workbook,'definedName'))if(dn.getAttribute('name')==='_xlnm.Print_Area')dn.textContent=shift(dn.textContent);
+   const merges=all(x,'mergeCells')[0];let prev=main;
+   extras.forEach((f,i)=>{
+     const rn=pivot+i+1,row=x.createElementNS(n,'row');row.setAttribute('r',String(rn));row.setAttribute('ht',doc.onlyVi?'32':'42');row.setAttribute('customHeight','1');
+     for(const col of ['A','B','C']){const c=x.createElementNS(n,'c');c.setAttribute('r',col+rn);c.setAttribute('s',styles[col]);row.append(c);
+       if(col==='A')updateCell(x,c,f.vi+(doc.onlyVi?'':' ('+f.en+')'));
+       if(col==='C')updateCell(x,c,f.code+(doc.includeTechDetails?', dày 2.0 mm':'')+(f.finish?'\n'+f.finish+'.':''));
+     }
+     main.parentNode.insertBefore(row,prev.nextSibling);prev=row;
+     const m=x.createElementNS(n,'mergeCell');m.setAttribute('ref','A'+rn+':B'+rn);merges.append(m);
+   });merges.setAttribute('count',String(all(merges,'mergeCell').length));
+ }
  async function insertAutomaticOperationRows(zip,x,workbook,doc){
-   const features=doc.automaticOperation||[];if(!features.length)return;
+   const features=[...(doc.automaticOperation||[])];
+   const hcl=(doc.includedFeatures||[]).find(f=>f.code==='HCL');
+   if(!features.length&&!hcl)return;
    const sf=zip.file('xl/sharedStrings.xml');
    const shared=sf?all(parse(await sf.async('string')),'si'):[];
    const cellAt=(row,col)=>Array.from(row?.children||[]).find(c=>c.localName==='c'&&c.getAttribute('r')===col+row.getAttribute('r'));
    const txt=c=>all(c?.getAttribute('t')==='s'?shared[+child(c,'v')?.textContent]:child(c,'is'),'t').map(t=>t.textContent).join('');
    const rows=all(x,'row');
+   if(hcl){
+    const old=rows.filter(row=>/^(?:\(HCL\)\s*Wheel chair operation|Vận hành cho người tàn tật(?:\s*\(HCL\))?|Wheel chair operation(?:\s*\(HCL\))?)(?:\s|$)/i.test(txt(cellAt(row,'A')).trim()));
+    if(old.length){
+     for(const row of old){row.setAttribute('hidden','1');row.setAttribute('ht','0');}
+     features.push({vi:'Vận hành cho người tàn tật (HCL)',en:'Wheel chair operation (HCL)',description:'Các hệ thống vận hành khác nhau cho người đi xe lăn được cung cấp.',descriptionEn:'Various operations for wheelchair users are provided.'});
+    }
+   }
+   if(!features.length)return;
    const heading=rows.find(row=>/^\s*[-–—_]\s*Tính năng vận hành(?!\s+(?:cửa|khẩn cấp))(?:\s*\(|\s*\/|\s*$|\s*:|\s*\n)/iu.test(txt(cellAt(row,'A'))));
    if(!heading)throw Error('R83: missing Operation feature heading');
    heading.removeAttribute('hidden');if(!Number(heading.getAttribute('ht')))heading.setAttribute('ht','25');
@@ -175,14 +209,14 @@ window.SPEC_CWT_DIRECTION=Object.freeze({
    const merges=all(x,'mergeCells')[0];if(!merges)throw Error('R83: missing merge table');
    const parent=heading.parentNode;let prev=heading;
    features.forEach((f,i)=>{
-     const rn=pivot+i+1,row=x.createElementNS(n,'row');row.setAttribute('r',String(rn));row.setAttribute('ht',f.vi&&!doc.onlyVi?'34':'21');row.setAttribute('customHeight','1');
+     const rn=pivot+i+1,row=x.createElementNS(n,'row');row.setAttribute('r',String(rn));row.setAttribute('ht',f.description?(doc.onlyVi?'35':'55'):f.vi&&!doc.onlyVi?'34':'21');row.setAttribute('customHeight','1');
      for(const col of ['A','B','C']){
        const c=x.createElementNS(n,'c');c.setAttribute('r',col+rn);c.setAttribute('s',styles[col]);row.appendChild(c);
        if(col==='A'){
          const label=f.vi?(doc.onlyVi?f.vi:f.vi+'\n'+f.en):f.en;
          updateCell(x,c,label);
          if(f.vi&&!doc.onlyVi){const inline=child(c,'is');child(inline,'t')?.remove();for(const [part,english] of [[f.vi+'\n',false],[f.en,true]]){const run=x.createElementNS(n,'r'),pr=x.createElementNS(n,'rPr'),font=x.createElementNS(n,'rFont');font.setAttribute('val','Arial');pr.appendChild(font);if(english){pr.appendChild(x.createElementNS(n,'i'));const color=x.createElementNS(n,'color');color.setAttribute('rgb','FF245A86');pr.appendChild(color);}const t=x.createElementNS(n,'t');t.setAttribute('xml:space','preserve');t.textContent=part;run.append(pr,t);inline.appendChild(run);}}
-       }else if(col==='C')updateCell(x,c,'✓');
+       }else if(col==='C')updateCell(x,c,f.description?f.description+(doc.onlyVi?'':'\n'+f.descriptionEn):'✓');
      }
      parent.insertBefore(row,prev.nextSibling);prev=row;
      const m=x.createElementNS(n,'mergeCell');m.setAttribute('ref',`A${rn}:B${rn}`);merges.appendChild(m);
@@ -207,7 +241,7 @@ window.SPEC_CWT_DIRECTION=Object.freeze({
    const nx=model==='MR'&&String(changes.NEXWAY_S)==='1';const mrStudy=model==='MR'&&isSpecial?validation.mrStudy:null;
    const eng=new window.SpecExcelSourceEngine.SourceEngine(db,changes);
    const auxGet=k=>Object.hasOwn(changes,k)?changes[k]:eng.safe('SpecForm',k).value;
-   const auxErrors=window.SPEC_AUX_COP.errors(model,auxGet,changes);if(auxErrors.length)throw Error(auxErrors.map(e=>e.message).join(' | '));
+   const auxErrors=window.SPEC_AUX_COP.errors(model,auxGet,changes,db);if(auxErrors.length)throw Error(auxErrors.map(e=>e.message).join(' | '));
    // JD is a Webtool-only supplemental field, not an Excel DataTable formula.
    // Validate it before any export is built, even when exportModel is invoked directly.
    if(['MR','MRL'].includes(model)&&window.SPEC_JAMB_DEPTH){
@@ -307,7 +341,7 @@ window.SPEC_CWT_DIRECTION=Object.freeze({
          for(const er of featureRows)if(/^Multi\s*-\s*Beam Door Sensor$/i.test(text(cells['A'+er]).trim()))cells['A'+er]='(MBS) Multi - Beam Door Sensor';
        }
        if(!featureRows.length)continue; // Code has no export row in this workbook.
-       if(present){visibleCount++;const groupOption=model==='MR'&&isSpecial?(mrNAGroupFeatureStatus(code,eng.safe('SpecForm','D21').value)??(['AECC','AECH','FHL'].includes(code)?'A':null)):null;includedFeatures.push({group,code,row,option:groupOption??text(option.value),exportRows:featureRows});}
+       if(present){visibleCount++;const groupOption=model==='MR'&&isSpecial?(mrNAGroupFeatureStatus(code,eng.safe('SpecForm','D21').value)??(['AECC','AECH','FHL','HCL'].includes(code)?'A':null)):null;includedFeatures.push({group,code,row,option:groupOption??text(option.value),exportRows:featureRows});}
        else{removedFeatures.push({group,code,row});for(const er of featureRows)hiddenRows.add(er);}
        // Retain D/E values for all features, including hidden ones, so Excel Unhide preserves the source rows.
      }
@@ -949,7 +983,7 @@ window.SPEC_CWT_DIRECTION=Object.freeze({
     for(const [row,cell,kind] of [[76,'E78','PIV'],[77,'E79','HBV'],[78,'E80','PIH'],[79,'E81','PIV'],[80,'E82','HBV']]){const raw=v(cell);if(!raw||/^(?:Not supplied|No)$/i.test(raw))continue;if(!text(cells['C'+row]).includes(raw)||unresolved.some(x=>x.addr==='C'+row)){const vi={PIV:'Hiển thị & nút gọi tầng',HBV:'Hộp gọi tầng',PIH:'Hiển thị tầng'}[kind],en={PIV:'Hall indicators & buttons',HBV:'Hall buttons',PIH:'Hall position indicator'}[kind];const count=kind==='PIH'?'':`\n${changes['HALL_QTY_'+cell]||1} hộp / ${n||1} thang / 1 tầng`;put('C'+row,vi+' - Model '+raw+'.\n('+en+' - Model '+raw+'.)'+count);hiddenRows.delete(row);}}
     const present=k=>{const x=v(k);return x&&!/^(?:Not supplied|No|Không cung cấp)$/i.test(x)?x:'';};
     const append=(row,vi,en)=>{put('C'+row,[text(cells['C'+row]).trim(),vi+'\n('+en+')'].filter(Boolean).join('\n'));hiddenRows.delete(row);};
-    const aux=present('MR_NA_AUX_COP');if(aux)append(60,'Bảng điều khiển phụ cho người sử dụng xe lăn: '+aux+'.','Auxiliary COP for wheelchair users: '+aux+'.');
+
     for(const [suffix,jr,hr,jc] of [['MAIN',68,76,'D74'],['OTHER',70,79,'D75']]){
      const jamb=v(jc);if(['E-212','E-312'].includes(jamb)){const grade=v(jc==='D74'?'E74':'E75');const square=jamb==='E-212';put('C'+jr,`Model ${jamb} khung bản ${square?'vuông':'nghiêng'}, ${grade}.`);put('C'+(jr+1),`(Model ${jamb} ${square?'Square':'Splayed'} jamb, ${grade}.)`);}
      const tr=present('MR_NA_TRANSOM_'+suffix);if(tr)append(jr,'Đố cửa tầng: '+tr+'.','Entrance transom: '+tr+'.');
@@ -1018,15 +1052,19 @@ window.SPEC_CWT_DIRECTION=Object.freeze({
    // Ordinary auxiliary COP shares the main COP's actual model and finish.
    const copRow=model==='MR'?'C60':'C59';
    const mainCOP=text(cells[copRow]).match(/\bCBV[1-6]-[CMNPD]\d+(?:E\d*)?\b/i)?.[0];
+   const extraCop=[];
    if(String(changes.AUX_COP)==='1'){
      const aux=window.SPEC_AUX_COP.fromMain(mainCOP);if(!aux)throw Error('Không xác định được mã COP phụ từ COP chính.');
-     cells[copRow]+='\nBảng điều khiển phụ: '+aux+'.\n(Auxiliary COP: '+aux+'.)';
+     extraCop.push({vi:'Bảng điều khiển phụ',en:'Auxiliary COP',code:aux,finish:text(cells[copRow]).match(/Bề mặt inox (?:sọc nhuyễn|gương)\s+SUS\d+(?:J1L)?/i)?.[0]||''});
    }
-   if(model==='MR'&&!isSpecial){const wheel=window.SPEC_AUX_COP.wheelchair(model,auxGet);if(wheel)cells[copRow]+='\nBảng điều khiển phụ cho người sử dụng xe lăn: '+wheel+'.\n(Wheelchair COP: '+wheel+'.)';}
+   const wheel=window.SPEC_AUX_COP.wheelchair(model,auxGet);
+   if(model==='MR'&&wheel)extraCop.push({vi:'Bảng điều khiển cho người sử dụng xe lăn',en:'Wheelchair COP',code:wheel});
+   if(model==='MRL'&&wheel)cells.A60='Bảng điều khiển cho người sử dụng xe lăn (Wheelchair COP)';
+
    const fatal=unresolved.filter(e=>!hiddenRows.has(cellRow(e.addr))&&/^[ABC]/.test(e.addr));
    if(fatal.length)throw Error('Công thức Export chưa tính được / Cannot evaluate '+fatal.slice(0,5).map(x=>x.addr+' '+x.error).join(' | '));
    const twoGate=model==='MRL'&&String(eng.safe('SpecForm','D16').value)==='1D-2G'?window.SPEC_TWO_GATE_FLOORS.analyze(changes.D19_FRONT,changes.D19_REAR,changes.D19_ORDER,eng.safe('SpecForm','D18').value):null;
-   return {model,skipDecoration:model==='MR'&&isSpecial&&!nx&&/^NY-30[A-D]$/.test(String(changes.MR_OBSERVATION)),doorDirection,flooringWeight:eng.safe('SpecForm',model==='MR'?'D60':'D56').value,decorationWeight:eng.safe('SpecForm',model==='MR'?'D61':'D57').value,jambDepths,powerFeeder,feeder,twoGate,poHallMaterials,rails:model==='MRL'?mrlGuideRails(...['D13','D17','D35','D26','D24'].map(a=>eng.safe('SpecForm',a).value),isSpecial?(validation.mrlStudy||null):undefined):null,cells,hiddenRows,removedFeatures,includedFeatures,sections,hiddenHall,hallLanternExportRows,totalFormulaUnresolved:unresolved.length,fatal,traction:model==='MR'?(nx?{...duty,found:null}:mrStudy?{...duty,found:{motor:feeder?.motor,sheave:/PM(?:F)?0(?:15|21)S/i.test(mrStudy.traction)?500:410,rope:'Ø'+String(mrStudy.rope).replace('x',' × ')}}:mrDutyBySpec(eng)):null,mrlMotor:model==='MRL'?mrlMotorBySpec(eng):null};
+   return {model,extraCop,skipDecoration:model==='MR'&&isSpecial&&!nx&&/^NY-30[A-D]$/.test(String(changes.MR_OBSERVATION)),doorDirection,flooringWeight:eng.safe('SpecForm',model==='MR'?'D60':'D56').value,decorationWeight:eng.safe('SpecForm',model==='MR'?'D61':'D57').value,jambDepths,powerFeeder,feeder,twoGate,poHallMaterials,rails:model==='MRL'?mrlGuideRails(...['D13','D17','D35','D26','D24'].map(a=>eng.safe('SpecForm',a).value),isSpecial?(validation.mrlStudy||null):undefined):null,cells,hiddenRows,removedFeatures,includedFeatures,sections,hiddenHall,hallLanternExportRows,totalFormulaUnresolved:unresolved.length,fatal,traction:model==='MR'?(nx?{...duty,found:null}:mrStudy?{...duty,found:{motor:feeder?.motor,sheave:/PM(?:F)?0(?:15|21)S/i.test(mrStudy.traction)?500:410,rope:'Ø'+String(mrStudy.rope).replace('x',' × ')}}:mrDutyBySpec(eng)):null,mrlMotor:model==='MRL'?mrlMotorBySpec(eng):null};
  }
  // Material thickness for MR and MRL Version2; applied only when technical export is enabled.
  // Laminated steel sheet corresponds to the PPS column of the supplied material-thickness chart.
@@ -5501,6 +5539,7 @@ async function styleHoistwayPartitionNote(zip,x){
    }
    await plainRailExport(zip,x);
    if(doc.onlyVi)await vietnameseSheet(zip,x,3);
+   await insertExtraCopRows(zip,x,workbook,doc);
    await insertAutomaticOperationRows(zip,x,workbook,doc);
    await normalizeExportPunctuation(zip,x);
    await emphasizeExportCodes(zip,x);
@@ -5803,7 +5842,7 @@ async function styleHoistwayPartitionNote(zip,x){
    const value=c=>!c?'':c.getAttribute('t')==='s'?all(shared[+child(c,'v')?.textContent],'t').map(t=>t.textContent).join(''):all(c,'t').map(t=>t.textContent).join('');
    const cell=(row,col)=>Array.from(row.children).find(c=>c.getAttribute('r')===col+row.getAttribute('r'));
    const rows=all(x,'row').filter(row=>row.getAttribute('hidden')!=='1');
-   const labels=model==='MR'?{D39:'Hành trình',D41:'Đỉnh hố thang',D61:'Khối lượng trang trí',D45:'Trần phòng thang',D67:'Tay vịn',D65:'Bảng điều khiển',MR_NA_AUX_COP:'Bảng điều khiển',MR_OBSERVATION:'Vách phòng thang',D20:'Loại mở cửa',D12:'Vách phòng thang'}:{D64:'Tay vịn',D41:'Trần phòng thang',D14:'Vách phòng thang',D57:'Khối lượng trang trí',D60:'Bảng điều khiển',D62:'Bảng điều khiển cho người khuyết tật',D16:'Loại mở cửa'};
+   const labels=model==='MR'?{D39:'Hành trình',D41:'Đỉnh hố thang',D61:'Khối lượng trang trí',D45:'Trần phòng thang',D67:'Tay vịn',D65:'Bảng điều khiển',MR_NA_AUX_COP:'Bảng điều khiển cho người sử dụng xe lăn',MR_OBSERVATION:'Vách phòng thang',D20:'Loại mở cửa',D12:'Vách phòng thang'}:{D64:'Tay vịn',D41:'Trần phòng thang',D14:'Vách phòng thang',D57:'Khối lượng trang trí',D60:'Bảng điều khiển',D62:'Bảng điều khiển cho người sử dụng xe lăn',D16:'Loại mở cửa'};
    const found=new Map();
    for(const note of notes){
      const code=note.cell==='FE_C30'?'FE-C30':note.message.match(/^(?:Technical inquiry for )?([A-Z][A-Z0-9-]+):?/i)?.[1];
