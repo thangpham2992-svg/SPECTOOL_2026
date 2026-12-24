@@ -70,7 +70,7 @@ window.addEventListener('message',async e=>{
 function createFrame(name,frameModel){
  const frame=make('iframe');frame.title=name;frame.hidden=true;
  const ready=new Promise(resolve=>frame.addEventListener('load',resolve,{once:true}));
- frame.src='spec.html?v=R174272&model='+(['NX','NXR'].includes(frameModel)?frameModel+'&nexway=1':frameModel);document.querySelector('main').append(frame);
+ frame.src='spec.html?v=R174274&model='+(['NX','NXR'].includes(frameModel)?frameModel+'&nexway=1':frameModel);document.querySelector('main').append(frame);
  return {name,model:frameModel,frame,ready,nonAlpha:['NX','NXR'].includes(frameModel),location:{text:""},commercial:{},hoistwayPartition:false,ownerFlooring:false};
 }
 function add(){
@@ -220,21 +220,27 @@ function internalLabel(car,size,count){
  }
  return car.name+' · '+(count/size)+' nhóm × '+size+' thang';
 }
-// Explicit cross-column banks must not be inferred as independent internal banks.
-// Equal quantities represent parallel banks, pairing names in their entered order.
+// A column can supply more than one lift to each parallel control bank.
+// Example: quantities 2 + 4 at 3C = two banks, each containing 1 + 2 lifts.
 function bankLayout(members,mode,quantity=columnCount){
  const size=parseInt(mode,10),counts=members.map(quantity);
- if(!Number.isSafeInteger(size)||size<2||counts.some(n=>!Number.isSafeInteger(n)||n<1))return null;
- const total=counts.reduce((a,b)=>a+b,0);
- if(total===size)return {size,count:1,total};
- if(members.length===size&&counts.every(n=>n===counts[0]))return {size,count:counts[0],total};
- return null;
+ if(!Number.isSafeInteger(size)||size<2||!counts.length||counts.some(n=>!Number.isSafeInteger(n)||n<1))return null;
+ const total=counts.reduce((a,b)=>a+b,0),count=total/size;
+ if(!Number.isSafeInteger(count)||count<1||counts.some(n=>n%count!==0))return null;
+ // Retain existing Alpha rule for parallel groups; unequal contributions apply to Non Alpha.
+ if(count>1&&!members.every(nonAlpha)&&(members.length!==size||!counts.every(n=>n===count)))return null;
+ return {size,count,total,perColumn:counts.map(n=>n/count)};
+}
+function bankNames(members,layout){
+ const names=members.map(liftNames);
+ if(!layout||names.some((n,i)=>n.length!==layout.count*layout.perColumn[i]))return null;
+ return Array.from({length:layout.count},(_,i)=>names.flatMap((n,j)=>n.slice(i*layout.perColumn[j],(i+1)*layout.perColumn[j])));
 }
 function groupLabel(car,quantity=columnCount){
  const bank=car.group,layout=bankLayout(bank,bank.mode,quantity);
  if(layout?.count>1){
-  const names=bank.map(liftNames);
-  if(names.every(n=>n.length===layout.count))return formatBanks(Array.from({length:layout.count},(_,i)=>names.map(n=>n[i])));
+  const names=bankNames(bank,layout);
+  if(names)return formatBanks(names);
   return bank.map(c=>c.name).join(' + ')+' · '+layout.count+' nhóm × '+layout.size+' thang';
  }
  return bank.map(c=>c.name).join(' + ');
@@ -408,12 +414,18 @@ async function changeGroup(car,other){
    assertGroupRegulation(members,lists);
    const counts=lists.map(list=>Number(list.find(f=>f.key==='D11')?.value));
    const max=bankMax(car);
-   const total=counts.reduce((a,b)=>a+b,0);
    if(!counts.every(n=>Number.isSafeInteger(n)&&n>0))throw Error('Nhập số lượng thang là số nguyên dương trước khi ghép nhóm.');
-   if(!counts.every(n=>n===counts[0])){
-    if(total>max)throw Error('Không thể ghép nhóm: các cột cần có cùng số lượng để ghép nhiều nhóm song song, hoặc tổng số thang không vượt '+max+'.');
-    value=groupMode(total,car);
-   }
+   const qty=c=>counts[members.indexOf(c)];
+   const fields=lists.map((list,i)=>list.find(f=>f.key===control(members[i])));
+   const available=mode=>fields.every((f,i)=>f&&!f.locked&&f.options?.some(o=>o[0]===groupModeFor(members[i],members,mode)));
+   // Prefer the already selected compatible control mode; otherwise find the
+   // smallest valid per-bank size, not the sum of all parallel banks.
+   const candidates=Array.from({length:max-1},(_,i)=>i+2).flatMap(n=>{
+    const standard=groupMode(n,car),ai22=n>=3&&n<=4&&members.every(nonAlpha)&&!mixedBank(members)?[n+'C-AI22']:[];
+    return [...ai22,standard];
+   }).filter(mode=>bankLayout(members,mode,qty)&&available(mode));
+   value=[car.group?.mode,fields[0]?.value].find(mode=>candidates.includes(mode))||candidates[0];
+   if(!value)throw Error('Không thể ghép nhóm: số lượng từng cột phải chia đều cho số nhóm song song; mỗi nhóm tối đa '+max+' thang.');
   }
   if(other){
    const speed=(await readBankSpeeds([car]))[0]?.value;
@@ -1191,7 +1203,7 @@ async function run(format){
    if(car.group&&car.group.every(c=>groupFields.has(c))){
     const total=car.group.reduce((n,c)=>n+Number(groupFields.get(c).find(f=>f.key==='D11')?.value||1),0);
     if(!bankLayout(car.group,car.group.mode,c=>Number(groupFields.get(c).find(f=>f.key==='D11')?.value))){
-     const issue={cell:'D11',message:groupLabel(car)+' có '+total+' thang. '+displayMode(car.group.mode)+' yêu cầu đúng '+parseInt(car.group.mode,10)+' thang mỗi nhóm; khi ghép nhiều nhóm song song, số lượng mỗi cột phải bằng nhau.'};
+     const issue={cell:'D11',message:groupLabel(car)+' có '+total+' thang. '+displayMode(car.group.mode)+' yêu cầu đúng '+parseInt(car.group.mode,10)+' thang mỗi nhóm; khi ghép nhiều nhóm song song, số lượng từng cột phải chia hết cho số nhóm.'};
      const failed=failures.find(f=>f.car===car);
      if(failed)failed.errors.push(issue);else failures.push({car,errors:[issue]});
     }
@@ -1221,9 +1233,8 @@ async function run(format){
     if(car.group){
      const layout=bankLayout(car.group,car.group.mode,c=>Number(groupFields.get(c)?.find(f=>f.key==='D11')?.value));
      if(!layout)throw Error('Chưa xác định nhóm '+car.name);
-     const ns=car.group.map(liftNames);
-     if(layout.count===1){const all=ns.flat();if(all.length!==layout.size)throw Error('Nhập đủ Lift No. trong nhóm '+car.name);banks=[all];}
-     else {if(ns.some(x=>x.length!==layout.count))throw Error('Nhập đủ Lift No. trong nhóm '+car.name);banks=Array.from({length:layout.count},(_,i)=>ns.map(x=>x[i]));}
+     banks=bankNames(car.group,layout);
+     if(!banks)throw Error('Nhập đủ Lift No. trong nhóm '+car.name);
     }
     drafts.push(await request(car,'poDraft',{lifts:car.name,banks,ownerFlooring:car.ownerFlooring===true,...(car.ebopsNote?{ti:commercialValues(car).tiNo}:{})}));
    }

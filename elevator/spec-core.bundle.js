@@ -338,10 +338,10 @@ for(const model of ['MR','MRL'])window.SPEC_CWT_ENGINE.applyDataset(window.SPEC_
 
 ;
 
-/* R174272 — MR Non Alpha FEVN10 finish selection; no technical calculation changes. */
+/* R174274 — MR Non Alpha FEVN10 finish selection; no technical calculation changes. */
 window.SPEC_MR_FEVN10={applies:(model,nonAlpha,nexway,ceiling)=>model==="MR"&&!!nonAlpha&&!nexway&&String(ceiling)==="FEVN10",finish:value=>value==="SUS-HL"?"SUS-HL":"Standard"};
 
-/* R174272 — MRL Version2 independent rear/side finishes. Legacy drafts inherit rear. */
+/* R174274 — MRL Version2 independent rear/side finishes. Legacy drafts inherit rear. */
 window.SPEC_MRL_WALLS=Object.freeze({
  keys:['D43_SIDE','D44_SIDE','D45_SIDE'],
  observation:get=>/^NY-?40[A-E]$/i.test(String(get('D14')||'')),
