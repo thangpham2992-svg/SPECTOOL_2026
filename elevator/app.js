@@ -4007,7 +4007,7 @@ function renderSourceCheck(result){
    Number.isFinite(vertical.actualOH)&&Number.isFinite(vertical.actualPD)&&
    vertical.actualOH>=vertical.removed&&vertical.actualPD>=vertical.pd;
   top.textContent=result.status==='TI'?'Lập Spec sơ bộ — Technical Study GS52':failed?'Không đạt':incomplete?
-   (verticalOK?'OH/PD đạt — còn điều kiện khác chưa xác minh':'Chưa xác minh — xem chi tiết'):(result.specialSize||result.tiNotes?.length)?'Đạt để lập spec — cần xác nhận nhà máy':'Đạt';
+   (verticalOK?'OH/PD đạt — còn điều kiện khác chưa xác minh':'Chưa xác minh — xem chi tiết'):((result.specialSize&&!result.specialSize.feC30Only)||result.tiNotes?.length)?'Đạt để lập spec — cần xác nhận nhà máy':'Đạt';
   top.className='check-top '+(failed?'fail':incomplete||result.specialSize||result.tiNotes?.length?'partial':'source-pass');
  }
  if(!wrap)return;
@@ -4212,7 +4212,7 @@ async function buildFinalExport(includeTechDetails=Boolean($('export-tech-detail
   if(compactHidden&&window.parent===window){
    const note=window.SPEC_AUX_COP.note(model,currentValue);
    const notes=(nonAlphaInquiryAllowed()||nexwayActive())?window.__lastCheck?.tiNotes||[]:[];
-   evaluation.singleTINotes=[...notes,...(note?[note]:[])];
+   evaluation.singleTINotes=[...notes,...(window.__lastCheck?.specialPriceNotes||[]),...(note?[note]:[])];
   }
   evaluation.flooringWeight=currentValue(flooringAddresses(model).weight);
   evaluation.decorationWeight=currentValue(model==='MR'?'D61':'D57');
@@ -4263,7 +4263,7 @@ async function exportFinalExcel(){
 // R107: optional read-only graphics. Only loaded on explicit preview or single MRL PDF export.
 // Renderer compatibility is based on its public API, not exact release equality.
 // A newer compatible engine may be served during a GitHub Pages deployment.
-const DESIGN_ENGINE_REVISION='R174274';
+const DESIGN_ENGINE_REVISION='R174276';
 const DESIGN_ENGINE_API=1;
 let designPreviewLoading;
 function loadDesignPreview(){

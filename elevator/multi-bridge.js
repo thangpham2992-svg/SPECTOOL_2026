@@ -27,7 +27,7 @@ function summaryTechnicalInquiry(){
    if(mrNAFeatureRule(code,String(currentValue('D21')))==='D')messages.push('Technical inquiry for '+code);
   }
  }
- if(specialSelectedFeature('FE-C30'))messages.push('Technical inquiry for FE-C30');
+ if(specialActive()&&specialSelectedFeature('FE-C30'))messages.push('Technical inquiry for FE-C30');
  const tiNo=lines(...messages);
  return tiNo||base?{...(base||{}),tiNo,copOnly:base?.copOnly??true}:null;
 }

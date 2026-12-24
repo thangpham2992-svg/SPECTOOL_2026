@@ -534,8 +534,15 @@ function groupSheet(template,cars,featureNotes,wideExcel=false){
   const compare=scopedCommon?cars.map(()=>common[0]):hall&&!r.exclusivePanel?r.values.map(v=>v==null?v:hallPattern(v)):r.values;
   const allSame=compare.length>0&&compare[0]!=null&&compare.every(v=>summaryRowCompare(r,v)===summaryRowCompare(r,compare[0]));
   function sharedDoublePanel(i,j){
-   return hall&&sameControlGroup(cars[i],cars[j])&&cars[i].operation==='2C-2BC'&&cars[j].operation==='2C-2BC'
-    &&compare[i]?.includes('{PIV:2}')&&!compare[i].includes('{PIV:1}')&&!/\b(?:HBV|PIH|PID)\d*[- ]/i.test(compare[i]);
+   if(!hall||!sameControlGroup(cars[i],cars[j])||!compare[i]?.includes('{PIV:2}')||compare[i].includes('{PIV:1}')||/\b(?:HBV|PIH|PID)\d*[- ]/i.test(compare[i]))return false;
+   if(cars[i].operation==='2C-2BC'&&cars[j].operation==='2C-2BC')return true;
+   // In a 3C Non Alpha bank, two columns may share one double-PIV while the third lift uses a separate panel. Parallel banks retain the same allocation.
+   if(![cars[i],cars[j]].every(c=>c.nonAlpha&&c.operation==='3C-AI22'))return false;
+   const members=cars.map((c,k)=>sameControlGroup(c,cars[i])?k:-1).filter(k=>k>=0);
+   const banks=members.reduce((n,k)=>n+liftCounts[k],0)/3;
+   const matching=members.filter(k=>summaryRowCompare(r,compare[k])===summaryRowCompare(r,compare[i]));
+   return Number.isInteger(banks)&&banks>0&&matching.length===2&&matching.includes(j)&&matching.every(k=>liftCounts[k]===banks);
+
   }
   const values=[];
   if(index>labelEnd){
@@ -582,7 +589,7 @@ function groupSheet(template,cars,featureNotes,wideExcel=false){
    if(!r.lower&&cars[i].hoistwayPartition===true&&/Hoistway size|Kích thước hố thang|Kích thước giếng thang/i.test(r.a)&&/\d\s*[x×]\s*\d/i.test(value))value=value.trimEnd()+'\n(Bổ sung dầm/ lưới ngăn cách giữa các thang)';
    if(hall){
     const lifts=liftCounts.slice(i,j).reduce((a,b)=>a+b,0);
-    value=value.replace(/\{PIV:([12])\}/g,(_,capacity)=>Math.ceil(lifts/(cars[i].model==='MR'&&cars[i].operation!=='2C-2BC'?1:Number(capacity)))+' hộp / '+lifts+' thang / 1 tầng');
+    value=value.replace(/\{PIV:([12])\}/g,(_,capacity)=>Math.ceil(lifts/(cars[i].model==='MR'&&cars[i].operation!=='2C-2BC'&&!(cars[i].nonAlpha&&cars[i].operation==='3C-AI22')?1:Number(capacity)))+' hộp / '+lifts+' thang / 1 tầng');
    }
    const emphasizeIdentity=(/Manufacturer/i.test(r.a)&&value.trim()==='MITSUBISHI ELECTRIC')||
       (/Model/i.test(r.a)&&/^NEXIEZ-MRL?\b/i.test(value.trim()));
