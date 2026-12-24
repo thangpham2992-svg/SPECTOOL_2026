@@ -77,7 +77,7 @@ window.addEventListener('message',async e=>{
 function createFrame(name,frameModel){
  const frame=make('iframe');frame.title=name;frame.hidden=true;
  const ready=new Promise(resolve=>frame.addEventListener('load',resolve,{once:true}));
- frame.src='spec.html?v=R174278&model='+(['NX','NXR'].includes(frameModel)?frameModel+'&nexway=1':frameModel);document.querySelector('main').append(frame);
+ frame.src='spec.html?v=R174279&model='+(['NX','NXR'].includes(frameModel)?frameModel+'&nexway=1':frameModel);document.querySelector('main').append(frame);
  return {name,model:frameModel,frame,ready,nonAlpha:['NX','NXR'].includes(frameModel),location:{text:""},commercial:{},hoistwayPartition:false,ownerFlooring:false};
 }
 function add(){
@@ -328,6 +328,16 @@ async function syncBankFeatures(members,override=null){
  }
  if(changed){const actual=await Promise.all(members.map(sharedFields));for(const [code,value] of expected)if(actual.some(list=>{const f=list.find(f=>f.sharedCode===code);return value==='1'?f?.value!=='1':f?.value==='1';}))throw Error(code+' chưa đồng bộ toàn nhóm.');}
 }
+async function syncBankITP(members,primary=null){
+ const fields=await Promise.all(members.map(async c=>(await sharedFields(c)).find(f=>f.sharedCode==='ITP bank type')));
+ const preferred=fields[members.indexOf(primary)]||fields.find(Boolean);
+ if(!preferred)return;
+ for(let i=0;i<members.length;i++){
+  const f=fields[i];if(!f||f.value===preferred.value)continue;
+  if(f.locked||!f.options?.some(o=>o[0]===preferred.value))throw Error('Loại ITP không phù hợp nhóm '+groupLabel(members[i])+'.');
+  await request(members[i],'set',{section:'V',key:f.key,value:preferred.value,featureGroup:f.featureTable});
+ }
+}
 async function copyGroupFeatures(primary,members){
  const fields=(await sharedFields(primary)).filter(f=>!bankFeatureCode(f.sharedCode));
  for(const car of members.filter(c=>c!==primary)){
@@ -370,7 +380,7 @@ async function bankUpdate(primary,members,apply,options={}){
   const before=options.piv?await readPivs(primary):null;
   await apply();
   if(options.features!==false&&!mrL(primary)&&!nonAlpha(primary))await copyGroupFeatures(primary,members);
-  if(options.features!==false)await syncBankFeatures(members,options.bankOverride);
+  if(options.features!==false){await syncBankFeatures(members,options.bankOverride);await syncBankITP(members,options.itpPrimary||primary);}
   if(options.piv&&!nonAlpha(primary))await syncPivs(primary,members,before,options.joining);
  }catch(err){await Promise.all(members.map((c,i)=>request(c,'restore',saved[i])));throw err}
 }
@@ -380,6 +390,10 @@ async function editFeature(car,f,payload){
   await setBankSpeed(car,payload.value);
  }else if(car.group?.mode==='2C-2BC'&&f.pivKey===payload.key){
   await bankUpdate(car,car.group,()=>request(car,'set',payload),{piv:true,features:false});
+ }else if(car.group&&f.sharedCode==='ITP bank selection'){
+  await bankUpdate(car,car.group,()=>request(car,'set',payload),{itpPrimary:car.group.find(c=>c!==car)});
+ }else if(car.group&&f.sharedCode==='ITP bank type'){
+  await bankUpdate(car,car.group,()=>request(car,'set',payload));
  }else if(car.group&&bankFeatureCode(f.sharedCode)){
   await bankUpdate(car,car.group,()=>request(car,'set',payload),{bankOverride:{code:f.sharedCode,value:payload.value}});
  }else if(!mrL(car)&&car.group&&f.sharedCode){
@@ -894,7 +908,7 @@ async function applyColumnDraft(sourceDraft,target){
   const speed=(await readBankSpeeds([target]))[0]?.value;
   await writeBankSpeed(target.group,speed);
   if(!mrL(target)&&!nonAlpha(target))await copyGroupFeatures(target,target.group);
-  await syncBankFeatures(target.group);
+  await syncBankFeatures(target.group);await syncBankITP(target.group,target);
   if(target.group.mode==='2C-2BC'&&!nonAlpha(target))await syncPivs(target,target.group,null,true);
   await assertBankSpeed(target.group,speed);
  }
@@ -1282,6 +1296,10 @@ async function run(format){
   }
   for(const bank of new Set(cars.map(c=>c.group).filter(Boolean))){
    const lists=await Promise.all(bank.map(sharedFields));
+   const itpFields=lists.map(list=>list.find(f=>f.sharedCode==='ITP bank type'));
+   if(new Set(itpFields.filter(Boolean).map(f=>f.value)).size>1){
+    bank.forEach((car,i)=>{if(!itpFields[i])return;const issue={cell:itpFields[i].key,message:'Loại ITP phải đồng nhất trong nhóm '+groupLabel(car)+'.'};const failed=failures.find(f=>f.car===car);if(failed)failed.errors.push(issue);else failures.push({car,errors:[issue]});});
+   }
    for(const code of new Set(lists.flatMap(list=>list.filter(f=>bankFeatureCode(f.sharedCode)).map(f=>f.sharedCode)))){
     const fields=lists.map(list=>list.find(f=>f.sharedCode===code));
     if(!fields.some(f=>f?.value==='1')||fields.every(f=>f?.value==='1'))continue;
@@ -1470,7 +1488,7 @@ async function openSummaryDraft(file){
   const nextCache={};
   for(const id of Object.keys(sections))nextCache[id]=await Promise.all(next.map(c=>request(c,'fields',{section:id,group:'all'})));
   for(const [i,c] of next.entries())capturePackage(c,nextCache.I[i]);
-  for(const g of d.groups){const members=g.members.map(i=>next[i]);assertGroupRegulation(members,g.members.map(i=>nextCache.I[i]));await syncBankFeatures(members);}
+  for(const g of d.groups){const members=g.members.map(i=>next[i]);assertGroupRegulation(members,g.members.map(i=>nextCache.I[i]));await syncBankFeatures(members);await syncBankITP(members);}
   nextCache.V=await Promise.all(next.map(c=>request(c,'fields',{section:'V',group:'all'})));
   ++version;const old=cars.splice(0,cars.length,...next);for(const car of old)car.frame.remove();
   setSummaryModel(d.model);cache=nextCache;if(cache.I)cache.I=cache.I.map((list,i)=>capturePackage(next[i],list));created=cars.length;

@@ -328,7 +328,9 @@ window.SPEC_CWT_DIRECTION=Object.freeze({
        if(!apply.ok||(!option.ok&&!(isSpecial)))throw Error('Không tính được Feature '+code+' tại dòng '+row+' / Cannot evaluate feature state');
        const minStops=!isSpecial?(window.SPEC_V52_FEATURES?.featureMinimum(code)||0):0;
        const eligible=!minStops||Number(eng.safe('SpecForm',model==='MR'?'D16':'D18').value)>=minStops;
-       const present=eligible&&on(apply.value)&&(isSpecial||text(option.value).toUpperCase()!=='X');
+       const itpOperation=code==='ITP'?text(eng.safe('SpecForm',model==='MR'?'D21':'D22').value):'';
+       const bankITP=code==='ITP'&&window.SPEC_ITP_RULE.groupOptions(model,itpOperation,isSpecial);
+       const present=eligible&&on(apply.value)&&(isSpecial||bankITP||text(option.value).toUpperCase()!=='X');
        const featureRows=[];
        for(let er=xrange[0];er<=xrange[1];er++)if(text(cells['D'+er]).trim()===code)featureRows.push(er);
        if(!featureRows.length){
@@ -341,6 +343,15 @@ window.SPEC_CWT_DIRECTION=Object.freeze({
          for(const er of featureRows)if(/^Multi\s*-\s*Beam Door Sensor$/i.test(text(cells['A'+er]).trim()))cells['A'+er]='(MBS) Multi - Beam Door Sensor';
        }
        if(!featureRows.length)continue; // Code has no export row in this workbook.
+       if(present&&bankITP){
+         const kind=text(eng.safe('SpecForm',model==='MR'?'H175':'H177').value);
+         const size=parseInt(itpOperation,10);
+         // The raw field remains unsuffixed for the Summary's own per-bank formatting.
+         for(const er of featureRows)for(const col of ['A','C']){
+           const cell=col+er,value=text(cells[cell]);
+           if(value.includes(kind)&&kind)cells[cell]=value.replace(kind,kind+' / '+size+' thang');
+         }
+       }
        if(present){visibleCount++;const groupOption=model==='MR'&&isSpecial?(mrNAGroupFeatureStatus(code,eng.safe('SpecForm','D21').value)??(['AECC','AECH','FHL','HCL'].includes(code)?'A':null)):null;includedFeatures.push({group,code,row,option:groupOption??text(option.value),exportRows:featureRows});}
        else{removedFeatures.push({group,code,row});for(const er of featureRows)hiddenRows.add(er);}
        // Retain D/E values for all features, including hidden ones, so Excel Unhide preserves the source rows.

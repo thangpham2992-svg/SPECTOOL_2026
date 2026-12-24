@@ -322,7 +322,19 @@ window.SPEC_ITP_RULE=Object.freeze({
   }
   return old;
  },
- options(db,group,fire){
+ // R279: the installation is sized per controller bank, not total order quantity.
+ groupOptions(model,group,nonAlpha=false){
+  if(!(model==='MRL'||model==='MR'&&nonAlpha||model==='NX'||model==='NXR'))return null;
+  const mode=String(group??'').toUpperCase().replace(/Σ|∑|SIGMA/g,'S').replace(/[^A-Z0-9]/g,'');
+  const size=Number(mode.match(/^([3-8])CS?AI(?:22|2200C)$/)?.[1]);
+  if(size===3)return ['24V – 5 Lines – 3 Master Stations'];
+  if(size===4)return ['24V – 5 Lines – 2 Master Stations + 24V – 10 Lines – 1 Master Station','24V – 10 Lines – 2 Master Stations'];
+  if(size>=5)return ['24V – 10 Lines – 3 Master Stations'];
+  return null;
+ },
+ options(db,group,fire,model,nonAlpha=false){
+  const bank=this.groupOptions(model,group,nonAlpha);
+  if(bank)return bank;
   const options=[];for(let r=2;r<=24;r++){
    const op=String(db?.sheets?.DataTable?.['DN'+r]??'').trim();if(!op)break;if(op!==group && op.replace(/[^A-Z0-9]/gi,'').toUpperCase()!==String(group).replace(/[^A-Z0-9]/gi,'').toUpperCase())continue;
    const name=String(db.sheets.DataTable['DO'+r]??'').trim();if(!name)continue;
@@ -848,10 +860,11 @@ window.SPEC_SOURCE_CHECK=function(model,changes,db){
   if(!selected.ok||!kind.ok||!operation.ok||!feActive.ok||!hkActive.ok)unverified.push('SpecForm!'+itpInput+' — ITP input could not be evaluated');
   else if(rule.on(selected.value)){
    const group=String(operation.value).trim(),choice=String(kind.value||'').trim();
-   const options=rule.options(db,group,fire);
+   const bank=rule.groupOptions(model,group,String(changes.SPECIAL_NON_ALPHA)==='1');
+   const options=rule.options(db,group,fire,model,String(changes.SPECIAL_NON_ALPHA)==='1');
    if(!options.length)issue('ITP!Operation',itpInput,'Hệ điều khiển chưa có lựa chọn ITP hợp lệ');
    else if(!choice)issue('ITP!Required',itpInput,'Vui lòng chọn loại ITP');
-   else if(!options.includes(choice))issue(fire?'ITP!FE':'ITP!Option',itpInput,fire?'FE / FE HK (FE-C30) yêu cầu loại ITP 3 Master Stations phù hợp hệ điều khiển.':'Loại ITP không phù hợp hệ điều khiển hiện tại');
+   else if(!options.includes(choice))issue(fire&&!bank?'ITP!FE':'ITP!Option',itpInput,fire&&!bank?'FE / FE HK (FE-C30) yêu cầu loại ITP 3 Master Stations phù hợp hệ điều khiển.':'Loại ITP không phù hợp hệ điều khiển hiện tại');
    else verified.push('SpecForm!'+itpInput+' — ITP/Operation/FE');
   }
  }
@@ -1144,7 +1157,7 @@ window.SPEC_TWO_GATE_FLOORS={
  analyze(front,rear,reference,stops){const f=this.list(front),r=this.list(rear),names=[...f,...r],norm=s=>s.toUpperCase(),unique=[...new Map(names.map(s=>[norm(s),s])).values()];const errors=[];if(!f.length||!r.length)errors.push('1D-2G: phải nhập tên tầng phục vụ Front và Rear.');if(new Set(f.map(norm)).size!==f.length||new Set(r.map(norm)).size!==r.length)errors.push('Tên tầng bị lặp trong cùng một phía cửa.');if(unique.length!==Number(stops))errors.push('Tổng số tầng phục vụ khác nhau ('+unique.length+') phải bằng số điểm dừng ('+stops+').');let ordered=unique.slice(),top='';const ref=this.list(reference);const refMap=new Map(ref.map((s,i)=>[norm(s),i]));const ranks=unique.map(s=>this.rank(s));if(unique.length&&ranks.every(Number.isFinite)&&new Set(ranks).size===ranks.length){ordered.sort((a,b)=>this.rank(a)-this.rank(b));top=ordered.at(-1);}else if(unique.length&&ref.length===unique.length&&unique.every(s=>refMap.has(norm(s)))&&new Set(ref.map(norm)).size===unique.length){ordered.sort((a,b)=>refMap.get(norm(a))-refMap.get(norm(b)));top=ordered.at(-1);}else if(unique.length)errors.push('Không xác định được thứ tự tầng trên cùng. Dùng tên tầng theo quy ước B1, G, M, 1, 2, RF… hoặc nhập danh sách tầng theo thứ tự dưới lên trên ở 1D-1G trước khi chuyển 1D-2G.');if(top&&!f.some(s=>norm(s)===norm(top)))errors.push('Tầng trên cùng ('+top+') phải thuộc Front.');return {front:f,rear:r,ordered,top,errors};}
 };
 
-// R174278: ordinary auxiliary COP and wheelchair COP share one input, not one code.
+// R174279: ordinary auxiliary COP and wheelchair COP share one input, not one code.
 window.SPEC_AUX_COP=Object.freeze({
  fromMain(code){const m=String(code||'').trim().match(/^(CBV[1-6]-[CMNPD]\d+)0(E\d*)?$/i);return m?m[1]+'6'+(m[2]||''):'';},
  main(model,get,flags={}){

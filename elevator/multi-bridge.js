@@ -42,6 +42,8 @@ const mrBankFeatures=new Set(['ITP','FER','COS','GCBK','SOHS','FSAT','MFP','EER-
 function sharedMrCode(input){
  const bankCode=input.closest('.feature-line')?.querySelector('.fcode')?.textContent.trim();
  if(/^(?:OEPS(?:-A|-M|-SA)?|MFP)$/.test(bankCode||''))return bankCode;
+ if(input.id==='itp-type'&&itpGroupOptions())return 'ITP bank type';
+ if(bankCode==='ITP'&&input.type==='checkbox'&&itpGroupOptions())return 'ITP bank selection';
  if($('model').value!=='MR')return '';
  if(input.id==='itp-type')return 'ITP type';
  const code=input.closest('.feature-line')?.querySelector('.fcode')?.textContent.trim();

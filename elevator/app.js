@@ -985,7 +985,7 @@ function ensureITPDefault(features){
  const eng=db&&window.SpecExcelSourceEngine?new window.SpecExcelSourceEngine.SourceEngine(db,changes):null;
  const allowed=eng?.safe('SpecForm','E'+feature.cell.slice(1));
  const disabled=allowed?.ok&&String(allowed.value).trim().toUpperCase()==='X';
- if(!enabled||disabled){delete changes[cell];delete changes.ITP_6V_OVERRIDE;return;}
+ if(!enabled||disabled&&!itpGroupOptions()){delete changes[cell];delete changes.ITP_6V_OVERRIDE;return;}
  const options=itpOptions();
  const travel=itpTravel();
  if(travel<50000)delete changes.ITP_6V_OVERRIDE;
@@ -1161,6 +1161,7 @@ function renderFeatures(){
     // disabled checkbox that the user cannot untick.
     changes[f.cell]='0';featureTouched.delete(f.cell);chk.checked=false;
   }
+  if(fCode==='ITP'&&itpGroupOptions()){disabled=false;dynamicOption='A';}
   if(fCode==='EBOPS'||fCode==='BSO'){disabled=false;dynamicOption='A';}
   if(fCode==='FHL'&&($('model').value==='MRL'||mrSpecialActive())){const provided=hallLanternSelected();chk.checked=provided;disabled=true;dynamicOption=provided?'S':'X';line.title=provided?'Standard – tự động theo Hall Lantern':'Chọn Hall Lantern để cung cấp FHL';}
   const mrGroupStandard=mrSpecialActive()&&MR_NA_GROUP_FEATURES.has(fCode)&&mrNAGroupFeatureStatus(fCode,currentValue('D21'))==='S';
@@ -1231,14 +1232,22 @@ function renderFeatures(){
 }
 
 
-// ITP choices always come from DataTable!DN:DP of the current workbook.
+// Group ITP configurations override the legacy workbook options only for supported models.
 function itpTravel(model=$('model').value){return Number(currentValue(model==='MR'?'D39':'D35'))}
 function itpCell(model=$('model').value){return model==='MR'?'H175':'H177'}
 function itpFeatureCell(model=$('model').value){return model==='MR'?'A175':'A177'}
+function itpGroupOptions(model=$('model').value){
+ return window.SPEC_ITP_RULE.groupOptions(model,currentValue(model==='MR'?'D21':'D22'),nonAlphaActive());
+}
+function itpGroupIssue(){
+ const options=itpGroupOptions();
+ if(!options||!window.SPEC_ITP_RULE.on(currentValue(itpFeatureCell())))return null;
+ return options.includes(String(currentValue(itpCell())||''))?null:{id:'ITP!Option',cell:itpCell(),message:'Loại ITP không phù hợp số thang trong nhóm điều khiển.'};
+}
 function itpOptions(model=$('model').value){
  const db=workbookEngineData(),group=String(currentValue(model==='MR'?'D21':'D22')).trim();
  const fire=sourceFeatureRows().some(x=>/^(?:FE|FE[- ]C30|FE[- ]HK)$/i.test(x.code)&&featureIsSelected(x))||(model==='MR'&&window.SPEC_CEILING_EXIT.c30Selected(changes));
- return window.SPEC_ITP_RULE.options(db,group,fire);
+ return window.SPEC_ITP_RULE.options(db,group,fire,model,nonAlphaActive());
 }
 function renderITPOptions(line){
  const cell=itpCell();const options=itpOptions();
@@ -1263,7 +1272,7 @@ function renderITPOptions(line){
  select.onchange=()=>{changes[cell]=select.value;if(itpTravel()>=50000&&/^6V\b/i.test(select.value))changes.ITP_6V_OVERRIDE='1';else delete changes.ITP_6V_OVERRIDE;invalidateCheck();status('Đã cập nhật loại ITP. Vui lòng chạy lại Check Spec.')};
  area.append(label,select);
  if(itpTravel()>=50000){const hint=document.createElement('small');hint.textContent=options.some(v=>/^24V\b/i.test(v))?'Travel ≥ 50 m: khuyến nghị ITP 24V.':'Travel ≥ 50 m: khuyến nghị ITP 24V; chưa có lựa chọn 24V phù hợp hệ điều khiển.';area.append(hint)}
- if(options.length&&options.every(x=>/\b3\s+Master Stations?$/i.test(x))&&sourceFeatureRows().some(x=>/^(?:FE|FE[- ]C30|FE[- ]HK)$/i.test(x.code)&&featureIsSelected(x))){const hint=document.createElement('small');hint.textContent='FE / FE HK (FE-C30): bắt buộc chọn loại 3 Master Stations.';area.append(hint)}
+ if(!itpGroupOptions()&&options.length&&options.every(x=>/\b3\s+Master Stations?$/i.test(x))&&sourceFeatureRows().some(x=>/^(?:FE|FE[- ]C30|FE[- ]HK)$/i.test(x.code)&&featureIsSelected(x))){const hint=document.createElement('small');hint.textContent='FE / FE HK (FE-C30): bắt buộc chọn loại 3 Master Stations.';area.append(hint)}
  line.append(area);
 }
 
@@ -4263,7 +4272,7 @@ async function exportFinalExcel(){
 // R107: optional read-only graphics. Only loaded on explicit preview or single MRL PDF export.
 // Renderer compatibility is based on its public API, not exact release equality.
 // A newer compatible engine may be served during a GitHub Pages deployment.
-const DESIGN_ENGINE_REVISION='R174278';
+const DESIGN_ENGINE_REVISION='R174279';
 const DESIGN_ENGINE_API=1;
 let designPreviewLoading;
 function loadDesignPreview(){
