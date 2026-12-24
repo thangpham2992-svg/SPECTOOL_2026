@@ -6217,7 +6217,9 @@ function groupDrafts(items){
  for(const d of items){const v=d.values;const key=JSON.stringify([d.template,Object.entries(v).filter(([k])=>!['lifts','qty','setWord','operation','shaft'].includes(k)),d.mode,d.blocked,d.warnings,d.featureAudit]);if(!groups.has(key))groups.set(key,[]);groups.get(key).push(d);}
  return [...groups.values()].map(ds=>{
   const first=ds[0],v={...first.values},total=ds.reduce((n,d)=>n+d.qty,0),ls=ds.flatMap(d=>d.lifts),bankMap=new Map();
-  for(const d of ds)for(const b of d.banks)bankMap.set(JSON.stringify(b),b);
+  // A bank is identified by its Summary control group and ordinal, not its lift names.
+  // The same bank is present in each member draft, but repeat banks must remain distinct.
+  for(const d of ds)for(const [i,b] of d.banks.entries())bankMap.set(d.summaryBankId==null?JSON.stringify(b):JSON.stringify([d.summaryBankId,i]),b);
   v.qty=String(total).padStart(2,'0');v.setWord=total===1?'set':'sets';v.lifts=ls.join(', ');v.operation=bankText(first.mode,[...bankMap.values()]);
   const shafts=new Map();for(const d of ds){if(!shafts.has(d.values.shaft))shafts.set(d.values.shaft,[]);shafts.get(d.values.shaft).push(...d.lifts);}
   if(shafts.size>1)v.shaft=[...shafts].map(([s,l])=>l.join(', ')+': '+s).join('/ ');

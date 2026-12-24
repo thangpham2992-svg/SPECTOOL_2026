@@ -244,7 +244,7 @@ window.addEventListener('message',async event=>{
     activeFeatureTable=previous;renderFeatures();
    }else readControls(section==='P'?$('project-fields'):document.querySelector('.spec-section[data-section="'+section+'"]'));
    if(section==='I'){
-    result.push({key:'ui:summary-package',title:'Non Alpha Package',group:'Thông số',value:nonAlphaActive()?'1':'0',alphaAssessment:alphaPackageAssessment(),ebopsNote:specialSelectedFeature('EBOPS')?'Dry contact for UPS/EBOS':'',specialSize:summaryTechnicalInquiry(),locked:true});
+    result.push({key:'ui:summary-package',title:'Non Alpha Package',group:'Thông số',value:nonAlphaActive()?'1':'0',alphaAssessment:alphaPackageAssessment(),ebopsNote:specialSelectedFeature('EBOPS')?'Dry contact for UPS/EBOS':'',specialSize:summaryTechnicalInquiry(),nonStandard:mrCatalogueNonStandard(),locked:true});
     if($('model').value==='MRL'&&String(currentValue('D16'))==='1D-2G'){const a=window.SPEC_TWO_GATE_FLOORS.analyze(changes.D19_FRONT,changes.D19_REAR,changes.D19_ORDER,currentValue('D18'));for(const f of result)if(/^D19_(?:FRONT|REAR)$/.test(f.key))f.topFloor=a.top;}
     const mr=$('model').value==='MR';
     const door=result.find(f=>f.key===(mr?'ui:mr-door-choice':'D15'))||result.find(f=>f.key===(mr?'D14':'D15'));
@@ -318,6 +318,11 @@ window.addEventListener('message',async event=>{
    const weight=computedFlooringWeight();
    if(reply.result.length){
      reply.result[0].flooringLimits={weight,thickness};
+     const itp=sourceFeatureRows().find(f=>f.code==='ITP');
+     if(itp&&featureIsSelected(itp)){
+      const type=String(currentValue(itpCell())||'').trim();
+      if(type)for(const row of reply.result)if(/^(?:Hệ thống liên lạc nội bộ|Điện thoại liên lạc nội bộ|\(ITP\)\s*Inter[- ]?communication System|Inter[- ]?communication System|Intercom)(?:\s|$)/iu.test(row.a))row.itpType=type;
+     }
      // Preserve source floor and fixture identity before hidden rows can shift labels.
      if(x.model==='MR'){
       const d=x.evaluation;

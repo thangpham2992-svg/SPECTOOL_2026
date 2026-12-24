@@ -359,12 +359,12 @@
      for(const rn of visibleRows.keys()){
        if(rn<=titleRow)continue;
        let [a,b,c]=['A','B','C'].map(col=>String(cells.get(col+rn)?.value??'').trim());
-       const itpLabel=a.match(/^(Hệ thống liên lạc nội bộ|\(ITP\)\s*Inter[- ]communication System)(?:\s+[-–—]\s+(.+))?$/iu);
+       const itpLabel=a.match(/^(Hệ thống liên lạc nội bộ|Điện thoại liên lạc nội bộ|\(ITP\)\s*Inter[- ]?communication System|Inter[- ]?communication System|Intercom)(?:\s*\(ITP\))?(?:\s*[-–—]\s*(.+))?$/iu);
        let itpType=null;
        if(itpLabel){
          const note=c.match(/\s*\|\s*(?:Loại ITP|ITP type)\s*:\s*(.+)$/iu);
          itpType=String(currentValue(itpCell(model))||note?.[1]||itpLabel[2]||'').trim();
-         a=itpLabel[1];
+         a=/^(?:Hệ thống|Điện thoại)/iu.test(itpLabel[1])?'Hệ thống liên lạc nội bộ':'(ITP) Inter-communication System';
          if(note)c=c.slice(0,note.index).trimEnd();
        }
        if(!a&&!b&&!c)continue;

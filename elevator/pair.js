@@ -226,10 +226,14 @@ function alignedRows(cars){
  const orderedRows=order.map(key=>rows.get(key));
  const result=duplexExclusiveRows((cars.every(c=>c.model==='MR')?mergeMrHallCallRows(orderedRows):orderedRows).filter(r=>{
   if(r.mrHallFloor)return r.values.some(v=>v!=null&&String(v).trim());
-  if(!/Wheelchair COP|Bảng điều khiển cho người (?:khuyết tật|sử dụng xe lăn)/i.test(r.a))return true;
-  const absent=v=>{if(v==null)return true;const t=String(v).replace(/[().]/g,' ').replace(/\s+/g,' ').trim();return /^(?:[-—–]|Không cung cấp(?: Not supplied|Not provided)?|Not supplied|Not provided|No|None|Không|Không có|Không sử dụng|N)$/i.test(t);};
+  if(!/Wheelchair COP|Auxiliary COP|Bảng điều khiển phụ|Bảng điều khiển cho người (?:khuyết tật|sử dụng xe lăn)/i.test(r.a+' '+r.key))return true;
+  const absent=v=>{if(v==null)return true;const t=String(v).replace(/[().]/g,' ').replace(/\s+/g,' ').trim();return !t||/^(?:[-—–]|Không cung cấp(?: Not supplied|Not provided)?|Not supplied|Not provided|No|None|Không|Không có|Không sử dụng|N)$/i.test(t);};
   if(r.values.every(absent))return false;
-  r.values=r.values.map(v=>absent(v)?'':v);
+  r.values=r.values.map((v,i)=>{
+   if(!absent(v))return v;
+   r.parts[i]=cars[i].onlyVi?[]:['Not supplied.'];
+   return 'Không cung cấp.'+(cars[i].onlyVi?'':'\nNot supplied.');
+  });
   return true;
  }),cars);
  // Keep the group label and each floor label only on its first visible row.
@@ -283,6 +287,27 @@ function displayRuns(value,english,mixed,hints){
  plain(rest);return runs;
 }
 function sameControlGroup(a,b){return a?.groupId!=null&&a.groupId===b?.groupId}
+// Scope notes identify lift columns by location when the same lift number occurs
+// at multiple locations; this is presentation only, not a group-control key.
+function summaryScopeNames(cars,indices){
+ const tokens=car=>String(car.name||'').split(/[,;\n]+/).map(s=>s.trim()).filter(Boolean);
+ const loc=car=>String(car.location||'').trim(),occurrences=new Map();
+ cars.forEach((car,i)=>tokens(car).forEach(name=>{
+  const key=name.toUpperCase();if(!occurrences.has(key))occurrences.set(key,[]);
+  if(!occurrences.get(key).includes(i))occurrences.get(key).push(i);
+ }));
+ const duplicate=indices.some(i=>tokens(cars[i]).some(name=>(occurrences.get(name.toUpperCase())||[]).length>1));
+ if(!duplicate)return indices.map(i=>cars[i].name);
+ const byLocation=new Map(),labels=[];
+ for(const i of indices){
+  const car=cars[i],location=loc(car),ambiguous=tokens(car).some(name=>(occurrences.get(name.toUpperCase())||[]).some(j=>j!==i&&loc(cars[j])===location));
+  if(ambiguous||!location){labels.push(car.name+'('+(location?location+', ':'')+'cột '+(i+1)+')');continue;}
+  if(!byLocation.has(location))byLocation.set(location,[]);
+  byLocation.get(location).push(...tokens(car));
+ }
+ for(const [location,names] of byLocation)labels.push([...new Set(names)].join(',')+'('+location+')');
+ return labels;
+}
 const summaryCommercialFields=[['tiNo','T/I no.'],['specialPrice','Special price list'],['nonStandard','Non-Standard list'],['alphaPackage','Alpha Package']];
 // Summary-only compact presentation. Source report rows are already filtered by
 // each elevator's actual selected features; never infer supply from lock status.
@@ -467,12 +492,10 @@ function groupSheet(template,cars,featureNotes,wideExcel=false){
    const size=parseInt(car.operation,10)||1;
    const config=type+'/'+size+' thang';
    if(!configs.has(config))configs.set(config,[]);
-   const peers=cars.filter((other,j)=>sameControlGroup(car,other)&&types[j]===type);
-   if(peers.length&&peers[0]!==car)return;
-   configs.get(config).push(peers.length?peers.map(c=>c.name).join('+'):car.name);
+   configs.get(config).push(i);
   });
   if(configs.size===1&&types.every(Boolean))return configs.keys().next().value;
-  return [...configs].map(([config,names])=>config+'\nChỉ áp dụng cho thang '+names.join(', ')).join('\n');
+  return [...configs].map(([config,indices])=>config+'\nChỉ áp dụng cho thang '+summaryScopeNames(cars,indices).join(', ')).join('\n');
  }
  function bilingualBreak(i){
   const upper=body[i],lower=body[i+1];
@@ -555,7 +578,9 @@ function groupSheet(template,cars,featureNotes,wideExcel=false){
    }
    const split=body.slice(index,end+1).some(item=>item.b);
    labelEnd=end;
-   const note=r.itpTypes.some(Boolean)&&!body[index-1]?.itpTypes.some(Boolean)?itpNotes(r.itpTypes):'';
+   const itpRows=body.slice(index,end+1).filter(item=>item.itpTypes.some(Boolean));
+   const itpTypes=itpRows.length?cars.map((_,i)=>itpRows.find(item=>item.itpTypes[i])?.itpTypes[i]||null):[];
+   const note=itpTypes.some(Boolean)&&!body[index-1]?.itpTypes.some(Boolean)?itpNotes(itpTypes):'';
    values.push([0,r.a+(note?'\n'+note:''),split?1:2,'label',end-index+1,end===index?edges:15,Boolean(r.lower&&r.a&&!hasVN(r.a)),[],false,note&&/Chỉ áp dụng cho thang /.test(note)?'':scopeNote]);
   }
   if(r.b){
@@ -800,8 +825,8 @@ async function buildPairBook(cars,compactHidden=true,splitForPrint=false){
  let relationships=await read(rels),content=await read(types),sheets='',titles='',start=0;
  const featureNotes=new Map();
  for(const row of alignedRows(cars)){
-  const names=cars.filter((car,index)=>Boolean(row.values[index]?.trim()&&!/^[-—–]$/.test(row.values[index].trim()))).map(car=>car.name);
-  if(names.length&&names.length<cars.length)featureNotes.set(row.key,names);
+  const indices=cars.map((car,index)=>index).filter(index=>{const value=String(row.values[index]??'').trim();return value&&!/^(?:[-—–]+|Không cung cấp(?:[.\s]*(?:\(?Not (?:provided?|supplied)\)?)[.]?)?|Không áp dụng|Not (?:provided?|supplied|applicable)\.?|No\.?)$/iu.test(value);});
+  if(indices.length&&indices.length<cars.length)featureNotes.set(row.key,summaryScopeNames(cars,indices));
  }
  // A3 landscape: all elevator columns stay on the same sheet for Excel and PDF.
  for(let i=0;start<cars.length;i++){

@@ -110,6 +110,58 @@ function mrSpecialChoices(f){if(!mrSpecialActive())return null;const c=f.cell;co
  if(nexwayActive()){const nx={D13:nxEngine().caps.map(x=>`Special (${x} KG)`),D15:mrSpecialSpeeds(),D16:seq(2,nxIsR()?64:50,1),D14:nxIsR()?( [1050,1275].includes(capacityKg())?['CO','2S']:['CO']):m.D14,D20:nxIsR()&&co?['1D-1G']:['1D-1G','1D-2G'],D21:['1C-2BC','2C-2BC','3C-AI22','4C-AI22',...seq(3,8,1).map(i=>i+'C-AI2200C')],D22:nxIsR()?(co?['Phía sau phòng thang (Rear drop)']:['Bên hông phòng thang (Side drop)']):['Phía sau phòng thang (Rear drop)',...(capacityKg()===1350&&+currentValue('D15')===180?[]:['Bên hông phòng thang (Side drop)'])],D32:seq(nxIsR()&&String(currentValue('D14'))==='2S'?800:700,nxIsR()?(String(currentValue('D14'))==='2S'?1200:1100):(String(currentValue('D14'))==='2S'?1300:1200),50),D45:nxIsR()?NXR.ceilings:m.D45,D33:nxIsR()?(co?['2000','2100','2200','2300']:['2000','2100']):m.D33,D63:nxIsR()?[...m.D63,'CBVF']:m.D63,D59:nxIsR()?m.D59.map(x=>x==='Aluminum checked plate (3 mm)'?'Aluminum checked plate (4 mm)':x):m.D59,D64:nxIsR()&&String(currentValue('D63'))==='CBVF'?[changes.NX_R_REGULATION==='EN81-20'?'Side':'Front']:nxIsR()&&changes.NX_R_REGULATION==='EN81-20'&&/^CBU/.test(String(currentValue('D63')))?['Side']:m.D64,D65:nxIsR()?(String(currentValue('D63'))==='CBVF'?(changes.NX_R_REGULATION==='EN81-20'?['229S3']:['258R1']):['710','720','730',...(changes.NX_R_REGULATION!=='EN81-20'&&String(currentValue('D64'))==='Front'&&/^CBV[1-6]$/.test(String(currentValue('D63')))?['760','770','780']:[])]):m.D65};if(nx[c])return nx[c];}if(!nexwayActive()){const obs=mrNY30Rule(changes.MR_OBSERVATION);if(obs){if(c==='D67')return m.D67.filter(x=>obs.round.test(x));if(c==='D68')return m.D68.filter(x=>obs.positions.includes(x));if(c==='D69'&&obs.mirrorBlocked)return ['Not supplied'];}}if(m[c])return m[c];if(c==='D29'||c==='D30')return [];if(/K36_(?:PIV|HBV|PIH_PID)/.test(f.name)){const extra= /PIV/.test(f.name)?mrNACodes('PIV',['A1010NA','A1020NA','A1030NA','A1040NA','A1010BA','A1020BA','A1030BA','A1040BA','C710N','C720N','C730N','C740N','C766N','C776N']):/HBV/.test(f.name)?mrNACodes('HBV',['A1010NA','A1010BA','A1410N','C710N','C720N','C730N','C711N','C721N','C731N']):MR_NA_INDICATORS;return [...new Set(['Not supplied',...raw,...extra,...(!nexwayActive()&&/K36_PIV/.test(f.name)?['PIV1-A1030N','PIV1-A1040N']:[])])].filter(v=>!/^PIV\d+-[A-Z]\d{3,4}H$/i.test(v));}return null;}
 function mrSpecialParams(){const v=c=>String(currentValue(c)??'');const norm=s=>/Colored SUS-HE/i.test(s)?'Colored SUS-HE':/Colored SUS-HL/i.test(s)?'Colored SUS-HL':/SUS-HE/i.test(s)?'SUS-HE':/SUS-M/i.test(s)?'SUS-M':/SUS-HL/i.test(s)?'SUS-HL':/Painted/i.test(s)?'Painted':/PPS|P\.P\.S\./i.test(s)?'P.P.S.':s;const wall=norm(v('D47'));const hand=v('D67').match(/YH-\d+[A-Z]+/)?.[0],loc=v('D68');const h=!hand?'Without':hand+' '+(/3 walls|rear &/i.test(loc)?'three sides':/side wall/i.test(loc)?'both side walls':'rear wall');const mir=v('D69').match(/YZ-5[235][A-Z]+/)?.[0];const flooring=v('D59');const floorType=/vinyl|PVC/i.test(flooring)?'TILE(2t)':/Aluminum checked plate/i.test(flooring)?'AL(3t)':'SPECIAL by local';const floorThickness=floorType==='TILE(2t)'?2:floorType==='AL(3t)'?3:/Special flooring/i.test(flooring)?Number(changes.SPECIAL_FLOOR_MM||25):Number(flooring.match(/(\d+(?:\.\d+)?)\s*mm/i)?.[1]||2);
 return {capacity:capacityKg(),speed:+v('D15'),travel:+v('D39'),aa:+v('D29'),bb:+v('D30'),jj:+v('D32'),hl:+v('D31'),hh:+v('D33'),entrance:v('D20'),cwt:/Rear/i.test(v('D22'))?'Rear':'Side',door:v('D14'),safety:/^(?:Yes|Có cung cấp|Provided)/i.test(v('D23')),fire:v('D83'),ceiling:v('D45'),wall:wall==='P.P.S.'?'P.P.S. (0.8t)':wall+(wall==='SUS-HL'?'(1.0t)':'(1.2t)'),front:norm(v('D56')),transom:norm(v('D53')),carDoor:norm(v('D50')),cop:v('D64')==='Side'?'CBxx-Nxxx':/^(740|750)$/.test(v('D65'))?'CBxx-Dxxx':'CBxx-Cxxx',aux:mrNASelected('MR_NA_AUX_COP')||String(changes.AUX_COP)==='1'?'With(same as Main C.O.P.)':'Without',auxCount:window.SPEC_AUX_COP.count('MR',currentValue,changes),observation:mrSpecialActive()&&!nexwayActive()?String(changes.MR_OBSERVATION||'No'):'No',handrail:h,mirror:mir?mir+(mir==='YZ-55SN'?' mirror wall':' full set'):'Without',exit:/^(?:Not supplied|No|Không)/i.test(v('D70'))?'No':'Yes',floorType,floorThickness,floorWeight:+v('D60'),decoration:+v('D61'),regulation:nexwayActive()?'EN81-1':'MELCO STD.',bracketSpan:2500,balustrade:'700mm',stops:+v('D16')};}
+// NEXIEZ-MR Mitsubishi Electric Standard catalogue geometry (user-supplied table).
+// These are complete capacity / door type / JJ / AA x BB combinations; Alpha
+// availability, speed, CWT layout and Technical Study limits remain separate.
+const MR_CATALOG_GEOMETRY=[
+ [450,'CO',800,1400,850],
+ [550,'CO',800,1400,1030],
+ [600,'CO',800,1400,1100],
+ [700,'CO',800,1400,1250],
+ [750,'CO',800,1400,1350],
+ [900,'CO',900,1600,1350],
+ [1000,'CO',900,1600,1500],
+ [1000,'CO',1000,1800,1300],
+ [1000,'2S',900,1100,2100],
+ [1150,'CO',1000,1800,1500],
+ [1150,'CO',1100,2000,1350],
+ [1350,'CO',1000,1800,1700],
+ [1350,'CO',1100,2000,1550],
+ [1600,'CO',1100,2100,1600],
+ [1600,'2S',1200,1400,2400]
+];
+function mrCatalogueGeometryDifferences(p){
+ if(![p.capacity,p.aa,p.bb,p.jj].every(v=>Number.isInteger(v)&&v>0)||!['CO','2S'].includes(p.door))return null;
+ const rows=MR_CATALOG_GEOMETRY.filter(r=>r[0]===p.capacity);
+ if(!rows.length)return null;
+ const differences=rows.map(([,door,jj,aa,bb])=>({
+  car:aa!==p.aa||bb!==p.bb,type:door!==p.door,size:jj!==p.jj
+ }));
+ // Compare against ONE coherent catalogue combination. If several alternatives
+ // are equally close, prefer matching the cabin, then the door type.
+ const score=d=>Number(d.car)+Number(d.type)+Number(d.size);
+ differences.sort((a,b)=>score(a)-score(b)||Number(a.car)-Number(b.car)||Number(a.type)-Number(b.type));
+ const best=differences[0];
+ return [best.type?'Door type':'',best.size?'Door size':'',best.car?'Car size':''].filter(Boolean);
+}
+let mrCatalogueStudyKey='',mrCatalogueStudyValue='';
+function mrCatalogueNonStandard(){
+ if($('model').value!=='MR'||nexwayActive())return '';
+ const geometry={capacity:capacityKg(),door:String(currentValue('D14')),jj:Number(currentValue('D32')),aa:Number(currentValue('D29')),bb:Number(currentValue('D30'))};
+ const diff=mrCatalogueGeometryDifferences(geometry);
+ if(!diff)return '';
+ if(!diff.length)return 'No';
+ if(!mrSpecialActive())return '';
+ // Only a direct, successful 1830 calculation qualifies. A sketch/preview,
+ // Alpha exception or TI-only fallback must not be called verified Non-Standard.
+ const p=mrSpecialParams(),key=JSON.stringify(p);
+ if(key===mrCatalogueStudyKey)return mrCatalogueStudyValue;
+ mrCatalogueStudyKey=key;mrCatalogueStudyValue='';
+ if(!mrSpecialResult()?.ok)return '';
+ const direct=MRStudy.calculate(p);
+ if(direct?.ok&&!direct.specialSize)mrCatalogueStudyValue=diff.join('\n');
+ return mrCatalogueStudyValue;
+}
 function mrExactAlpha(p){
  // Match the whole geometry, never nearest P. Special fire/counterweight safety must use 1830.
  if(p.safety||p.entrance!=='1D-1G'||p.hh!==2100||!['Not supplied','GHCL E30','EN81-58(II) E120','EN81-58(II)'].includes(p.fire))return null;
