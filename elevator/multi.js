@@ -77,7 +77,7 @@ window.addEventListener('message',async e=>{
 function createFrame(name,frameModel){
  const frame=make('iframe');frame.title=name;frame.hidden=true;
  const ready=new Promise(resolve=>frame.addEventListener('load',resolve,{once:true}));
- frame.src='spec.html?v=R174279&model='+(['NX','NXR'].includes(frameModel)?frameModel+'&nexway=1':frameModel);document.querySelector('main').append(frame);
+ frame.src='spec.html?v=R174285&model='+(['NX','NXR'].includes(frameModel)?frameModel+'&nexway=1':frameModel);document.querySelector('main').append(frame);
  return {name,model:frameModel,frame,ready,nonAlpha:['NX','NXR'].includes(frameModel),location:{text:""},commercial:{},hoistwayPartition:false,ownerFlooring:false};
 }
 function add(){
@@ -180,6 +180,7 @@ function featureIdentity(f,car){
 // Alpha MR uses proxy dropdowns; map them to the same workbook fields as Non Alpha.
 const mrSummaryProxy={ 'ui:mr-capacity-group':['D13','K5_Capacity'], 'ui:mr-door-choice':['D14','K7_DoorType'], 'ui:mr-cwt-choice':['D22','K14_CWTLocation'], 'ui:mr-aa-choice':['D29','K17_CarW'], 'ui:mr-bb-choice':['D30','K17_CarD'], 'ui:mr-jj-choice':['D32','K18_CarJJ'] };
 function rowIdentity(f,car,section){
+ if(/^SUMMARY_(?:DOAS(?:_SCOPE|_CASE|_COP)?|HSP_(?:MAIN|OTHER|TOP)(?:_QTY)?)$/.test(f.key))return 'field:'+f.key;
  if(section==='IV'&&f.semantic&&(/TopFloor/.test(f.semantic)||/^common:HallCombined/.test(f.semantic)))return 'field:'+f.semantic;
  if(f.semantic==='common:BN1-HC')return 'field:common:BN1-HC';
  const proxy=!mrL(car)&&['I','II'].includes(section)?mrSummaryProxy[f.key]:null;
@@ -310,7 +311,7 @@ async function writeGroupMode(members,value){
 async function sharedFields(car){
  return (await request(car,'fields',{section:'V',group:'all'})).filter(f=>f.sharedCode);
 }
-const bankFeatureCode=code=>/^(?:OEPS(?:-A|-M|-SA)?|MFP)$/.test(String(code||''));
+const bankFeatureCode=code=>/^(?:OEPS(?:-A|-M|-SA)?|MFP|DOAS)$/.test(String(code||''));
 async function syncBankFeatures(members,override=null){
  const lists=await Promise.all(members.map(sharedFields));
  const codes=new Set(lists.flatMap(list=>list.filter(f=>bankFeatureCode(f.sharedCode)).map(f=>f.sharedCode)));
@@ -386,7 +387,8 @@ async function bankUpdate(primary,members,apply,options={}){
 }
 async function editFeature(car,f,payload){
  if(car.group?.every(nonAlpha)&&f.semantic==='common:regulation'&&normalizeRegulation(payload.value)!==car.regulation)throw Error('Tách nhóm trước khi đổi Regulation.');
- if(payload.key===speed(car)){
+ if(car.group&&['SUMMARY_DOAS_SCOPE','SUMMARY_DOAS_CASE'].includes(payload.key)){for(const member of car.group)await request(member,'set',payload);
+ }else if(payload.key===speed(car)){
   await setBankSpeed(car,payload.value);
  }else if(car.group?.mode==='2C-2BC'&&f.pivKey===payload.key){
   await bankUpdate(car,car.group,()=>request(car,'set',payload),{piv:true,features:false});
@@ -620,6 +622,7 @@ function hallSummaryPlacement(f){
  if(/^common:EntranceTransom/.test(code))return row(4,'Đố cửa tầng · Vật liệu / Transom finish');
  if(/^common:JambDepth/.test(code))return row(3,'Khung cửa tầng · JD (mm)');
  if(/^common:TransomHeight/.test(code))return row(5,'Đố cửa tầng · MH (mm)');
+ if(/^common:HSP/.test(code))return row(code.endsWith(':qty')?23.6:23.5,code.endsWith(':qty')?'Số lượng HSP':'HSP (DOAS)');
  if(/^common:HallCombinedHBV/.test(code))return row(22,'Nút gọi tầng (HBV) / Hall buttons');
  if(/^common:HallCombinedPIH/.test(code))return row(24,'Hiển thị tầng (PIH/PID/PIE)');
  if(/^common:HallCombinedLantern/.test(code))return row(26,'Đèn báo tầng / Hall lantern');
@@ -647,8 +650,9 @@ function drawSection(section,cache,matrix,from,to,view){
   const row=cache.map((list,i)=>list.find(x=>rowIdentity(x,cars[i],section)===id));
   if(!row.slice(from,to).some(Boolean))continue;
   // Redundant feature rows: Summary display only, including search.
+  if(section==='III'&&/Bảng điều khiển.*Car operation panel.*Car button.*COP model/i.test(f.title||''))continue;
   if(section==='V'&&row.filter(Boolean).every(item=>/^(?:HID-S|PIE|PIH-D|PIM-C|PIW-D|CID-S|1D-2G|CLTS|D69|DDOP|SNCD)(?:\s*·|\s*$)/i.test(String(item.title||''))))continue;
-  if(section==='V'&&!terms.length&&hideSummaryFeature(row))continue;
+  if(section==='V'&&!terms.length&&hideSummaryFeature(row)&&!row.some(f=>f?.doasConflict))continue;
   if(el('diff').checked&&new Set(row.map((x,i)=>x?.key===control(cars[i])&&cars[i].group?groupLabel(cars[i]):x?.value)).size<2)continue;
   if(!matchesSummarySearch(row,f,section,owner,terms))continue;
   const group=section==='IV'?hallSummaryGroups[hallSummaryPlacement(f).group]:['II','III','V'].includes(section)?f.group:sections[section];
@@ -793,7 +797,7 @@ function drawSection(section,cache,matrix,from,to,view){
      const box=make('input');box.type='checkbox';box.style.cssText='width:16px!important;height:16px!important;min-width:16px!important;min-height:16px!important;max-width:16px!important;max-height:16px!important;padding:0!important';box.checked=item.value==='1';box.setAttribute('aria-label',car.name+' · '+displayTitle);box.title=box.checked?'Hố thông':('Hố đơn — AH/BH giảm ồn '+(car.model==='NXR'?'GS5R3 / GR-C6503':'GS52'));box.onchange=async()=>{const main=document.querySelector('main');main.inert=true;try{await request(car,'set',{section:'II',key:item.key,value:box.checked?'1':'0'});status(car.name+' · Đã đổi loại hố thang; AH/BH được cập nhật.')}catch(e){status(e.message)}finally{await refresh();main.inert=false}};cell.append(box);return;
     }
     const input=make(item.options?'select':'input');
-    if(item.key==='D11'){input.type='number';input.min='1';input.step='1'}
+    if(item.key==='D11'||/^SUMMARY_HSP_.*_QTY$/.test(item.key)){input.type='number';input.min='1';input.step='1'}
     if(item.key==='MAIN_FLOOR_NAME'){input.maxLength=16;input.placeholder='1F, G, L1';input.style.width='104px';input.title='Thường trên cốt ±0.000, cao hơn mặt đường; tầng đặt điện thoại ITP, hộp FER…';}
     if(item.options){for(const [value,label] of item.options){if(partner&&parseInt(value,10)<partner.length)continue;input.add(new Option(section==='V'&&el('no-feature-description').checked&&item.options.length===2&&item.options.every(o=>['0','1'].includes(o[0]))?(value==='1'?(el('only-vi').checked?'Cung cấp (Provide)':'Cung cấp'):(el('only-vi').checked?'Không cung cấp (Not provide)':'Không cung cấp')):item.key===control(car)?displayMode(value):label,value));}
      if(!item.options.some(o=>o[0]===item.value))input.add(new Option(sigmaControlLabel(item.value),item.value));}
@@ -802,6 +806,7 @@ function drawSection(section,cache,matrix,from,to,view){
      try{if(partner)await selectGroupMode(car,input.value);else await editFeature(car,item,{key:item.key,value:input.value,section,featureGroup:item.featureTable||el('featureGroup').value});status(car.name+' ✓')}
      catch(e){status(e.message)}finally{await refresh(state);main.inert=false}
     };cell.append(input);
+    if(item.doasConflict){const note=make('small','Không sử dụng chung với DOAS (Case đã chọn)');note.style.cssText='display:block;color:#b42318;font-size:11px';cell.append(note);}
     if(section==='I'&&item.doorDirection&&String(item.value).toUpperCase()==='2S'){
      const select=make('select');select.setAttribute('aria-label',car.name+' · Hướng mở cửa 2S');select.dataset.fieldKey='DOOR_2S_DIRECTION';select.dataset.carIndex=String(from+j);
      for(const [v,l] of [['L','Mở lùa về trái (Tham khảo mô phỏng II)'],['R','Mở lùa về phải (Tham khảo mô phỏng II)']])select.add(new Option(l,v));select.value=item.doorDirection;select.disabled=Boolean(item.directionLocked);

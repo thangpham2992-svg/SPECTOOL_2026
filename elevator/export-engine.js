@@ -1405,7 +1405,7 @@ window.SPEC_CWT_DIRECTION=Object.freeze({
  // R70: emphasize material and catalogue identifiers in the final workbook.
  // Preserve the original run text, font, language colour and italics.
  const exportCodePattern=()=>{
-   const codes=new Set(['SUS430','SUS430J1L','SUS304','430J1L','SUS-HL','SUS-M','SUS-HE','PPS','N700','L700','S00','S200','S300','N120','N130','N140','N300','N300S','L200','L200S','L210','L210S','L310','L400','L410','FEVN10','CL1','CL2','DL5','DL6','DL7','BN1','FL1','DS1','DSJ1','GHCL','E30','E120','CBH','CBVF','NSCR-H','SDE','SR','ITV','PIDM','PIDO','PIDT','CFO-A','CLO-A']);
+   const codes=new Set(['SUS430','SUS430J1L','SUS304','430J1L','SUS-HL','SUS-M','SUS-HE','PPS','N700','L700','S00','S200','S300','N120','N130','N140','N300','N300S','L200','L200S','L210','L210S','L310','L400','L410','FEVN10','CL1','CL2','DL5','DL6','DL7','BN1','FL1','DS1','DSJ1','GHCL','E30','E120','CBH','CBVF','NSCR-H','SDE','SR','ITV','PIDM','PIDO','PIDT','CFO-A','CLO-A','BMS-GW','DOAS','DOAS-S','ELSCA','OBU']);
    for(const model of ['MR','MRL'])for(const f of window.SPEC_RULES?.[model]?.features||[])if(/^[A-Z0-9-]+$/.test(f.code))codes.add(f.code);
    for(const key of Object.keys(window.SPEC_V52_FEATURES?.catalog||{}))if(/^[A-Z0-9-]+$/.test(key))codes.add(key);
    const literal=[...codes].sort((a,b)=>b.length-a.length).map(v=>v.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')).join('|');

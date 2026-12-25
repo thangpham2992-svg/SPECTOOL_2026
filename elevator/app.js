@@ -182,6 +182,58 @@ function workbookEngineData(){
  return db;
 }
 function bsoAllowed(){return /(?:^|[-Σ])(?:S)?AI-?(?:22|2200C)$/i.test(String(currentValue($('model').value==='MRL'?'D22':'D21')).trim());}
+// Summary: one destination-allocation switch; migrate the legacy DOAS-S selection.
+const SUMMARY_ADVANCED_FEATURES=[
+ {code:'BMS-GW',cell:'SUMMARY_BMS_OBU',table:'TblFeature_Emergency',vi:'Tiếp điểm tín hiệu trạng thái thang - BMS-GW dùng OBU',en:'Building Management System - GateWay using OBU - BMS-GW',viDesc:'Cung cấp tín hiệu trạng thái thang cho hệ thống quản lý tòa nhà qua OBU.',enDesc:'Elevator status signals are supplied to the building management system using OBU.'},
+ {code:'DOAS',cell:'SUMMARY_DOAS',table:'TblFeature_Traffic',vi:'Điều khiển điểm đến (DOAS)',en:'Destination Oriented Allocation System - DOAS',viDesc:'Hành khách đăng ký tầng đến tại sảnh; hệ thống phân bổ thang phục vụ theo tầng đến.',enDesc:'Passengers register their destination floor at the hall; the system assigns an elevator according to the destination.'},
+ {code:'ELSCA',cell:'SUMMARY_ELSCA',table:'TblFeature_Traffic',vi:'Hệ thống thang máy kết hợp hệ thống an ninh (ELSCA dùng OBU [Case D2])',en:'Elevator Integrated with Security System - ELSCA using OBU [Case D2]',viDesc:'Hộp điều khiển ngoài sảnh tích hợp kiểm soát vào ra tại tất cả các tầng kết hợp.',enDesc:'HOP with C/R at all floors.',suggestion:'Case D2 – xác nhận cấu hình OBU và HOP theo tài liệu đặt hàng.'}
+];
+function summaryAdvancedActive(){return window.parent!==window&&nonAlphaActive();}
+function summaryAdvancedAllowed(code,operation){
+ // Production Lead Time: destination allocation is available with AI-2200C, not AI22.
+ return code!=='DOAS'||/^[3-8]C[- ]*(?:Σ|∑|S)?AI[- ]?2200C$/i.test(String(operation||'').trim());
+}
+const DOAS_CASES=['None','C','D1','D2','E','F1','F2','G'];
+function doasScope(){return changes.SUMMARY_DOAS_SCOPE==='ALL'?'ALL':'MAIN';}
+function doasCase(){const selected=changes.SUMMARY_DOAS_CASE;return DOAS_CASES.includes(selected)&&selected!=='None'?selected:(featureIsSelected({cell:'SUMMARY_ELSCA',apply:0})?'D2':'None');}
+function doasActive(){return summaryAdvancedActive()&&featureIsSelected({cell:'SUMMARY_DOAS',apply:0});}
+function doasBlocked(code){
+ if(!doasActive())return false;
+ code=String(code||'').trim().toUpperCase();
+ if(doasScope()==='ALL'&&code==='ABP')return true;
+ if(doasCase()==='None')return false;
+ if('BSO HDFR IUP TFS HID AILI TCP FCC-A FSAT STH AS UPS FHC-P HE-B DKO-TB FFS'.split(' ').includes(code))return true;
+ return (doasScope()==='ALL'&&code==='ABP')||(!hallLanternSelected()&&['AECH','AIL','FHL'].includes(code));
+}
+function doasCheckIssues(){
+ const rows=sourceFeatureRows();
+ if(!doasActive())return [];
+ const issues=[];
+ if(!summaryAdvancedAllowed('DOAS',currentValue($('model').value==='MR'?'D21':'D22')))issues.push({id:'DOAS!Control',cell:'SUMMARY_DOAS',message:'DOAS yêu cầu hệ điều khiển nhóm AI-2200C.'});
+ for(const f of rows){
+  const code=window.SPEC_V52_FEATURES?.canonical(f.code)||f.code;
+  if(doasBlocked(code)&&featureIsSelected(f))issues.push({id:'DOAS!'+f.cell,cell:f.cell,message:code+' không sử dụng được với DOAS – Case '+doasCase()+(doasScope()==='ALL'?' / All floors':' / Main floor only')+'. Vui lòng bỏ chọn.'});
+ }
+ return issues;
+}
+function summaryAdvancedFeatureRows(rows){
+ if(!summaryAdvancedActive())return rows;
+ const result=rows.slice(),operation=currentValue($('model').value==='MR'?'D21':'D22');
+ // Canonical key independent from source-sheet addresses across MR/MRL/NEXWAY.
+ const legacy=result.filter(f=>['DOAS','DOAS-S'].includes(f.code));
+ if(!Object.hasOwn(changes,'SUMMARY_DOAS'))changes.SUMMARY_DOAS=legacy.some(featureIsSelected)?'1':'0';
+ for(const f of legacy)if(f.cell!=='SUMMARY_DOAS'){changes[f.cell]='0';featureTouched.delete(f.cell);}
+ for(let i=result.length-1;i>=0;i--)if(['DOAS','DOAS-S'].includes(result[i].code))result.splice(i,1);
+ for(const def of SUMMARY_ADVANCED_FEATURES){
+  const i=result.findIndex(f=>f.code===def.code);
+  const old=i>=0?result[i]:null;
+  if(old&&old.cell!==def.cell&&!Object.hasOwn(changes,def.cell))changes[def.cell]=featureIsSelected(old)?'1':'0';
+  const row={...(old||{}),...def,cell:def.cell,apply:old?.apply??0,virtual:old?.virtual??!old,option:'A',summaryAdvanced:true};
+  if(i>=0)result[i]=row;else result.push(row);
+  if(def.code==='ELSCA'&&featureIsSelected(row)&&(!changes.SUMMARY_DOAS_CASE||changes.SUMMARY_DOAS_CASE==='None'))changes.SUMMARY_DOAS_CASE='D2';
+ }
+ return result;
+}
 function sourceFeatureRows(){
  if($('model').value!=='MRL'&&Object.hasOwn(changes,'MR_NA_FEATURE_22'))changes.MR_NA_FEATURE_22='0';
  const db=workbookEngineData();if(!db)return (xrules().features||[]).map(f=>f.code==='EDM'?{...f,apply:0}:f).filter(f=>{if($('model').value!=='MRL'&&String(f.code||'').trim().toUpperCase()==='SETS-L'){changes[f.cell]='0';return false;}return true;});
@@ -273,7 +325,7 @@ function sourceFeatureRows(){
    vi:'Cáp động cấp nguồn cho điều hòa cabin, nằm bên trong giếng thang (hố thang máy).',
    en:'Power supply traveling cable for the elevator car air conditioner, inside the hoistway.',suggestion:'Requires ITV'});
  }
- return (fromSource.length?fromSource:xrules().features||[]).map(f=>f.code==='EDM'?{...f,apply:0}:f).filter(f=>{
+ return summaryAdvancedFeatureRows((fromSource.length?fromSource:xrules().features||[]).map(f=>f.code==='EDM'?{...f,apply:0}:f).filter(f=>{
   const code=String(f.code||'').trim().toUpperCase();
   if(code==='HCL'&&nonAlphaActive())f.table='TblFeature_Operation';
   if(code==='EBOPS')return ebopsAllowed;
@@ -281,7 +333,7 @@ function sourceFeatureRows(){
   if(code==='SETS-L'&&$('model').value!=='MRL'){changes[f.cell]='0';return false;}
   if(nexwayActive()&&mrNAFeatureRule(code,currentValue('D21'))==='X'){changes[f.cell]='0';featureTouched.delete(f.cell);return false;}
   return !['MBSS','MBS3'].includes(code);
- });
+ }));
 }
 const lockedNames=new Set(['K7_DoorType','K17_CarW','K17_CarD','K18_CarJJ']);
 // MRL: K18_CarJJ is selectable; the capacity row gives a default, not a fixed value.
@@ -1025,7 +1077,8 @@ function ensureFreeFeatureDefaults(features){
  const db=workbookEngineData();
  for(const f of features){
   const code=v52.canonical(f.code),legacyStatus=v52.status(model,code,ctl,db),mrRule=mrSpecialActive()?mrNAFeatureRule(code,ctl):null,status=nexwayActive()&&mrRule!==null?mrRule:mrSpecialActive()?(mrRule==='X'&&['A','S'].includes(legacyStatus)&&code!=='HMS'?legacyStatus:mrRule||'A'):nonAlphaActive()&&['AECC','AECH','AIL'].includes(code)?'A':legacyStatus;
-  if(code==='EBOPS')continue;
+  if(code==='EBOPS'||f.summaryAdvanced)continue;
+  if(doasBlocked(code))continue;
   if(mrSpecialActive()&&MR_NA_GROUP_FEATURES.has(code)){
    // Only these MR Non Alpha defaults are overridden; optional features remain user-editable.
    const groupStatus=mrNAFeatureRule(code,ctl);
@@ -1161,16 +1214,18 @@ function renderFeatures(){
     // disabled checkbox that the user cannot untick.
     changes[f.cell]='0';featureTouched.delete(f.cell);chk.checked=false;
   }
+  if(f.summaryAdvanced){dynamicOption=f.option;disabled=f.option==='X';if(disabled)line.title='DOAS yêu cầu nhóm AI-2200C.';}
   if(fCode==='ITP'&&itpGroupOptions()){disabled=false;dynamicOption='A';}
   if(fCode==='EBOPS'||fCode==='BSO'){disabled=false;dynamicOption='A';}
   if(fCode==='FHL'&&($('model').value==='MRL'||mrSpecialActive())){const provided=hallLanternSelected();chk.checked=provided;disabled=true;dynamicOption=provided?'S':'X';line.title=provided?'Standard – tự động theo Hall Lantern':'Chọn Hall Lantern để cung cấp FHL';}
+  if(doasBlocked(fCode)){line.title='Không sử dụng được với DOAS – Case '+doasCase();disabled=!chk.checked;}
   const mrGroupStandard=mrSpecialActive()&&MR_NA_GROUP_FEATURES.has(fCode)&&mrNAGroupFeatureStatus(fCode,currentValue('D21'))==='S';
-  chk.disabled=disabled||mrGroupStandard;if(mrGroupStandard)line.title='Standard';if(chk.checked&&!disabled)line.classList.add('feature-line-selected');if(disabled)line.classList.add('x');chk.onchange=()=>{
+  chk.disabled=(disabled||mrGroupStandard)&&!(doasBlocked(fCode)&&chk.checked);if(mrGroupStandard)line.title='Standard';if(chk.checked&&!disabled)line.classList.add('feature-line-selected');if(disabled)line.classList.add('x');chk.onchange=()=>{
    const code=window.SPEC_V52_FEATURES?.canonical(f.code)||f.code;
    if($('model').value==='MRL'&&code==='FHL'&&!chk.checked&&window.SPEC_HALL_LANTERN?.any(changes)){
      chk.checked=true;changes[f.cell]='1';status('FHL phải đi kèm Hall Lantern đã chọn / FHL is required while lanterns are selected.');return;
    }
-   featureTouched.add(f.cell);changes[f.cell]=chk.checked?'1':'0';if(specialActive()&&chk.checked&&['MELD','MELDH'].includes(code)){for(const other of features.filter(z=>['MELD','MELDH'].includes(z.code)&&z.code!==code))changes[other.cell]='0';renderFeatures();}if(combined){featureTouched.add(light.cell);changes[light.cell]=changes[f.cell];chk.indeterminate=false;}line.classList.toggle('feature-line-selected',chk.checked);
+   featureTouched.add(f.cell);changes[f.cell]=chk.checked?'1':'0';if(code==='ELSCA'&&chk.checked&&!changes.SUMMARY_DOAS_CASE)changes.SUMMARY_DOAS_CASE='D2';if(specialActive()&&chk.checked&&['MELD','MELDH'].includes(code)){for(const other of features.filter(z=>['MELD','MELDH'].includes(z.code)&&z.code!==code))changes[other.cell]='0';renderFeatures();}if(combined){featureTouched.add(light.cell);changes[light.cell]=changes[f.cell];chk.indeterminate=false;}line.classList.toggle('feature-line-selected',chk.checked);
    if(code==='HE-B'&&chk.checked){
      const active=c=>sourceFeatureRows().some(f=> (window.SPEC_V52_FEATURES?.canonical(f.code)||f.code)===c&&featureIsSelected(f));
      const missing=['DKO-TB','EXCL'].filter(c=>!active(c));
@@ -4272,7 +4327,7 @@ async function exportFinalExcel(){
 // R107: optional read-only graphics. Only loaded on explicit preview or single MRL PDF export.
 // Renderer compatibility is based on its public API, not exact release equality.
 // A newer compatible engine may be served during a GitHub Pages deployment.
-const DESIGN_ENGINE_REVISION='R174279';
+const DESIGN_ENGINE_REVISION='R174285';
 const DESIGN_ENGINE_API=1;
 let designPreviewLoading;
 function loadDesignPreview(){

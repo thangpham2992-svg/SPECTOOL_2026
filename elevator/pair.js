@@ -180,7 +180,7 @@ function mrHallReportRows(source){
   key:'MR Hall indicators & buttons::'+floor+'::'+device,mrHallFloor:floor,mrHallDevice:device,
   value:value||null,englishParts:[],upper:false,lower:false,heading:false,preamble:false
  }));
- return [...source.slice(0,start+1),...prefix,...fireRows,...rows,...source.slice(finish)];
+ return [...source.slice(0,start+1),...prefix,...fireRows,...rows,...section.filter(r=>/^doas-hsp-/.test(r.key||'')),...source.slice(finish)];
 }
 // A combined indicator/button (PIV) and separate call button (HBV) occupy
 // the same primary call-device row when they are alternatives in each car.
