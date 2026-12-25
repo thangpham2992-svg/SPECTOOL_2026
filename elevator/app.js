@@ -188,7 +188,7 @@ const SUMMARY_ADVANCED_FEATURES=[
  {code:'DOAS',cell:'SUMMARY_DOAS',table:'TblFeature_Traffic',vi:'Điều khiển điểm đến (DOAS)',en:'Destination Oriented Allocation System - DOAS',viDesc:'Hành khách đăng ký tầng đến tại sảnh; hệ thống phân bổ thang phục vụ theo tầng đến.',enDesc:'Passengers register their destination floor at the hall; the system assigns an elevator according to the destination.'},
  {code:'ELSCA',cell:'SUMMARY_ELSCA',table:'TblFeature_Traffic',vi:'Hệ thống thang máy kết hợp hệ thống an ninh (ELSCA dùng OBU [Case D2])',en:'Elevator Integrated with Security System - ELSCA using OBU [Case D2]',viDesc:'Hộp điều khiển ngoài sảnh tích hợp kiểm soát vào ra tại tất cả các tầng kết hợp.',enDesc:'HOP with C/R at all floors.',suggestion:'Case D2 – xác nhận cấu hình OBU và HOP theo tài liệu đặt hàng.'}
 ];
-function summaryAdvancedActive(){return window.parent!==window&&nonAlphaActive();}
+function summaryAdvancedActive(){return nonAlphaActive()&&(window.parent!==window||(!nexwayActive()&&['MR','MRL'].includes($('model').value)));}
 function summaryAdvancedAllowed(code,operation){
  // Production Lead Time: destination allocation is available with AI-2200C, not AI22.
  return code!=='DOAS'||/^[3-8]C[- ]*(?:Σ|∑|S)?AI[- ]?2200C$/i.test(String(operation||'').trim());
@@ -1260,10 +1260,19 @@ function renderFeatures(){
      if(code==='ITP'&&!chk.checked)delete changes[itpCell()];renderFeatures();
    }
    if(specialActive()){specialRefresh(true);refreshMRLDecorationMaximum();}
-   if(mrSpecialActive()){if(code==='DOAS')renderFeatures();mrSpecialRefresh(true);}
+   if(mrSpecialActive()){mrSpecialRefresh(true);}
+   if(['DOAS','ELSCA'].includes(code))renderFeatures();
    invalidateCheck();status('Đã cập nhật Feature / Feature updated. Vui lòng chạy lại Check Spec.');
   };
   let op=document.createElement('span');op.className='option';op.textContent=dynamicOption;let suggest=document.createElement('span');suggest.className='suggest';suggest.textContent=f.suggestion;line.append(addr,code,desc,chk,op,suggest);if(f.code==='ITP'&&chk.checked&&!chk.disabled)renderITPOptions(line);main.append(line);
+  if(window.parent===window&&fCode==='DOAS'&&chk.checked&&doasActive()){
+   const area=document.createElement('div');area.className='feature-itp-config';
+   const add=(title,key,opts,value)=>{const l=document.createElement('label'),sel=document.createElement('select');l.textContent=title;sel.dataset.cell=key;for(const [v,t] of opts)sel.add(new Option(t,v));sel.value=value;sel.onchange=()=>{changes[key]=sel.value;invalidateCheck();renderFeatures();};l.append(sel);area.append(l);};
+   const projected=[];doasFixtureFields('V',projected,'all');for(const f of projected)add(f.title,f.key,f.options,f.value);
+   const cop=document.createElement('label');cop.textContent='COP DOAS: '+doasCopModel();area.append(cop);
+   const fixtures=[];doasFixtureFields('IV',fixtures,'all');for(const f of fixtures){if(f.options)add(f.group+' – '+f.title,f.key,f.options,f.value);else{const l=document.createElement('label'),inp=document.createElement('input');l.textContent=f.group+' – '+f.title;inp.type='number';inp.min='1';inp.step='1';inp.value=f.value;inp.dataset.cell=f.key;inp.onchange=()=>{if(!/^[1-9]\d*$/.test(inp.value)){inp.value=changes[f.key]||2;return;}changes[f.key]=inp.value;invalidateCheck();};l.append(inp);area.append(l);}}
+   line.append(area);
+  }
   if(fCode==='BSO'&&chk.checked&&!chk.disabled){
    const area=document.createElement('div');area.className='feature-itp-config';
    const label=document.createElement('label');label.textContent='How many bank';
@@ -4327,7 +4336,7 @@ async function exportFinalExcel(){
 // R107: optional read-only graphics. Only loaded on explicit preview or single MRL PDF export.
 // Renderer compatibility is based on its public API, not exact release equality.
 // A newer compatible engine may be served during a GitHub Pages deployment.
-const DESIGN_ENGINE_REVISION='R174286';
+const DESIGN_ENGINE_REVISION='R174287';
 const DESIGN_ENGINE_API=1;
 let designPreviewLoading;
 function loadDesignPreview(){
