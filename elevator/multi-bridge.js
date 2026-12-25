@@ -3,33 +3,15 @@
 function summaryTechnicalInquiry(){
  const note=window.SPEC_AUX_COP.note($('model').value,currentValue);
  const lines=(...v)=>[...new Set(v.flatMap(x=>String(x||'').split(/\r?\n/)).map(x=>x.trim()).filter(Boolean))].join('\n');
- if(nexwayActive()){const result=mrSpecialResult(),base=nxCommercialSpecialSize(result),mass=result.auxCount?'Technical inquiry for COP weight ('+result.auxCount+' additional COP'+(result.mainCopMass?' × '+result.mainCopMass+' kg':'')+')':'';const tiNo=lines(base?.tiNo,note?.message,mass);return tiNo?{...(base||{}),tiNo,copOnly:base?.copOnly??true}:base;}
- if(!nonAlphaInquiryAllowed())return note?{tiNo:note.message,copOnly:true}:null;
- syncMRLFL1FireFeature();
- const messages=note?[note.message]:[];
- const base=mrSpecialActive()?mrCommercialSpecialSize(mrSpecialResult(),currentValue,specialSelectedFeature):null;
- if(base?.tiNo)messages.push(base.tiNo);
- if(specialActive()){
-  for(const item of specialCompatibility().pending){
-   if(/Technical inquiry for /i.test(item.message)||/^[A-Z0-9-]+: cần technical inquiry/i.test(item.message)||/2D-2G: xác nhận technical inquiry/i.test(item.message)||/NY-40C .*Technical Inquiry/i.test(item.message))messages.push(item.message);
-  }
-  if(specialCeiling()==='FL1'){
-   const r=specialResult(),decor=evaluateMRLDecoration();
-   if(r?.errors?.some(m=>/^FL1 ngoài phạm vi/i.test(m))||decor?.state==='unavailable'&&/FL1|CageMassCeiling|Ceiling mass missing|[Cc]eiling|loại trần/i.test(decor.reason||''))messages.push('Technical inquiry for FL1');
-  }
-  if(/^NY-40[A-E]$/.test(String(currentValue('D14')))){
-   const decor=evaluateMRLDecoration();
-   if(decor?.state==='unavailable'&&/NY-?40|observation/i.test(decor.reason||''))messages.push('Technical inquiry for '+currentValue('D14'));
-  }
- }else{
-  for(const f of sourceFeatureRows().filter(featureIsSelected)){
-   const code=window.SPEC_V52_FEATURES?.canonical(f.code)||f.code;
-   if(mrNAFeatureRule(code,String(currentValue('D21')))==='D')messages.push('Technical inquiry for '+code);
-  }
+ if(mrSpecialActive()){
+  const r=mrSpecialResult(),base=nexwayActive()?nxCommercialSpecialSize(r):mrCommercialSpecialSize(r,currentValue,specialSelectedFeature);
+  const tiNo=lines(...sharedMRInquiryNotes(r).filter(n=>n.cell!=='EBOPS').map(n=>n.message));
+  return tiNo||base?{...(base||{}),tiNo,copOnly:base?.copOnly??true}:null;
  }
- if(specialActive()&&specialSelectedFeature('FE-C30'))messages.push('Technical inquiry for FE-C30');
- const tiNo=lines(...messages);
- return tiNo||base?{...(base||{}),tiNo,copOnly:base?.copOnly??true}:null;
+ if(!specialActive())return note?{tiNo:note.message,copOnly:true}:null;
+ syncMRLFL1FireFeature();
+ const tiNo=lines(...sharedMRLInquiryNotes(specialResult(),specialCompatibility(),evaluateMRLDecoration()).filter(n=>n.cell!=='EBOPS').map(n=>n.message));
+ return tiNo?{tiNo,copOnly:true}:null;
 }
 // Summary uses the same model-specific Use choices and change handler as the single form.
 function ensureSummaryBedOption(input,field){

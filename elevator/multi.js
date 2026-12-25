@@ -15,14 +15,18 @@ function alphaPackageValue(car){
 }
 function autoCommercial(car,key){return key==='tiNo'?mergeCommercial(mergeCommercial(car.specialSize?.tiNo||'',mixedGroupInquiry(car)),car.ebopsNote||''):key==='specialPrice'?car.specialSize?.specialPrice||'':key==='nonStandard'?car.nonStandard||'':'';}
 function mergeCommercial(manual,automatic){const value=String(manual??'');if(!automatic)return value;return [...new Set([value,automatic].flatMap(x=>String(x||'').split(/\r?\n/)).map(x=>x.trim()).filter(Boolean))].join('\n');}
-function nonStandardCommercial(manual,automatic){
- const value=String(manual??'');
- if(!automatic)return value;
- const actual=value.split(/\r?\n/).map(x=>x.trim()).filter(x=>x&&!/^No\.?$/i.test(x)).join('\n');
- // No is a fallback, never a competing value next to a real Non-Standard item.
- return automatic==='No'?(actual||'No'):mergeCommercial(actual,automatic);
+// No is a fallback for all three commercial rows, never a competing note.
+function commercialNoteValue(manual,automatic){
+ const actual=[manual,automatic].flatMap(x=>String(x??'').split(/\r?\n/)).map(x=>x.trim()).filter(x=>x&&!/^No\.?$/i.test(x));
+ return [...new Set(actual)].join('\n')||'No';
 }
-function commercialValues(car,includeAuto=true){return Object.fromEntries(commercialFields.map(([key])=>[key,key==='alphaPackage'?alphaPackageValue(car):key==='nonStandard'&&includeAuto?nonStandardCommercial(car.commercial?.[key],autoCommercial(car,key)):mergeCommercial(car.commercial?.[key],includeAuto?autoCommercial(car,key):'')]));}
+function commercialValues(car,includeAuto=true){return Object.fromEntries(commercialFields.map(([key])=>[key,key==='alphaPackage'?alphaPackageValue(car):commercialNoteValue(car.commercial?.[key],includeAuto?autoCommercial(car,key):'')]));}
+function commercialInputValue(car,key){
+ if(key==='alphaPackage')return alphaPackageValue(car);
+ const manual=commercialNoteValue(car.commercial?.[key],'');
+ const automatic=commercialNoteValue('',autoCommercial(car,key));
+ return manual!=='No'?manual:automatic==='No'?'No':'';
+}
 const featureDisclosure=new Map();
 async function readLeadTime(car){
  try{const r=await request(car,'leadTime');return Number.isFinite(r?.days)&&r.days>0?r:null;}catch(e){return null;}
@@ -77,7 +81,7 @@ window.addEventListener('message',async e=>{
 function createFrame(name,frameModel){
  const frame=make('iframe');frame.title=name;frame.hidden=true;
  const ready=new Promise(resolve=>frame.addEventListener('load',resolve,{once:true}));
- frame.src='spec.html?v=R174288&model='+(['NX','NXR'].includes(frameModel)?frameModel+'&nexway=1':frameModel);document.querySelector('main').append(frame);
+ frame.src='spec.html?v=R174289&model='+(['NX','NXR'].includes(frameModel)?frameModel+'&nexway=1':frameModel);document.querySelector('main').append(frame);
  return {name,model:frameModel,frame,ready,nonAlpha:['NX','NXR'].includes(frameModel),location:{text:""},commercial:{},hoistwayPartition:false,ownerFlooring:false};
 }
 function add(){
@@ -715,7 +719,7 @@ function drawSection(section,cache,matrix,from,to,view){
   const extra=summaryTableColumns(make('table'),view.length);extra.className='commercial-info-table';
   for(const [key,label] of commercialFields){
    const row=extra.insertRow();row.insertCell().textContent=label;
-   for(const car of view){const td=row.insertCell(),input=make('textarea');input.rows=1;input.value=key==='alphaPackage'?alphaPackageValue(car):key==='nonStandard'&&car.nonStandard&&car.nonStandard!=='No'?String(car.commercial?.[key]??'').split(/\r?\n/).filter(x=>!/^No\.?$/i.test(x.trim())).join('\n'):car.commercial?.[key]??'';if(key==='alphaPackage'){input.readOnly=true;input.title='Tự kiểm tra theo cấu hình và rule Alpha hiện có';}input.placeholder=key==='nonStandard'&&car.nonStandard==='No'?'No':'Nhập…';input.setAttribute('aria-label',label+' · '+car.name);input.dataset.commercialKey=key;input.oninput=()=>{(car.commercial??={})[key]=input.value};td.append(input);const automatic=autoCommercial(car,key);if(automatic&&!(key==='nonStandard'&&automatic==='No')){const note=make('small',automatic);note.style.cssText='display:block;color:#854b16;font-weight:700;white-space:pre-line;line-height:1.35;margin-top:3px';note.title=key==='nonStandard'?'Ngoài bảng kích thước Mitsubishi Electric Standard; Technical Study 1830 chạy được':mixedGroupInquiry(car)&&key==='tiNo'?'Technical inquiry for Group control Model':['NX','NXR'].includes(car.model)?'NEXWAY-S — Technical inquiry':car.specialSize?.reference?.source||'Technical Study 1830 — outside size range';td.append(note);}}
+   for(const car of view){const td=row.insertCell(),input=make('textarea');input.rows=1;input.value=commercialInputValue(car,key);if(key==='alphaPackage'){input.readOnly=true;input.title='Tự kiểm tra theo cấu hình và rule Alpha hiện có';}input.placeholder=key==='alphaPackage'?'':'Nhập…';input.setAttribute('aria-label',label+' · '+car.name);input.dataset.commercialKey=key;input.oninput=()=>{(car.commercial??={})[key]=input.value};input.onblur=()=>{if(key!=='alphaPackage'&&!input.value.trim()&&commercialNoteValue('',autoCommercial(car,key))==='No'){input.value='No';(car.commercial??={})[key]='No';}};td.append(input);const automatic=autoCommercial(car,key);if(automatic&&!/^No\.?$/i.test(automatic.trim())){const note=make('small',automatic);note.style.cssText='display:block;color:#854b16;font-weight:700;white-space:pre-line;line-height:1.35;margin-top:3px';note.title=key==='nonStandard'?'Ngoài bảng kích thước Mitsubishi Electric Standard; Technical Study 1830 chạy được':mixedGroupInquiry(car)&&key==='tiNo'?'Technical inquiry for Group control Model':['NX','NXR'].includes(car.model)?'NEXWAY-S — Technical inquiry':car.specialSize?.reference?.source||'Technical Study 1830 — outside size range';td.append(note);}}
   }matrix.append(extra);
  }
  const groupTable=summaryTableColumns(make('table'),view.length);
@@ -1485,7 +1489,7 @@ async function openSummaryDraft(file){
  const next=[];
  try{
   for(const c of d.cars){
-   const car=createFrame(c.name,c.input.values?.NEXWAY_R==='1'?'NXR':c.input.values?.NEXWAY_S==='1'?'NX':c.input.model);car.commercial=commercialValues(c);car.hoistwayPartition=c.hoistwayPartition===true;car.ownerFlooring=c.ownerFlooring===true;next.push(car);await request(car,'openDraft',c.input);
+   const car=createFrame(c.name,c.input.values?.NEXWAY_R==='1'?'NXR':c.input.values?.NEXWAY_S==='1'?'NX':c.input.model);car.commercial=commercialValues(c,false);car.hoistwayPartition=c.hoistwayPartition===true;car.ownerFlooring=c.ownerFlooring===true;next.push(car);await request(car,'openDraft',c.input);
    for(const [key,value] of d.project)await request(car,'set',{section:'P',key,value});
   }
   restoreLocations(next,d.cars);

@@ -5881,14 +5881,15 @@ async function styleHoistwayPartitionNote(zip,x){
    const value=c=>!c?'':c.getAttribute('t')==='s'?all(shared[+child(c,'v')?.textContent],'t').map(t=>t.textContent).join(''):all(c,'t').map(t=>t.textContent).join('');
    const cell=(row,col)=>Array.from(row.children).find(c=>c.getAttribute('r')===col+row.getAttribute('r'));
    const rows=all(x,'row').filter(row=>row.getAttribute('hidden')!=='1');
-   const labels=model==='MR'?{D39:'Hành trình',D41:'Đỉnh hố thang',D61:'Khối lượng trang trí',D45:'Trần phòng thang',D67:'Tay vịn',D65:'Bảng điều khiển',MR_NA_AUX_COP:'Bảng điều khiển cho người sử dụng xe lăn',MR_OBSERVATION:'Loại thang',D20:'Loại mở cửa',D12:'Vách phòng thang'}:{D64:'Tay vịn',D41:'Trần phòng thang',D14:'Vách phòng thang',D57:'Khối lượng trang trí',D60:'Bảng điều khiển',D62:'Bảng điều khiển cho người sử dụng xe lăn',D16:'Loại mở cửa'};
+   const labels=model==='MR'?{D39:'Hành trình',D40:'Chiều sâu Pit',D41:'Đỉnh hố thang',D29:'Kích thước phòng thang',D22:'Vị trí đối trọng',D34:'Kích thước hố thang',D61:'Khối lượng trang trí',D45:'Trần phòng thang',D67:'Tay vịn',D65:'Bảng điều khiển',MR_NA_AUX_COP:'Bảng điều khiển cho người sử dụng xe lăn',MR_OBSERVATION:'Loại thang',D20:'Loại mở cửa',D12:'Vách phòng thang'}:{D64:'Tay vịn',D36:'Chiều sâu Pit',D37:'Đỉnh hố thang',D41:'Trần phòng thang',D14:'Vách phòng thang',D57:'Khối lượng trang trí',D60:'Bảng điều khiển',D62:'Bảng điều khiển cho người sử dụng xe lăn',D16:'Loại mở cửa'};
    const found=new Map();
    for(const note of notes){
-     const code=note.cell==='FE_C30'?'FE-C30':note.message.match(/^(?:Technical inquiry for )?([A-Z][A-Z0-9-]+):?/i)?.[1];
+     const code=note.cell==='FE_C30'?'FE-C30':note.cell==='EBOPS'?'EBOPS':note.message.match(/^(?:Technical inquiry for )?([A-Z][A-Z0-9-]+):?/i)?.[1];
      const label=labels[note.cell];
      const row=label?rows.find(r=>value(cell(r,'A')).trim().startsWith(label)):rows.find(r=>code&&[value(cell(r,'A')),value(cell(r,'B'))].some(v=>new RegExp('(?:^|[^A-Z0-9-])'+code+'(?:$|[^A-Z0-9-])','i').test(v)));
-     if(!row)continue;
-     if(!found.has(row))found.set(row,new Set());found.get(row).add(note.message);
+     const target=row||rows.find(r=>value(cell(r,'A')).trim().startsWith('Điều khiển vận hành nhóm'));
+     if(!target)continue;
+     if(!found.has(target))found.set(target,new Set());found.get(target).add(note.message);
    }
    if(!found.size)return;
    const sp='xl/styles.xml',sty=parse(await zip.file(sp).async('string'));
