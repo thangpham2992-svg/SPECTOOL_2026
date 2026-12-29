@@ -154,6 +154,13 @@ function mrCatalogueGeometryDifferences(p){
  const best=differences[0];
  return [best.type?'Door type':'',best.size?'Door size':'',best.car?'Car size':''].filter(Boolean);
 }
+// Special Carsize applies to a non-catalogue cabin accepted via a sizing
+// exception, not to a direct 1830 calculation or an unsuccessful preview.
+function mrSpecialCarsize(p,r){
+ return p.cwt==='Side'&&!!r?.ok&&
+  !!mrCatalogueGeometryDifferences(p)?.includes('Car size')&&
+  !!(r.alphaSizeFallback||r.specialSize?.specialPrice==='Sketch type');
+}
 let mrCatalogueStudyKey='',mrCatalogueStudyValue='';
 function mrCatalogueNonStandard(){
  if($('model').value!=='MR'||nexwayActive())return '';
@@ -167,7 +174,9 @@ function mrCatalogueNonStandard(){
  const p=mrSpecialParams(),key=JSON.stringify(p);
  if(key===mrCatalogueStudyKey)return mrCatalogueStudyValue;
  mrCatalogueStudyKey=key;mrCatalogueStudyValue='';
- if(!mrSpecialResult()?.ok)return '';
+ const result=mrSpecialResult();
+ if(mrSpecialCarsize(p,result))return mrCatalogueStudyValue='No';
+ if(!result?.ok)return '';
  const direct=MRStudy.calculate(p);
  if(direct?.ok&&!direct.specialSize)mrCatalogueStudyValue=diff.join('\n');
  return mrCatalogueStudyValue;
@@ -198,6 +207,8 @@ function mrCalculateCombined(p){
  // Other technical restrictions (mass, COP, ceiling, speed, fire, safety etc.) remain checked.
  const canRetry=a&&(!raw.ok)&&['FloorArea','MechanicalLimitation','CageLimitation'].includes(raw.stage);
  let r=canRetry&&!depth?MRStudy.calculate({...input,alphaExact:true}):raw;
+ // Record the successful geometry exception for commercial classification only.
+ if(canRetry&&!depth&&r.ok)r={...r,alphaSizeFallback:true};
  // If there is no verified Alpha/1830 result, allow only the explicit sizing
  // exceptions in MRStudy. Use the entered dimensions, not a nearby preset.
  if(!r.ok&&!depth&&p.cwt==='Side'&&['MechanicalLimitation','CageLimitation'].includes(r.stage)){
@@ -301,7 +312,7 @@ errors.push(...(window.SPEC_JAMB_DEPTH?.validate('MR',currentValue,true)||[]));i
  if(nx&&p.auxCount)ti('D65','Technical inquiry for COP weight ('+p.auxCount+' additional COP'+(r.mainCopMass?' × '+r.mainCopMass+' kg':'')+')');
  // Use the same commercial note projection as Summary, including NX and Package R.
  for(const note of sharedMRInquiryNotes(nx?mrSpecialResult():r))ti(note.cell,note.message);
- const specialPriceNotes=!nxIsR()&&specialSelectedFeature('FE-C30')?[{cell:'FE_C30',message:'Special price list: FE-C30'}]:[];const st=errors.length?'FAIL':unverified.length?(nx?'TI':'INCOMPLETE'):'PASS';const result={status:st,errors,unverified,verified,pass:st==='PASS',tiNotes,specialPriceNotes,mrStudy:r?.ok?{...r,raw:undefined}:null,nexway:nx,specialSize:nx?(nxCommercialSpecialSize(r)||null):mrCommercialSpecialSize(r,currentValue,specialSelectedFeature),specialSizeNotice:nx?[...new Set(tiNotes.map(x=>x.message)),...specialPriceNotes.map(x=>x.message)].filter(Boolean).join(' | '):[...tiNotes.map(x=>x.message),...specialPriceNotes.map(x=>x.message),mrSpecialSizeNotice(r?.specialSize),longOH,mrNonAlphaCopRule(currentValue,specialSelectedFeature)?.message,mrNonAlphaAuxCopRule(currentValue)?.message].filter(Boolean).join(' | ')};window.__lastCheck=result;renderSourceCheck(result);status(st==='PASS'?(nx?'PASS — NEXWAY-S':result.specialSize?'Đạt để lập spec — '+(result.specialSize.tiNo||result.specialSize.specialPrice):'PASS — MR Non Alpha'):st==='FAIL'?`FAIL — ${errors.length} lỗi`:'Gửi Technical Inquiry: '+unverified.join(' · '),st==='FAIL'?'error':'');return errors.map(x=>x.id+': '+x.message).concat(nx?[]:unverified);}
+ const specialPriceNotes=!nxIsR()&&specialSelectedFeature('FE-C30')?[{cell:'FE_C30',message:'Special price list: FE-C30'}]:[];if(!nx&&mrSpecialCarsize(p,r))specialPriceNotes.push({cell:'D29',message:'Special price list: Special Carsize'});const st=errors.length?'FAIL':unverified.length?(nx?'TI':'INCOMPLETE'):'PASS';const result={status:st,errors,unverified,verified,pass:st==='PASS',tiNotes,specialPriceNotes,mrStudy:r?.ok?{...r,raw:undefined}:null,nexway:nx,specialSize:nx?(nxCommercialSpecialSize(r)||null):mrCommercialSpecialSize(r,currentValue,specialSelectedFeature),specialSizeNotice:nx?[...new Set(tiNotes.map(x=>x.message)),...specialPriceNotes.map(x=>x.message)].filter(Boolean).join(' | '):[...tiNotes.map(x=>x.message),...specialPriceNotes.map(x=>x.message),mrSpecialSizeNotice(r?.specialSize),longOH,mrNonAlphaCopRule(currentValue,specialSelectedFeature)?.message,mrNonAlphaAuxCopRule(currentValue)?.message].filter(Boolean).join(' | ')};window.__lastCheck=result;renderSourceCheck(result);status(st==='PASS'?(nx?'PASS — NEXWAY-S':result.specialSize?'Đạt để lập spec — '+(result.specialSize.tiNo||result.specialSize.specialPrice):'PASS — MR Non Alpha'):st==='FAIL'?`FAIL — ${errors.length} lỗi`:'Gửi Technical Inquiry: '+unverified.join(' · '),st==='FAIL'?'error':'');return errors.map(x=>x.id+': '+x.message).concat(nx?[]:unverified);}
 
 
 // R174.180: NEXWAY-S GS52 only. MR Non Alpha UI/feature library, independent study data.
@@ -436,12 +447,13 @@ function mrNonAlphaAuxCopRule(get){
 function mrCommercialSpecialSize(r,get=currentValue,select=()=>false){
  const base=r?.specialSize||null,rules=[mrNonAlphaCopRule(get,select),mrNonAlphaAuxCopRule(get)];
  const parts=(...vals)=>[...new Set(vals.flatMap(x=>String(x||'').split(/\r?\n/)).map(x=>x.trim()).filter(Boolean))].join('\n');
- const specialPrice=parts(base?.specialPrice,...rules.filter(x=>x&&!x.blocked).map(x=>x.specialPrice),select('FE-C30')?'FE-C30':'');
+ const specialCarsize=mrSpecialCarsize(mrSpecialParams(),r);
+ const specialPrice=parts(base?.specialPrice,...rules.filter(x=>x&&!x.blocked).map(x=>x.specialPrice),select('FE-C30')?'FE-C30':'',specialCarsize?'Special Carsize':'');
  const topics=[base?.overtravel?'Over travel':'',base?.decoration?'Decoration weight':'',Number(get('D41'))>7000?'Long OH':''].filter(Boolean);
  const other=String(base?.tiNo||'').split(/\r?\n/).filter(x=>!['Over travel','Decoration weight'].includes(x));
  const tiNo=parts(...topics.map(x=>'Technical inquiry for '+x),...summaryShortVerticalIssues(r,get).map(x=>x.message),...other,...rules.filter(x=>x?.consult).map(x=>x.message),...(/^NY-30[A-E]$/.test(String(get('MR_OBSERVATION')))?['Technical inquiry for '+String(get('MR_OBSERVATION')).replace('-','')]:[]));
  if(!base&&!specialPrice&&!tiNo)return null;
- return {...(base||{}),specialPrice,tiNo,copOnly:!base,feC30Only:!base&&specialPrice==='FE-C30'&&!tiNo};
+ return {...(base||{}),specialPrice,tiNo,specialCarsize,copOnly:!base,feC30Only:!base&&specialPrice==='FE-C30'&&!tiNo};
 }
 function nxCopRule(get){
  if(typeof changes!=='undefined'&&String(changes.NEXWAY_R)==='1')return nxRCopRule(get);

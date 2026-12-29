@@ -20,10 +20,18 @@ function commercialNoteValue(manual,automatic){
  const actual=[manual,automatic].flatMap(x=>String(x??'').split(/\r?\n/)).map(x=>x.trim()).filter(x=>x&&!/^No\.?$/i.test(x));
  return [...new Set(actual)].join('\n')||'No';
 }
-function commercialValues(car,includeAuto=true){return Object.fromEntries(commercialFields.map(([key])=>[key,key==='alphaPackage'?alphaPackageValue(car):commercialNoteValue(car.commercial?.[key],includeAuto?autoCommercial(car,key):'')]));}
+// Migrate only the superseded size label for the explicitly classified configuration.
+function commercialManualValue(car,key){
+ const raw=car.commercial?.[key];
+ if(key!=='nonStandard'||!car.specialSize?.specialCarsize)return raw;
+ const parts=String(raw??'').split(/[\r\n,;]+/);
+ const kept=parts.filter(x=>! /^(?:special\s+)?car\s*size$/i.test(x.trim()));
+ return kept.length===parts.length?raw:kept.map(x=>x.trim()).filter(Boolean).join('\n');
+}
+function commercialValues(car,includeAuto=true){return Object.fromEntries(commercialFields.map(([key])=>[key,key==='alphaPackage'?alphaPackageValue(car):commercialNoteValue(commercialManualValue(car,key),includeAuto?autoCommercial(car,key):'')]));}
 function commercialInputValue(car,key){
  if(key==='alphaPackage')return alphaPackageValue(car);
- const manual=commercialNoteValue(car.commercial?.[key],'');
+ const manual=commercialNoteValue(commercialManualValue(car,key),'');
  const automatic=commercialNoteValue('',autoCommercial(car,key));
  return manual!=='No'?manual:automatic==='No'?'No':'';
 }
@@ -81,7 +89,7 @@ window.addEventListener('message',async e=>{
 function createFrame(name,frameModel){
  const frame=make('iframe');frame.title=name;frame.hidden=true;
  const ready=new Promise(resolve=>frame.addEventListener('load',resolve,{once:true}));
- frame.src='spec.html?v=R174290&model='+(['NX','NXR'].includes(frameModel)?frameModel+'&nexway=1':frameModel);document.querySelector('main').append(frame);
+ frame.src='spec.html?v=R174292&model='+(['NX','NXR'].includes(frameModel)?frameModel+'&nexway=1':frameModel);document.querySelector('main').append(frame);
  return {name,model:frameModel,frame,ready,nonAlpha:['NX','NXR'].includes(frameModel),location:{text:""},commercial:{},hoistwayPartition:false,ownerFlooring:false};
 }
 function add(){
