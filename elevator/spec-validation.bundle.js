@@ -1176,13 +1176,13 @@ window.SPEC_AUX_COP=Object.freeze({
   }
   return code;
  },
- allowed(model,get,flags={}){return !(model==='MRL'&&/^NY-40[A-E]$/.test(String(get('D14'))))&&!!this.fromMain(this.main(model,get,flags));},
+ allowed(model,get,flags={}){return String(flags.SPECIAL_NON_ALPHA??get('SPECIAL_NON_ALPHA'))==='1'&&!(model==='MRL'&&/^NY-40[A-E]$/.test(String(get('D14'))))&&!!this.fromMain(this.main(model,get,flags));},
  wheelchair(model,get){
   const raw=String(get(model==='MR'?'MR_NA_AUX_COP':'D62')||'').trim();
   if(!raw||/^(?:No|Not supplied|None)$/i.test(raw))return '';
   return /^CBV\d+-F/i.test(raw)?raw:model==='MRL'&&/^F\d+/i.test(raw)?String(get('D59'))+'-'+raw:'';
  },
- count(model,get,flags={}){return Number(String(flags.AUX_COP??get('AUX_COP'))==='1')+Number(Boolean(this.wheelchair(model,get)));},
+ count(model,get,flags={}){return Number(String(flags.SPECIAL_NON_ALPHA??get('SPECIAL_NON_ALPHA'))==='1'&&String(flags.AUX_COP??get('AUX_COP'))==='1')+Number(Boolean(this.wheelchair(model,get)));},
  note(model,get){const code=this.wheelchair(model,get);return code&&get(model==='MR'?'D64':'D60')==='Side'?{cell:model==='MR'?'MR_NA_AUX_COP':'D62',message:'Technical inquiry for COP '+code}:null;},
  errors(model,get,flags={},db){
   const errors=[];
@@ -1213,7 +1213,7 @@ window.SPEC_AUX_COP=Object.freeze({
     if(bad.length)errors.push({id:'FloorName!WheelchairCOP',cell:wheelCell,message:'Wheelchair COP '+wheel+' không hiển thị được tên tầng: '+bad.join(', ')+'.'});
    }
   }
-  if(String(flags.AUX_COP)==='1'&&!this.allowed(model,get,flags))errors.push({id:'COP!AuxiliaryCode',cell:'COP_AUX_CHOICE',message:'COP phụ: chỉ áp dụng cho mã COP chính chuẩn kết thúc bằng 0 (không áp dụng NY-40).'});
+  if(String(flags.AUX_COP)==='1'&&!this.allowed(model,get,flags))errors.push({id:'COP!AuxiliaryCode',cell:'COP_AUX_CHOICE',message:String(flags.SPECIAL_NON_ALPHA)!=='1'?'Alpha Package không cung cấp Auxiliary COP.':'COP phụ: chỉ áp dụng cho mã COP chính chuẩn kết thúc bằng 0 (không áp dụng NY-40).'});
   if(model==='MR'&&String(flags.SPECIAL_NON_ALPHA)!=='1'&&this.wheelchair(model,get)){
    if(get('D64')!=='Side'||Number(get('D30'))<1200)errors.push({id:'COP!WheelchairSide',cell:'COP_AUX_CHOICE',message:'COP xe lăn Side: yêu cầu COP chính Side và BB ≥ 1200 mm.'});
   }

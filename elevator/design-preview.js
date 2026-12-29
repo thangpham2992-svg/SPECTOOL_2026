@@ -6,7 +6,7 @@ let loading;
 function loadLibrary(){
  if(library())return Promise.resolve();
  if(!loading)loading=new Promise((resolve,reject)=>{
-  const s=document.createElement('script');s.src='design-car-assets.js?v=R174295';s.onload=()=>library()?resolve():reject(Error('Invalid cabin library'));s.onerror=()=>{s.remove();reject(Error('Không tải được thư viện ảnh cabin.'))};document.head.append(s);
+  const s=document.createElement('script');s.src='design-car-assets.js?v=R174297';s.onload=()=>library()?resolve():reject(Error('Invalid cabin library'));s.onerror=()=>{s.remove();reject(Error('Không tải được thư viện ảnh cabin.'))};document.head.append(s);
  }).catch(e=>{loading=null;throw e});
  return loading;
 }
@@ -161,7 +161,7 @@ async function open(values){
 let hallLoading;
 function loadHall(){
  if(window.R107_HALL_LIBRARY)return Promise.resolve(window.R107_HALL_LIBRARY);
- if(!hallLoading)hallLoading=new Promise((resolve,reject)=>{const s=document.createElement('script');s.src='design-hall-assets.js?v=R174295';s.onload=()=>window.R107_HALL_LIBRARY?resolve(window.R107_HALL_LIBRARY):reject(Error('Invalid hall library'));s.onerror=()=>{s.remove();reject(Error('Không tải được thư viện cửa tầng.'))};document.head.append(s);}).catch(e=>{hallLoading=null;throw e});
+ if(!hallLoading)hallLoading=new Promise((resolve,reject)=>{const s=document.createElement('script');s.src='design-hall-assets.js?v=R174297';s.onload=()=>window.R107_HALL_LIBRARY?resolve(window.R107_HALL_LIBRARY):reject(Error('Invalid hall library'));s.onerror=()=>{s.remove();reject(Error('Không tải được thư viện cửa tầng.'))};document.head.append(s);}).catch(e=>{hallLoading=null;throw e});
  return hallLoading;
 }
 const absent=v=>!norm(v)||none(norm(v));
@@ -1305,11 +1305,22 @@ function designKey(v){
  if(v._model==='MR')v={...v,D58:mrSill,D63:mrBraille};
  // R137: group by actual interior selections, not flooring or decoration mass.
  const keys=['D14','D15','D16',...Array.from({length:26},(_,i)=>'D'+(41+i)).filter(k=>!['D55','D56','D57'].includes(k)),...Array.from({length:2},(_,i)=>'D'+(71+i)),...Array.from({length:13},(_,i)=>'E'+(71+i)),...Array.from({length:4},(_,i)=>'F'+(71+i)),'HL_MAIN','HL_OTHER','HL_TOP','JD_MAIN','JD_OTHER'];
- return JSON.stringify([v._model,v._model==='MRL'&&!v._fit?window.SPEC_MRL_WALLS.read(k=>v[k],true):null,Boolean(v._fe10s),v._nonAlpha?[Object.entries(v).filter(([k])=>/^(?:MR_NA_|NA_MH_|NA_TRANSOM_|NA_PID_)/.test(k)).sort(),v._model==='MR'?v.D18:null,v.NA_COP_FINISH==='SUS-M'?'SUS-M':'SUS-HL']:null,v._floor,norm(v._mainFloor),grade,Boolean(v._sdeBoth),Boolean(v._sdeOne),Boolean(v._fer),Boolean(v._fe),Boolean(v._itp),norm(v._itpType),cabinGeometry(v)?.aa,cabinGeometry(v)?.bb,cabinGeometry(v)?.jj,cabinGeometry(v)?.hl,cabinGeometry(v)?.hh,v._model!=='MR'&&Number(v.D18)===2,wheelchairAux(v)||wheelchairMain(v)?Number(v.D18):null, ...['main','other','top'].map(level=>[hallPanels(v,level),hallPair(v,level)]),...keys.map(k=>norm(v[k]))]);
+ return JSON.stringify([Object.entries(v).filter(([k])=>/^SUS_GRADE_/.test(k)).sort(),v._model,v._model==='MRL'&&!v._fit?window.SPEC_MRL_WALLS.read(k=>v[k],true):null,Boolean(v._fe10s),v._nonAlpha?[Object.entries(v).filter(([k])=>/^(?:MR_NA_|NA_MH_|NA_TRANSOM_|NA_PID_)/.test(k)).sort(),v._model==='MR'?v.D18:null,v.NA_COP_FINISH==='SUS-M'?'SUS-M':'SUS-HL']:null,v._floor,norm(v._mainFloor),grade,Boolean(v._sdeBoth),Boolean(v._sdeOne),Boolean(v._fer),Boolean(v._fe),Boolean(v._itp),norm(v._itpType),cabinGeometry(v)?.aa,cabinGeometry(v)?.bb,cabinGeometry(v)?.jj,cabinGeometry(v)?.hl,cabinGeometry(v)?.hh,v._model!=='MR'&&Number(v.D18)===2,wheelchairAux(v)||wheelchairMain(v)?Number(v.D18):null, ...['main','other','top'].map(level=>[hallPanels(v,level),hallPair(v,level)]),...keys.map(k=>norm(v[k]))]);
 }
-function designMaterialDetails(details,v){
+function designMaterialDetails(details,v,level){
  const full=norm(v._fullSUS||v.D40)==='SUS304';
  return details.map(([key,value])=>{
+  // Surface-specific grade follows the original (pre-normalization) cell.
+  const sus=window.SPEC_SURFACE_SUS,mr=v._model==='MR',model=v._model;
+  const cabin={Ceiling:mr?(v._fe10s?'MR_FEVN10_MATERIAL':'D46'):'D42',Walls:mr?'D47':'D43','Rear wall':'D43','Side walls':'D43_SIDE',Doors:mr?'D50':'D46',Transom:mr?'D53':'D49','Front return':mr?'D56':'D52','Kick plate':mr?'D58':'D54'};
+  const hall={Jamb:mr?(level==='main'?'E74':'E75'):(level==='main'?'E71':'E72'),Doors:mr?(level==='main'?'E76':'E77'):(level==='main'?'E73':'E74'),'Hall transom':(mr?'MR_NA_TRANSOM_':'NA_TRANSOM_')+(level==='main'?'MAIN':'OTHER')};
+  const cell=(level?hall:cabin)[key];
+  if(sus&&cell&&v[sus.key(cell)]&&/\b(?:SUS-HL|Hairline stainless-steel|SUS430J1L|SUS430|SUS304)\b/i.test(value)){
+    const g=v[sus.key(cell)]==='SUS304'||/\b(?:DSJ1|DS1|WINDOW)\b/i.test(value)?'SUS304':sus.grade(model,cell,k=>k===(mr?'D44':'D40')?v._fullSUS:v[k],'SUS-HL');
+    let output=sus.rewrite(value,g);
+    if(!/\bSUS(?:430J1L|430|304)\b/i.test(output))output=output.replace(/Hairline stainless-steel/i,'Hairline stainless-steel '+g);
+    return [key,output];
+  }
   // Observation wall: finish only, regardless of Full SUS-HL.
   if(key==='Walls'&&ny40Code(v)||key==='Ceiling'&&v._fe10s)return [key,value];
   if(!['Ceiling','Doors','Walls','Transom','Front return','Kick plate','Jamb'].includes(key)||!/\b(?:SUS-HL|Hairline stainless-steel)\b/i.test(value)||/\bSUS(?:304|430J1L|430)\b/i.test(value))return [key,value];
@@ -1320,9 +1331,9 @@ function designMaterialDetails(details,v){
 async function collectDesign(v,cabinOnly=false){
  v=normalizeDesign(v);
  const items=[];
- async function item(title,details,load,resolve,w,h){const o={title,details,missing:[],src:''};items.push(o);try{const lib=await load();const plan=resolve(lib);o.missing=plan.missing;if(plan.details)o.details=plan.details;o.pair=!!plan.hallDepth?.pair;o.details=designMaterialDetails(o.details,v);if(!o.missing.length)o.src=await composite(plan.layers,lib,w,h,v,plan.hbvOverlays,plan.doorWindow,plan.hallDepth);}catch(e){o.missing=[{name:'Thư viện / Library',value:e.message}];}return o;}
+ async function item(title,details,load,resolve,w,h,level){const o={title,details,missing:[],src:''};items.push(o);try{const lib=await load();const plan=resolve(lib);o.missing=plan.missing;if(plan.details)o.details=plan.details;o.pair=!!plan.hallDepth?.pair;o.details=designMaterialDetails(o.details,v,level);if(!o.missing.length)o.src=await composite(plan.layers,lib,w,h,v,plan.hbvOverlays,plan.doorWindow,plan.hallDepth);}catch(e){o.missing=[{name:'Thư viện / Library',value:e.message}];}return o;}
  const val=k=>norm(v[k]);
- const cabinDetails=[...(ny40Code(v)?[['Observation',norm(v.D14)]]:[]),['Ceiling',val('D41')+' · '+(v._fe10s?'SUS-HL':val('D42'))],['Doors',[val('D46'),val('D46')==='Painted'?val('D47'):/Laminated|Pattern-printed/.test(val('D46'))?val('D48'):'',val('D15')].filter(Boolean).join(' · ')],...(v._model==='MRL'&&!v._fit&&!ny40Code(v)?[['Rear wall',window.SPEC_MRL_WALLS.label(window.SPEC_MRL_WALLS.read(k=>v[k]),v.D40,true)],['Side walls',window.SPEC_MRL_WALLS.label(window.SPEC_MRL_WALLS.read(k=>v[k],true),v.D40,true)]]:[['Walls',[val('D43'),val('D43')==='Painted'?val('D44'):/Laminated|Pattern-printed/.test(val('D43'))?val('D45'):''].filter(Boolean).join(' · ')]]),['Transom',[val('D49'),val('D49')==='Painted'?val('D50'):/Laminated|Pattern-printed/.test(val('D49'))?val('D51'):''].filter(Boolean).join(' · ')],['Front return',[val('D52'),val('D52')==='Painted'?val('D53'):''].filter(Boolean).join(' · ')],['Kick plate',val('D54')],['Flooring (reference)', floorLabel(v._floor)],['COP',absent(val('D59'))||absent(val('D61'))?'':val('D59')+'-'+val('D61')+(v._nonAlpha?' · '+(v.NA_COP_FINISH==='SUS-M'?'SUS-M (SUS304)':'SUS-HL (SUS430)'):'')],['Handrails',absent(val('D64'))?'': [val('D64'),val('D65')].filter(Boolean).join(' · ')],['Mirror',val('D66')],...(wheelchairAux(v)?[['Wheelchair COP',val('D62')+' · Left wall · Reference photo']]:[]),...(v._model==='MR'&&v._nonAlpha&&/^F(?:660|670)E$/.test(val('D61'))?[['Wheelchair COP',val('D59')+'-'+val('D61')+' · Reference photo']]:[])];
+ const cabinDetails=[...(ny40Code(v)?[['Observation',norm(v.D14)]]:[]),['Ceiling',val('D41')+' · '+(v._fe10s?'SUS-HL':val('D42'))],['Doors',[val('D46'),val('D46')==='Painted'?val('D47'):/Laminated|Pattern-printed/.test(val('D46'))?val('D48'):'',val('D15')].filter(Boolean).join(' · ')],...(v._model==='MRL'&&!v._fit&&!ny40Code(v)?[['Rear wall',window.SPEC_MRL_WALLS.label(window.SPEC_MRL_WALLS.read(k=>v[k]),v.D40,true)],['Side walls',window.SPEC_MRL_WALLS.label(window.SPEC_MRL_WALLS.read(k=>v[k],true),v.D40,true)]]:[['Walls',[val('D43'),val('D43')==='Painted'?val('D44'):/Laminated|Pattern-printed/.test(val('D43'))?val('D45'):''].filter(Boolean).join(' · ')]]),['Transom',[val('D49'),val('D49')==='Painted'?val('D50'):/Laminated|Pattern-printed/.test(val('D49'))?val('D51'):''].filter(Boolean).join(' · ')],['Front return',[val('D52'),val('D52')==='Painted'?val('D53'):''].filter(Boolean).join(' · ')],['Kick plate',val('D54')],['Flooring (reference)', floorLabel(v._floor)],['COP',absent(val('D59'))||absent(val('D61'))?'':val('D59')+'-'+val('D61')+((v._nonAlpha||v.SUS_GRADE_NA_COP_FINISH)?' · '+(v._nonAlpha&&v.NA_COP_FINISH==='SUS-M'?'SUS-M (SUS304)':(v.SUS_GRADE_NA_COP_FINISH==='SUS304'?'SUS-HL (SUS304)':'SUS-HL (SUS430)')):'')],['Handrails',absent(val('D64'))?'': [val('D64'),val('D65')].filter(Boolean).join(' · ')],['Mirror',val('D66')],...(wheelchairAux(v)?[['Wheelchair COP',val('D62')+' · Left wall · Reference photo']]:[]),...(v._model==='MR'&&v._nonAlpha&&/^F(?:660|670)E$/.test(val('D61'))?[['Wheelchair COP',val('D59')+'-'+val('D61')+' · Reference photo']]:[])];
  await item('Cabin / Phòng thang',cabinDetails,async()=>{await loadLibrary();return library();},lib=>resolveSpec(v,lib),705,570);
  if(cabinOnly)return items;
  // A single representative entrance per floor category; merge only identical actual selections.
@@ -1332,9 +1343,9 @@ async function collectDesign(v,cabinOnly=false){
   if(level==='top'&&v._model==='MR')continue;
   if(level==='other'&&Number(v.D18)===2&&v._model!=='MR')continue;
   const main=level==='main',j=main?'71':'72',d=main?'73':'74',f=level==='top'?75:main?78:81;
-  const signature=JSON.stringify([v._model==='MR'&&v._nonAlpha?['WHEEL','PIE','LANTERN','SN','TRANSOM'].map(k=>val('MR_NA_'+k+'_'+(main?'MAIN':'OTHER'))):null,fireSwitches(v,level),hallDepth(v,level),hallPanels(v,level),hallPair(v,level),v._model==='MRL'&&mrlHBVGeometry(val('E'+(f+1)),level)?.h||0,...['D'+j,'E'+j,'F'+j,'E'+d,'F'+d,'E'+f,'E'+(f+1),'E'+(f+2),level==='top'?'HL_TOP':main?'HL_MAIN':'HL_OTHER'].map(val)]);
+  const signature=JSON.stringify([v['SUS_GRADE_'+(v._model==='MR'?(main?'E74':'E75'):(main?'E71':'E72'))],v['SUS_GRADE_'+(v._model==='MR'?(main?'E76':'E77'):(main?'E73':'E74'))],v._model==='MR'&&v._nonAlpha?['WHEEL','PIE','LANTERN','SN','TRANSOM'].map(k=>val('MR_NA_'+k+'_'+(main?'MAIN':'OTHER'))):null,fireSwitches(v,level),hallDepth(v,level),hallPanels(v,level),hallPair(v,level),v._model==='MRL'&&mrlHBVGeometry(val('E'+(f+1)),level)?.h||0,...['D'+j,'E'+j,'F'+j,'E'+d,'F'+d,'E'+f,'E'+(f+1),'E'+(f+2),level==='top'?'HL_TOP':main?'HL_MAIN':'HL_OTHER'].map(val)]);
   if(seen.has(signature)){seen.get(signature).title+=' · '+title;continue;}
-  const o=await item(title,[],loadHall,lib=>hallSpec(v,lib,level),405,570);seen.set(signature,o);
+  const o=await item(title,[],loadHall,lib=>hallSpec(v,lib,level),405,570,level);seen.set(signature,o);
  }
  return items;
 }

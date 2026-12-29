@@ -650,7 +650,7 @@ function saveSupplementalDirection(e){
  const el=e.target;
  // Persist auxiliary COP before generic input refresh can restore No.
  if(el?.id==='spec-COP_AUX_CHOICE'){
-  if(['normal','No'].includes(el.value))changes.AUX_COP=el.value==='normal'?'1':'0';
+  if(['normal','No'].includes(el.value))changes.AUX_COP=nonAlphaActive()&&el.value==='normal'?'1':'0';
   return;
  }
  // Persist observation before any generic input refresh can restore No.
@@ -685,7 +685,7 @@ function refreshChildVisibility(){
   const fields=Array.from(row.querySelectorAll('.field'));
   row.classList.toggle('dependent-row-off',fields.length>0&&fields.every(f=>f.classList.contains('dependent-off')));
  }
- refreshSingleNonAlphaHall();refresh2SDirection();refreshCwtDirection();refreshCombinedAuxCOP();
+ refreshSingleNonAlphaHall();refresh2SDirection();refreshCwtDirection();refreshCombinedAuxCOP();queueMicrotask(refreshSurfaceSUSGrades);
 }
 // R69: fire-rated landing doors and DSJ1/Large Window are mutually exclusive.
 const landingFireNames=['K36_DoorFinishMainFloorMaterial','K36_DoorFinishOtherFloorMaterial'];
@@ -1002,11 +1002,11 @@ function mountNonAlphaCopFinish(){
  const input=activeInput($('model').value==='MR'?'D65':'D61');
  const host=input?.closest('.spec-row')||input?.closest('.car-design-line');if(!host)return;
  const row=document.createElement('div');row.className='spec-row span-full';
- const title=document.createElement('div');title.className='spec-row-title';title.textContent='Vật liệu bảng điều khiển / COP material';
+ const title=document.createElement('div');title.className='spec-row-title';title.textContent='Bề mặt bảng điều khiển / Finishing plate (COP)';
  const area=document.createElement('div');area.className='spec-row-inputs';
  const field=document.createElement('div');field.className='field';
  const sel=document.createElement('select');sel.dataset.cell='NA_COP_FINISH';sel.setAttribute('aria-label',title.textContent);
- sel.add(new Option('SUS-HL (SUS430)','SUS-HL'));sel.add(new Option('SUS-M (SUS304)','SUS-M'));
+ sel.add(new Option(window.parent===window?'SUS-HL':'SUS-HL (SUS430)','SUS-HL'));sel.add(new Option('SUS-M (SUS304)','SUS-M'));
  sel.value=changes.NA_COP_FINISH==='SUS-M'?'SUS-M':'SUS-HL';changes.NA_COP_FINISH=sel.value;
  sel.onchange=()=>{changes.NA_COP_FINISH=sel.value;sel.classList.add('dirty');invalidateCheck();};
  field.append(sel);area.append(field);row.append(title,area);host.after(row);
@@ -1585,15 +1585,30 @@ function refreshCombinedAuxCOP(){
   sel.value=value;
  }
  function refresh(){if(mrSpecialActive())mrSpecialRefresh(false);else if(specialActive())specialRefresh(false);refreshMRLDecorationMaximum();invalidateCheck();}
- const normal=field('COP_AUX_CHOICE','Bảng điều khiển phụ / Auxiliary COP',host,()=>{changes.AUX_COP=normal.value==='normal'?'1':'0';refreshCombinedAuxCOP();refresh();});
- const code=rule.fromMain(rule.main(model,currentValue,changes)),allowed=rule.allowed(model,currentValue,changes),selected=String(changes.AUX_COP)==='1'?'normal':'No';
- const choices=[['No','Không cung cấp (Not supplied)']];if(allowed||selected==='normal')choices.push(['normal',allowed?code:'COP phụ (không hợp lệ)']);
- opts(normal,choices,selected);
+ let auxiliaryRow=host;
+ if(nonAlphaActive()){
+  const normal=field('COP_AUX_CHOICE','Bảng điều khiển phụ / Auxiliary COP',host,()=>{changes.AUX_COP=normal.value==='normal'?'1':'0';refreshCombinedAuxCOP();refresh();});
+  const code=rule.fromMain(rule.main(model,currentValue,changes)),allowed=rule.allowed(model,currentValue,changes),selected=String(changes.AUX_COP)==='1'?'normal':'No';
+  const choices=[['No','Không cung cấp (Not supplied)']];if(allowed||selected==='normal')choices.push(['normal',allowed?code:'COP phụ (không hợp lệ)']);
+  opts(normal,choices,selected);auxiliaryRow=normal.closest('.spec-row');
+ }else{
+  // Alpha does not offer an ordinary Auxiliary COP. Remove stale draft selections.
+  activeInput('COP_AUX_CHOICE')?.closest('.spec-row')?.remove();
+  if(Object.hasOwn(changes,'AUX_COP'))changes.AUX_COP='0';
+  const key='SUS_GRADE_NA_COP_FINISH';
+  const plate=field(key,'Bề mặt bảng điều khiển / Finishing plate (COP)',host,()=>{
+   changes[key]=plate.value==='SUS304'?'SUS304':'Standard';plate.classList.add('dirty');invalidateCheck();
+  });
+  const selected=changes[key]==='SUS304'?'SUS304':'Standard';
+  opts(plate,[['Standard','SUS-HL Standard'],['SUS304','SUS-HL SUS304']],selected);
+  changes[key]=selected;
+  auxiliaryRow=plate.closest('.spec-row');
+ }
  // Use the existing wheelchair selector in MRL/MR Non Alpha. MR Alpha uses a
  // separate Side-only selector, as in the previous version.
  let wheel=activeInput(key);
  if(mr&&!mrSpecialActive()){
-  wheel=field(key,'Bảng điều khiển cho người sử dụng xe lăn / Wheelchair COP',normal.closest('.spec-row'),()=>{changes[key]=wheel.value;refreshCombinedAuxCOP();refresh();});
+  wheel=field(key,'Bảng điều khiển cho người sử dụng xe lăn / Wheelchair COP',auxiliaryRow,()=>{changes[key]=wheel.value;refreshCombinedAuxCOP();refresh();});
   const value=String(changes[key]||'Not supplied'),list=[['Not supplied','Không cung cấp (Not supplied)']];
   if(currentValue('D64')==='Side')for(const w of MR_NA_WHEEL_COP)list.push([w,w]);
   if(!list.some(x=>x[0]===value))list.push([value,value+' (không hợp lệ)']);opts(wheel,list,value);
@@ -2731,6 +2746,47 @@ function updateStandardNote(host,cls,grade){
  note.textContent=($('model').value==='MRL'?'Material: ':'Standard: ')+grade;
  note.title='Mác inox của vật liệu hoàn thiện đã chọn / Stainless steel grade';
 }
+// A local grade is supplemental metadata only, not a workbook material code.
+document.addEventListener("change",event=>{if(event.target.closest?.("#fields"))queueMicrotask(refreshSurfaceSUSGrades);});
+function refreshSurfaceSUSGrades(){
+ if(window.parent!==window||nexwayActive()||!['MR','MRL'].includes($('model').value))return;
+ const model=$('model').value,rule=window.SPEC_SURFACE_SUS;
+ const get=k=>k==='D43_SIDE'?window.SPEC_MRL_WALLS.read(mrlWallGet,true).finish:currentValue(k);
+ for(const cell of rule.fields(model)){
+  const input=activeInput(cell),value=input?.value||get(cell);
+  const existing=document.querySelector('[data-sus-grade-for="'+cell+'"]');
+  const eligible=input&&rule.eligible(value)&&!input.closest('[hidden]:not(select)')&&
+   !(cell==='D46'&&model==='MR'&&mrFEVN10Active());
+  if(!eligible){if(existing){existing.hidden=true;if(!existing.parentElement.querySelector('.surface-sus-grade:not([hidden])'))existing.parentElement.classList.remove('sus-grade-present');}continue;}
+  const line=input.closest('.car-design-line');
+  const variants=line?.querySelector('.car-design-variants');
+  // The car design's right-hand column is the same one used for Painted color.
+  const host=variants||input.closest('.na-jamb-extra')||input.closest('.field')||input.parentElement;
+  let select=existing;
+  if(!select){
+   select=document.createElement('select');select.className='surface-sus-grade';select.dataset.susGradeFor=cell;
+   select.setAttribute('aria-label','Mác inox / Stainless steel grade');
+   select.add(new Option('SUS-HL Standard','Standard'));select.add(new Option('SUS-HL SUS304','SUS304'));
+   select.onchange=()=>{changes[rule.key(cell)]=select.value;select.classList.add('dirty');refreshSurfaceSUSGrades();invalidateCheck();};
+  }
+  if(select.parentElement!==host){
+   if(variants)host.append(select);
+   else {
+    const primary=host.querySelector(':scope > .special-finish-wrap')||input;
+    if(primary.parentElement===host)primary.after(select);else host.append(select);
+   }
+  }
+  select.hidden=false;host.classList.add('sus-grade-present');
+  if(variants)variants.classList.remove('car-design-no-variant');
+  select.value=rule.choice(model,cell,get);
+  const grade=rule.grade(model,cell,get,value);
+  select.title='Mác inox / Stainless steel grade: '+(grade||'Standard');
+  select.disabled=false; // Grade is independent of a fixed SUS-HL finish.
+  // Keep the grade readout accurate without increasing the input row height.
+  const note=line?.querySelector('.car-design-standard-note')||input.closest('.field')?.querySelector('.landing-standard-note');
+  if(note)note.textContent='Material: '+(grade||'Standard');
+ }
+}
 function refreshCarMaterialStandardNotes(){
  const panel=document.querySelector('.car-design-lines');if(!panel)return;
  const model=$('model').value;
@@ -2853,6 +2909,7 @@ function refreshCarDesignStates(){
  if(nonAlphaActive())specialFinishProxy();
  refreshMRFEVN10Material();
  refreshMRLSideWall();
+ queueMicrotask(refreshSurfaceSUSGrades);
 }
 // v5.8.92 — conditional JD (Jamb depth) for G11L1P, independent for main/other floors.
 function mountJambDepthFields(){
@@ -4344,7 +4401,7 @@ async function exportFinalExcel(){
 // R107: optional read-only graphics. Only loaded on explicit preview or single MRL PDF export.
 // Renderer compatibility is based on its public API, not exact release equality.
 // A newer compatible engine may be served during a GitHub Pages deployment.
-const DESIGN_ENGINE_REVISION='R174295';
+const DESIGN_ENGINE_REVISION='R174297';
 const DESIGN_ENGINE_API=1;
 let designPreviewLoading;
 function loadDesignPreview(){
@@ -4365,7 +4422,7 @@ function loadDesignPreview(){
  }
  return designPreviewLoading;
 }
-function designSnapshot(){const features=sourceFeatureRows().filter(featureIsSelected);const values={...($('model').value==='MRL'?(()=>{const w=window.SPEC_MRL_WALLS.read(mrlWallGet,true);return {D43_SIDE:w.finish,D44_SIDE:w.paint,D45_SIDE:w.pattern};})():{}),MR_FEVN10_MATERIAL:mrFEVN10Stainless()?'SUS-HL':'Standard',AUX_COP:changes.AUX_COP||'0',MR_OBSERVATION:changes.MR_OBSERVATION||'No',MR_NA_AUX_COP:changes.MR_NA_AUX_COP||'Not supplied',_nonAlpha:nonAlphaActive(),_mainFloor:mainFloorName(changes.MAIN_FLOOR_NAME),_itpType:String(currentValue(itpCell())),_itp:features.some(f=>/^ITP$/i.test(f.code)),_fer:features.some(f=>/^FER$/i.test(f.code)),_fe:features.some(f=>/^(?:FE|FE[- ]C30|FE[- ]?HK)$/i.test(f.code)),_model:$('model').value,_floor:window.SPEC_GRANITE.get(),_hallManual:[...hallManualSelections],_hallAuto:[...hallAutoSelections],_sdeOne:sourceFeatureRows().some(f=>/^SDE - One Side$/i.test(f.code)&&featureIsSelected(f)),_sdeBoth:sourceFeatureRows().some(f=>/^SDE - Both Sides$/i.test(f.code)&&featureIsSelected(f))};for(const cell of ['C7','C8','HL_MAIN','HL_OTHER','HL_TOP','JD_MAIN','JD_OTHER',...Array.from({length:75},(_,i)=>'D'+(i+10)),...Array.from({length:15},(_,i)=>'E'+(i+70)),...Array.from({length:15},(_,i)=>'F'+(i+70))])values[cell]=activeInput(cell)?.value??currentValue(cell);for(const [key,value] of Object.entries(changes))if((nonAlphaActive()&&key==='NA_COP_FINISH')||/^HALL_QTY_/.test(key)||(mrSpecialActive()&&/^MR_NA_/.test(key))||(nonAlphaActive()&&/^NA_(?:MH|TRANSOM|PID)_/.test(key)))values[key]=value;return values;}
+function designSnapshot(){const features=sourceFeatureRows().filter(featureIsSelected);const values={...($('model').value==='MRL'?(()=>{const w=window.SPEC_MRL_WALLS.read(mrlWallGet,true);return {D43_SIDE:w.finish,D44_SIDE:w.paint,D45_SIDE:w.pattern};})():{}),MR_FEVN10_MATERIAL:mrFEVN10Stainless()?'SUS-HL':'Standard',AUX_COP:changes.AUX_COP||'0',MR_OBSERVATION:changes.MR_OBSERVATION||'No',MR_NA_AUX_COP:changes.MR_NA_AUX_COP||'Not supplied',_nonAlpha:nonAlphaActive(),_mainFloor:mainFloorName(changes.MAIN_FLOOR_NAME),_itpType:String(currentValue(itpCell())),_itp:features.some(f=>/^ITP$/i.test(f.code)),_fer:features.some(f=>/^FER$/i.test(f.code)),_fe:features.some(f=>/^(?:FE|FE[- ]C30|FE[- ]?HK)$/i.test(f.code)),_model:$('model').value,_floor:window.SPEC_GRANITE.get(),_hallManual:[...hallManualSelections],_hallAuto:[...hallAutoSelections],_sdeOne:sourceFeatureRows().some(f=>/^SDE - One Side$/i.test(f.code)&&featureIsSelected(f)),_sdeBoth:sourceFeatureRows().some(f=>/^SDE - Both Sides$/i.test(f.code)&&featureIsSelected(f))};for(const cell of ['C7','C8','HL_MAIN','HL_OTHER','HL_TOP','JD_MAIN','JD_OTHER',...Array.from({length:75},(_,i)=>'D'+(i+10)),...Array.from({length:15},(_,i)=>'E'+(i+70)),...Array.from({length:15},(_,i)=>'F'+(i+70))])values[cell]=activeInput(cell)?.value??currentValue(cell);for(const [key,value] of Object.entries(changes))if(/^SUS_GRADE_/.test(key)||(nonAlphaActive()&&key==='NA_COP_FINISH')||/^HALL_QTY_/.test(key)||(mrSpecialActive()&&/^MR_NA_/.test(key))||(nonAlphaActive()&&/^NA_(?:MH|TRANSOM|PID)_/.test(key)))values[key]=value;return values;}
 async function exportInteriorPdf(){
  const buttons=['desktop-export-cabin','m-cabin'].map(id=>$(id)).filter(Boolean);
  if(buttons.some(b=>b.disabled))return;
@@ -4749,6 +4806,7 @@ function poDraftSnapshot(meta={}){
   const result=sourceEngine.safe('SpecForm',cell);
   if(result.ok&&result.value!=null)values[cell]=result.value;
  }
+ for(const [key,value] of Object.entries(changes))if(/^SUS_GRADE_/.test(key))values[key]=value;
  const full=values[mr?'D44':'D40'];
  const cop=String(e.cells[mr?'C60':'C59']||'').match(/\bCB[A-Z\d]+-[A-Z\d]+\b/i)?.[0];
  const copGrade=nonAlphaActive()&&changes.NA_COP_FINISH==='SUS-M'?'SUS-M, SUS304':String(e.cells[mr?'C60':'C59']||'').match(/Bề mặt inox sọc nhuyễn (SUS\d+)/i)?.[1];

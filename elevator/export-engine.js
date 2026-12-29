@@ -1,4 +1,23 @@
 'use strict';
+// Single-form stainless grade overrides. Keep the workbook finish code unchanged.
+window.SPEC_SURFACE_SUS=Object.freeze({
+ fields(model){return model==='MR'?['D46','D47','D50','D53','D56','D58','E74','E75','E76','E77','MR_FEVN10_MATERIAL','NA_COP_FINISH','MR_NA_TRANSOM_MAIN','MR_NA_TRANSOM_OTHER']:['D42','D43','D43_SIDE','D46','D49','D52','D54','E71','E72','E73','E74','NA_COP_FINISH','NA_TRANSOM_MAIN','NA_TRANSOM_OTHER'];},
+ key(cell){return 'SUS_GRADE_'+cell;},
+ eligible(value){return /^SUS-HL(?:$|\s+(?:with|DSJ1|DS1|Large Window)\b)/i.test(String(value||'').trim());},
+ choice(model,cell,get){const value=get(this.key(cell));if(value==='Standard'||value==='SUS304')return value;return cell==='NA_COP_FINISH'?'Standard':get(model==='MR'?'D44':'D40')==='SUS304'?'SUS304':'Standard';},
+ grade(model,cell,get,raw=get(cell)){
+  if(!this.eligible(raw))return '';
+  if(/\b(?:DSJ1|DS1|WINDOW)\b/i.test(raw))return 'SUS304';
+  if(this.choice(model,cell,get)==='SUS304')return 'SUS304';
+  if(/^(?:MR_)?NA_TRANSOM_/.test(cell))return '';
+  return ['D46','D53','D56','MR_FEVN10_MATERIAL','NA_COP_FINISH','MR_NA_TRANSOM_MAIN','MR_NA_TRANSOM_OTHER'].includes(cell)&&model==='MR'||['D42','D49','D52','NA_COP_FINISH','NA_TRANSOM_MAIN','NA_TRANSOM_OTHER'].includes(cell)&&model==='MRL'?'SUS430':'SUS430J1L';
+ },
+ has(model,get){return this.fields(model).some(k=>['Standard','SUS304'].includes(get(this.key(k))));},
+ rewrite(value,grade){const s=String(value??'');if(!grade||!s)return s;return s.replace(/\bSUS(?:430J1L|430|304)\b/gi,grade).replace(/\bSUS-HL\b(?!\s+SUS(?:430J1L|430|304)\b)/gi,(m,offset,whole)=>/\bSUS(?:430J1L|430|304)\b/i.test(whole)?m:m+' '+grade);},
+ wallMixed(get){return !window.SPEC_MRL_WALLS.observation(get)&&(!window.SPEC_MRL_WALLS.same(get)||this.grade('MRL','D43',get)!==this.grade('MRL','D43_SIDE',get,window.SPEC_MRL_WALLS.read(get,true).finish));},
+ wallLabel(w,model,cell,get,en=false){const g=this.grade(model,cell,get,w.finish);return window.SPEC_MRL_WALLS.label(w,g==='SUS304'?'SUS304':'SUS Standard',en);}
+});
+
 // R240: supplemental 2S opening direction; never change the source door code.
 window.SPEC_2S_DIRECTION=Object.freeze({
  options:[['L','Mở lùa về trái (Tham khảo mô phỏng II)'],['R','Mở lùa về phải (Tham khảo mô phỏng II)']],
@@ -794,7 +813,9 @@ window.SPEC_CWT_DIRECTION=Object.freeze({
      const allSUS304=readName('K22_SUSType').toUpperCase()==='SUS304'&&
        materialNames.every(name=>model==='MRL'&&name==='K24_CarDoorFinish'?/^SUS-HL(?:$|\s+with\s)/i.test(readName(name)):/^SUS-HL$/i.test(readName(name)));
      const grade=allSUS304?'SUS304':'SUS430';
-     exportCopGrade=isSpecial?(changes.NA_COP_FINISH==='SUS-M'?'SUS304':'SUS430'):grade;
+     const plate=changes.SUS_GRADE_NA_COP_FINISH;
+     const mainGrade=plate==='SUS304'?'SUS304':plate==='Standard'?'SUS430':grade;
+     exportCopGrade=isSpecial?(changes.NA_COP_FINISH==='SUS-M'||plate==='SUS304'?'SUS304':'SUS430'):mainGrade;
      for(const row of model==='MR'?[60]:[59,60]){
        const label=text(cells['A'+row]).trim();
        const key='C'+row,source=text(cells[key]).trim();
@@ -807,7 +828,7 @@ window.SPEC_CWT_DIRECTION=Object.freeze({
          .replace(/\n?Bề mặt inox (?:sọc nhuyễn|gương) SUS(?:430|304)\.?/gi,'').trim();
        // Concise material note for COP and wheelchair COP; omit duplicate
        // bilingual material wording while retaining the model description.
-       cells[key]=withoutOld+'\nBề mặt inox sọc nhuyễn '+grade+'.';
+       cells[key]=withoutOld+'\nBề mặt inox sọc nhuyễn '+(row===(model==='MR'?60:59)?mainGrade:grade)+'.';
      }
    }
    // v5.8.213: Export each dimension in three INDEPENDENT columns:
@@ -1022,14 +1043,16 @@ window.SPEC_CWT_DIRECTION=Object.freeze({
      for(const f of window.SPEC_JAMB_DEPTH.floorsForModel(model)){
        const val=k=>String(changes[k]??eng.safe('SpecForm',k).value??'');const code=val(f.cell);if(!['E-212','E-312'].includes(code))continue;
        const suffix=f.key.slice(3),r=f.exportRow,grade=val(model==='MR'?(suffix==='MAIN'?'E74':'E75'):(suffix==='MAIN'?'E71':'E72')),finish=val((model==='MR'?'MR_NA_TRANSOM_':'NA_TRANSOM_')+suffix),mh=val('NA_MH_'+suffix),pid=(()=>{const x=val(suffix==='MAIN'?'E80':model==='MR'?'MR_NA_PIH_OTHER':'E83');return /^PID-D(?:415|417|455|457)$/.test(x)?x:'';})();
-       const square=code==='E-212';cells['C'+r]=`Model ${code}, khung bản rộng ${square?'vuông':'nghiêng'} có đố, ${grade}.\nĐố cửa tầng: ${finish}, MH=${mh} mm.${pid?' Hiển thị tích hợp '+pid+'.':''}`;
-       cells['C'+r]+=`\n(Model ${code}, ${square?'square':'splayed'} jamb with transom, ${grade}. Transom: ${finish}, MH=${mh} mm.${pid?' Incorporated indicator '+pid+'.':''})`;cells['C'+(r+1)]='';
+       const sus=window.SPEC_SURFACE_SUS,read=k=>changes[k]??eng.safe('SpecForm',k).value, jc=model==='MR'?(suffix==='MAIN'?'E74':'E75'):(suffix==='MAIN'?'E71':'E72'),tc=(model==='MR'?'MR_NA_TRANSOM_':'NA_TRANSOM_')+suffix;
+       const jText=changes[sus.key(jc)]?sus.rewrite(grade,sus.grade(model,jc,read,grade)):grade,tText=changes[sus.key(tc)]?sus.rewrite(finish,sus.grade(model,tc,read,finish)):finish;
+       const square=code==='E-212';cells['C'+r]=`Model ${code}, khung bản rộng ${square?'vuông':'nghiêng'} có đố, ${jText}.\nĐố cửa tầng: ${tText}, MH=${mh} mm.${pid?' Hiển thị tích hợp '+pid+'.':''}`;
+       cells['C'+r]+=`\n(Model ${code}, ${square?'square':'splayed'} jamb with transom, ${jText}. Transom: ${tText}, MH=${mh} mm.${pid?' Incorporated indicator '+pid+'.':''})`;cells['C'+(r+1)]='';
        for(let i=unresolved.length-1;i>=0;i--)if(['C'+r,'C'+(r+1)].includes(unresolved[i].addr))unresolved.splice(i,1);
      }
    }
    if(isSpecial&&['MR','MRL'].includes(model)){
      const addr=model==='MR'?'C60':'C59';
-     const face=changes.NA_COP_FINISH==='SUS-M'?'Bề mặt inox gương SUS304.':'Bề mặt inox sọc nhuyễn SUS430.';
+     const face=changes.NA_COP_FINISH==='SUS-M'?'Bề mặt inox gương SUS304.':'Bề mặt inox sọc nhuyễn '+(changes.SUS_GRADE_NA_COP_FINISH==='SUS304'?'SUS304':'SUS430')+'.';
      // Keep auxiliary COP information intact and change only the main faceplate note.
      const old=text(cells[addr]);
      const re=/Bề mặt inox (?:sọc nhuyễn|gương)\s+SUS(?:430|304)\.?/i;
@@ -1078,7 +1101,7 @@ window.SPEC_CWT_DIRECTION=Object.freeze({
    const copRow=model==='MR'?'C60':'C59';
    const mainCOP=text(cells[copRow]).match(/\bCBV[1-6]-[CMNPD]\d+(?:E\d*)?\b/i)?.[0];
    const extraCop=[];
-   if(String(changes.AUX_COP)==='1'){
+   if(isSpecial&&String(changes.AUX_COP)==='1'){
      const aux=window.SPEC_AUX_COP.fromMain(mainCOP);if(!aux)throw Error('Không xác định được mã COP phụ từ COP chính.');
      extraCop.push({vi:'Bảng điều khiển phụ',en:'Auxiliary COP',code:aux,finish:text(cells[copRow]).match(/Bề mặt inox (?:sọc nhuyễn|gương)\s+SUS\d+(?:J1L)?/i)?.[0]||''});
    }
@@ -1089,11 +1112,26 @@ window.SPEC_CWT_DIRECTION=Object.freeze({
    if(model==='MRL'){
      const get=k=>Object.hasOwn(changes,k)?changes[k]:/_SIDE$/.test(k)?undefined:eng.safe('SpecForm',k).value;
      const rule=window.SPEC_MRL_WALLS;
-     if(!rule.observation(get)&&!rule.same(get)){
-       const rear=rule.read(get),side=rule.read(get,true),grade=String(get('D40')||'');
-       cells.C47='Vách sau (Rear): '+rule.label(rear,grade)+'.\nVách bên (Side): '+rule.label(side,grade)+'.';
-       cells.C48='(Rear wall: '+rule.label(rear,grade,true)+'.\nSide walls: '+rule.label(side,grade,true)+'.)';
+     if(window.SPEC_SURFACE_SUS.has(model,get)?window.SPEC_SURFACE_SUS.wallMixed(get):!rule.observation(get)&&!rule.same(get)){
+       const rear=rule.read(get),side=rule.read(get,true),grade=String(get('D40')||''),sus=window.SPEC_SURFACE_SUS;
+       cells.C47='Vách sau (Rear): '+sus.wallLabel(rear,model,'D43',get)+'.\nVách bên (Side): '+sus.wallLabel(side,model,'D43_SIDE',get)+'.';
+       cells.C48='(Rear wall: '+sus.wallLabel(rear,model,'D43',get,true)+'.\nSide walls: '+sus.wallLabel(side,model,'D43_SIDE',get,true)+'.)';
        for(let i=unresolved.length-1;i>=0;i--)if(['C47','C48'].includes(unresolved[i].addr))unresolved.splice(i,1);
+     }
+   }
+   // Per-surface grade projection is output-only; do not modify technical-study inputs.
+   {
+     const sus=window.SPEC_SURFACE_SUS,get=k=>Object.hasOwn(changes,k)?changes[k]:eng.safe('SpecForm',k).value;
+     const mrl=model==='MRL',maps=mrl?[['D42',45,46],['D43',47,48],['D46',49,50],['D49',51,52],['D52',53,54],['D54',55],['E71',68,69],['E72',70,71],['E73',72,73],['E74',74,75]]:[['D46',46,47],['D47',48,49],['D50',50,51],['D53',52,53],['D56',54,55],['D58',56],['E74',68,69],['E75',70,71],['E76',72,73],['E77',74,75]];
+     for(const [cell,...rows] of maps){
+       if(!changes[sus.key(cell)])continue;
+       if(mrl&&cell==='D43'&&sus.wallMixed(k=>/_SIDE$/.test(k)&&!Object.hasOwn(changes,k)?undefined:get(k)))continue;
+       // A special jamb has separate material text for jamb and transom, handled above.
+       if(/^E/.test(cell)&&rows[0]<72&&/\b(?:E-212|E-312)\b/.test(text(cells['C'+rows[0]])))continue;
+       const g=sus.grade(model,cell,get);if(g)for(const row of rows)cells['C'+row]=sus.rewrite(cells['C'+row],g);
+     }
+     if(!mrl&&changes.SUS_GRADE_MR_FEVN10_MATERIAL&&changes.MR_FEVN10_MATERIAL==='SUS-HL'&&ceilingName==='FEVN10'){
+       const g=sus.grade(model,'MR_FEVN10_MATERIAL',get);for(const row of [46,47])cells['C'+row]=sus.rewrite(cells['C'+row],g);
      }
    }
    // Both single and Summary consume these same source cells.
@@ -1317,15 +1355,16 @@ window.SPEC_CWT_DIRECTION=Object.freeze({
    doc.materialThicknessResults=[];
    const wallGet=k=>Object.hasOwn(changes,k)?changes[k]:/_SIDE$/.test(k)?undefined:read(k);
    const wallRule=window.SPEC_MRL_WALLS;
-   const mixed=mrl&&!wallRule.observation(wallGet)&&!wallRule.same(wallGet);
+   const sus=window.SPEC_SURFACE_SUS;
+   const mixed=mrl&&(sus.has(model,wallGet)?sus.wallMixed(wallGet):!wallRule.observation(wallGet)&&!wallRule.same(wallGet));
    if(mixed){
      const rear=wallRule.read(wallGet),side=wallRule.read(wallGet,true),grade=read('D40');
      const lines=[['Vách sau (Rear)','Rear wall',rear],['Vách bên (Side)','Side walls',side]].map(([vi,en,w])=>{
        const mat=material(w.finish),thickness=wallThickness(mat);
        doc.materialThicknessResults.push({name:en,material:mat,thickness,k});
        const verify=thickness===null&&['SUS-HL','LAMINATED'].includes(mat)&&Number.isFinite(k);
-       return [vi+': '+wallRule.label(w,grade)+(Number.isFinite(thickness)?', dày '+thickness.toFixed(1)+' mm':verify?', chiều dày cần xác minh':'')+'.',
-       en+': '+wallRule.label(w,grade,true)+(Number.isFinite(thickness)?', thickness '+thickness.toFixed(1)+' mm':verify?', thickness to be confirmed':'')+'.'];
+       return [vi+': '+sus.wallLabel(w,model,en==='Rear wall'?'D43':'D43_SIDE',wallGet)+(Number.isFinite(thickness)?', dày '+thickness.toFixed(1)+' mm':verify?', chiều dày cần xác minh':'')+'.',
+       en+': '+sus.wallLabel(w,model,en==='Rear wall'?'D43':'D43_SIDE',wallGet,true)+(Number.isFinite(thickness)?', thickness '+thickness.toFixed(1)+' mm':verify?', thickness to be confirmed':'')+'.'];
      });
      doc.cells.C47=lines.map(l=>l[0]).join('\n');doc.cells.C48='('+lines.map(l=>l[1]).join('\n')+')';
    }
@@ -6094,9 +6133,10 @@ function makeDraft(v,meta={}){
  p.opening=number('opening',val('D32','D31'))+' mm (W) x '+number('opening',val('D33','D32'))+' mm (H)';
  p.shaft=dim('shaft',val('D34','D33'),val('D35','D34'));p.pit=number('pit',val('D40','D36'))+' mm';p.oh=number('oh',val('D41','D37'))+' mm';
  const full304=val('D44','D40')==='SUS304',grade=full304?'SUS304':'SUS430',deep=full304?'SUS304':'SUS430J1L';
- const cm=val('D45','D41'),cf=val('D46','D42'),cg=meta.ceilingGrade||(/^SUS-HL$/i.test(cf)?grade:cf==='SUS-M'?'SUS304':'');
+ const sus=window.SPEC_SURFACE_SUS,sg=(cell,fallback,raw=v[cell])=>v[sus.key(cell)]?sus.grade(model,cell,k=>v[k],raw)||fallback:fallback;
+ const cm=val('D45','D41'),cf=val('D46','D42'),cg=sg(mr?'D46':'D42',meta.ceilingGrade)||(/^SUS-HL$/i.test(cf)?grade:cf==='SUS-M'?'SUS304':'');
  const mrFe10HL=mr&&v._nonAlpha&&!meta.packageR&&cm==='FEVN10'&&v.MR_FEVN10_MATERIAL==='SUS-HL';
- assigned('ceiling',mrFe10HL?'FEVN10 (SUS-HL)':cm&&(cg||cf)?cm+' ('+(cg||cf)+')':cm,'Thiếu loại trần hoặc màu trần.');if(!mrFe10HL&&(!cm||!(cg||cf)))check('ceiling','Thiếu màu/mác vật liệu trần; không tự suy diễn.');
+ assigned('ceiling',mrFe10HL?'FEVN10 (SUS-HL'+(v.SUS_GRADE_MR_FEVN10_MATERIAL?' '+sg('MR_FEVN10_MATERIAL','SUS430'):'')+')':cm&&(cg||cf)?cm+' ('+(cg||cf)+')':cm,'Thiếu loại trần hoặc màu trần.');if(!mrFe10HL&&(!cm||!(cg||cf)))check('ceiling','Thiếu màu/mác vật liệu trần; không tự suy diễn.');
  // Word Main Spec PO only: translate Large Window Input choices into the ordering-form wording.
  function poLargeWindow(x,paint){
   const raw=String(x||''), finish=String(paint||'');
@@ -6115,19 +6155,20 @@ function makeDraft(v,meta={}){
  const wall=val('D47','D43');
  if(!mr&&/^NY[\s-]*40\s*[A-E]$/i.test(obs)){
   const observationCode='NY-40'+obs.match(/([A-E])$/i)[1].toUpperCase();
-  p.walls='Observation type: '+observationCode+'; Observation glass trim: Aluminum; Cabin wall: SUS304';
+  p.walls='Observation type: '+observationCode+'; Observation glass trim: Aluminum; Cabin wall: '+sg('D43','SUS304');
  }
- else if(!mr&&!window.SPEC_MRL_WALLS.same(k=>v[k])){
+ else if(!mr&&sus.wallMixed(k=>v[k])){
   const rule=window.SPEC_MRL_WALLS;
-  const fmt=w=>material('walls',w.finish,w.paint,w.pattern,deep);
-  p.walls='Rear: '+fmt(rule.read(k=>v[k]))+'; Side: '+fmt(rule.read(k=>v[k],true));
- }else p.walls=material('walls',wall,val('D48','D44'),val('D49','D45'),deep);
- p.carDoor=material('carDoor',val('D50','D46'),val('D51','D47'),val('D52','D48'),deep);
+  const fmt=(w,cell)=>material('walls',w.finish,w.paint,w.pattern,sg(cell,deep,w.finish));
+  p.walls='Rear: '+fmt(rule.read(k=>v[k]),'D43')+'; Side: '+fmt(rule.read(k=>v[k],true),'D43_SIDE');
+ }else p.walls=material('walls',wall,val('D48','D44'),val('D49','D45'),sg(mr?'D47':'D43',deep));
+ p.carDoor=material('carDoor',val('D50','D46'),val('D51','D47'),val('D52','D48'),sg(mr?'D50':'D46',deep));
  // Main Spec PO only: keep source material and DS1/DSJ1 naming used by approved PO forms.
  p.carDoor=p.carDoor.replace(/^See-through door DSJ1 with window frame SUS304$/i,'SUS-HL with See through door (DSJ1)');
- p.transom=material('transom',val('D53','D49'),val('D54','D50'),val('D55','D51'),grade);
- p.front=material('front',val('D56','D52'),val('D57','D53'),'',grade);
- p.kick=material('kick',val('D58','D54'),'','',deep);
+ if(v[sus.key(mr?'D50':'D46')]&&/SUS-HL.*(?:DSJ1|DS1|window)/i.test(p.carDoor)&&!p.carDoor.includes('SUS304'))p.carDoor+=' (SUS304)';
+ p.transom=material('transom',val('D53','D49'),val('D54','D50'),val('D55','D51'),sg(mr?'D53':'D49',grade));
+ p.front=material('front',val('D56','D52'),val('D57','D53'),'',sg(mr?'D56':'D52',grade));
+ p.kick=material('kick',val('D58','D54'),'','',sg(mr?'D58':'D54',deep));
  const f=val('D59','D55'),mm=f.match(/Local granite \((\d+) mm\)/i)?.[1],wt=val('D60','D56');
  const own=meta.ownerFlooring;
  if(own&&(!mm||!Number.isFinite(+meta.ownerFloorWeight)||+meta.ownerFloorWeight<=0))check('flooring','Chọn sàn đá, kiểm tra chiều dày và khối lượng sàn Chủ đầu tư cung cấp.');
@@ -6159,14 +6200,14 @@ function makeDraft(v,meta={}){
    else p.jamb=p.jamb.replace(code+(+jd>0?' (JD='+jd+' mm)':''),code+' (JD='+jd+' mm, MH='+mh+' mm)');
   }
  }
- p.frame=byFloor('frame',material('frame',get('E'+jm),get('F'+jm),'',deep),material('frame',get('E'+(jm+1)),get('F'+(jm+1)),'',deep));
- p.landing=byFloor('landing',material('landing',get('E'+ld),get('F'+ld),'',deep),material('landing',get('E'+(ld+1)),get('F'+(ld+1)),'',deep));
+ p.frame=byFloor('frame',material('frame',get('E'+jm),get('F'+jm),'',sg('E'+jm,deep)),material('frame',get('E'+(jm+1)),get('F'+(jm+1)),'',sg('E'+(jm+1),deep)));
+ p.landing=byFloor('landing',material('landing',get('E'+ld),get('F'+ld),'',sg('E'+ld,deep)),material('landing',get('E'+(ld+1)),get('F'+(ld+1)),'',sg('E'+(ld+1),deep)));
  p.landing=p.landing.replace(/See-through door DSJ1 with window frame SUS304/gi,'SUS-HL with See through door (DSJ1)');
  const fire=val('D83','D84');
  p.fire=(meta.packageR&&/^EN81-58\(II\) (?:EW60|EI120)$/.test(fire)?fire:null)||poFireRating(fire)||(no(fire)||/^GHCL\s+E30$/i.test(fire)?'No':'');
  if(!p.fire)blocked.push('Fireproof door: Chưa có mapping PO cho '+fire+'.');
  const cop=meta.cop||val('F63','F59')||[val('D63','D59'),val('D65','D61')].filter(Boolean).join('-');
- p.cop=cop?poCopCode(cop,model)+' ('+(meta.copGrade||grade)+')':check('cop','Không đọc được mã COP.');
+ p.cop=cop?poCopCode(cop,model)+' ('+(meta.copGrade||(v.SUS_GRADE_NA_COP_FINISH==='SUS304'?'SUS304':v.SUS_GRADE_NA_COP_FINISH==='Standard'?'SUS430':grade))+')':check('cop','Không đọc được mã COP.');
  if(cop)p.cop+='; '+(meta.packageR&&/CBVF-N229S3/i.test(cop)?'Side':meta.packageR&&/CBVF-C258R1/i.test(cop)?'Front':val('D64','D60'))+(entrance==='1D-2G'?' (2 sets)':'');
  // NEW PO rows 121–124: do not infer EVRC/AS variants solely from COP model.
  if(/C(?:760|770|780)/i.test(cop)){
@@ -6174,7 +6215,7 @@ function makeDraft(v,meta={}){
   if(!featureCodes.includes('EVRC-S')||!featureCodes.includes('EVRC-C'))check('features','NEW PO dòng 121/124: Hai ghi chú yêu cầu EVRC-S và EVRC-C; cần đối chiếu riêng với Spec tính giá, không tự thay thế một mã bằng mã kia.');
   if(!featureCodes.some(x=>/^AS(?:\b|\s|[-(])/.test(x)))check('features','NEW PO dòng 124: COP '+cop+' cần xác nhận AS (with buzzer).');
  }
- if(String(get('AUX_COP'))==='1')p.auxiliaryCop=window.SPEC_AUX_COP.fromMain(poCopCode(cop,model));
+ if(v._nonAlpha&&String(get('AUX_COP'))==='1')p.auxiliaryCop=window.SPEC_AUX_COP.fromMain(poCopCode(cop,model));
  if(mr&&!no(get('MR_NA_AUX_COP')))p.wheelchairCop=String(get('MR_NA_AUX_COP'));
  if(!mr&&!no(get('D62')))p.wheelchairCop=poCopCode((get('F62')&&!/[-]No$/i.test(get('F62'))?get('F62'):('CBV1-'+get('D62'))),model);
  p.hallLantern=(meta.lanterns||[]).map(f=>f.description+' for '+f.scope).join('; ')||'No';
