@@ -309,6 +309,40 @@ function summaryScopeNames(cars,indices){
  return labels;
 }
 const summaryCommercialFields=[['tiNo','T/I no.'],['specialPrice','Special price list'],['nonStandard','Non-Standard list'],['alphaPackage','Alpha Package']];
+// Export-only presentation: normalize manual and generated commercial notes together.
+// Split lists at top-level commas/newlines, keeping commas in parenthesized details.
+function summaryCommercialExportValue(car,key){
+ const raw=String(car?.commercial?.[key]??'');
+ if(key!=='tiNo'&&key!=='specialPrice')return raw;
+ const items=[];let current='',depth=0;
+ for(const ch of raw){
+  if(ch==='('||ch==='[')depth++;
+  else if(ch===')'||ch===']')depth=Math.max(0,depth-1);
+  if((ch===','||ch==='\n'||ch==='\r')&&!depth){if(current.trim())items.push(current.trim());current='';}
+  else current+=ch;
+ }
+ if(current.trim())items.push(current.trim());
+ const fullFE='FE Hongkong with MELCO Switch FE-C30';
+ const normalized=items.map(item=>{
+  if(key==='tiNo'){
+   item=item.replace(/^(?:Technical inquiry(?:\s+for)?|T\s*\/\s*I|TI)\b\s*(?:[:–—-]\s*)?/i,'').trim()
+    .replace(/:\s*cần technical inquiry\.?$/i,'')
+    .replace(/^2D-2G:\s*xác nhận technical inquiry theo G11L1\.?$/i,'2D-2G').trim();
+   if(/^\([^()]+\)$/.test(item))item=item.slice(1,-1).trim();
+   item=item.replace(/^(?:over\s*travel)(?=$|\s|[–—:-])/i,'Over travel')
+    .replace(/^short\s+oh\b/i,'Short OH').replace(/^short\s+pd\b/i,'Short PD')
+    .replace(/^long\s+oh\b/i,'Long OH').replace(/^short\s+travel\b/i,'Short travel');
+  }else if(/^(?:FE-C30|FE Hongkong with MELCO Switch FE-C30)$/i.test(item))item=fullFE;
+  return item;
+ }).filter(x=>x&&!/^No\.?$/i.test(x));
+ const seen=new Set(),result=[];
+ for(const item of normalized){
+  const k=item.replace(/\s+/g,' ').toLowerCase();
+  if(!seen.has(k)){seen.add(k);result.push(item);}
+ }
+ return result.join(', ')||'No';
+}
+
 // Summary-only compact presentation. Source report rows are already filtered by
 // each elevator's actual selected features; never infer supply from lock status.
 // Compact Summary: put the feature name/code and a brief description in A:B,
@@ -456,7 +490,7 @@ function groupSheet(template,cars,featureNotes,wideExcel=false){
  line([[0,'Tên thang (Elev name)',2],...cars.map((c,i)=>[2+i,c.name])],'header');
  const includeCommercial=wideExcel&&cars[0].commercialExpanded===true;
  const extraRows=includeCommercial?summaryCommercialFields.length:0;
- if(includeCommercial)for(const [key,label] of summaryCommercialFields)line([[0,label,2,'label'],...cars.map((c,i)=>[2+i,String(c.commercial?.[key]??'')])]);
+ if(includeCommercial)for(const [key,label] of summaryCommercialFields)line([[0,label,2,'label'],...cars.map((c,i)=>[2+i,summaryCommercialExportValue(c,key)])]);
  const vietnamese=text=>/[đĐ]|\p{Script=Latin}\p{M}/u.test(String(text??'').normalize('NFD'));
  function splitTranslation(value){
   if(!value)return null;
@@ -704,7 +738,7 @@ async function styleSummaryIdentity(zip,sheet,cars,wideExcel){
    const cells=Array.from(row.children).filter(c=>c.localName==='c');
    for(const [i,c] of cells.entries()){
     c.setAttribute('s',String(identityStyle(c.getAttribute('s'),true)));if(i===1)continue;
-    const text=i===0?label:String(cars[i-2]?.commercial?.[key]??'');
+    const text=i===0?label:summaryCommercialExportValue(cars[i-2],key);
     c.replaceChildren();c.setAttribute('t','inlineStr');const inline=sheet.createElementNS(ns,'is'),t=sheet.createElementNS(ns,'t');t.setAttribute('xml:space','preserve');t.textContent=text;inline.appendChild(t);c.appendChild(inline);
    }
   }
