@@ -235,6 +235,15 @@ window.SPEC_CWT_DIRECTION=Object.freeze({
  }
  function sigmaControlLabel(value){return String(value??'').replace(/(?:Σ|∑|Sigma\s*|S)?AI[- ]?2200C\b|\bSigma2200C?\b/gi,'ΣAI-2200C').replace(/(?:Σ|∑|Sigma\s*|S)?AI[- ]?22\b/gi,'ΣAI-22');}
  function groupDescription(code){const n=+String(code).match(/^([1-8])C/i)?.[1];return !n?code:code+'\n'+(n===1?'Điều khiển đơn':n===2?'Điều khiển đôi':'Điều khiển nhóm '+n+' thang')+'\n'+(n===1?'Simplex control':n===2?'Duplex control':n+'-elevator group control');}
+ // Display only: group whole millimetres into metre-sized thousands.
+ // Never feed this string into Technical Study or numeric input fields.
+ function formatTravelMm(value){
+   const raw=String(value??'').trim();
+   const match=raw.match(/^(\d+|\d{1,3}(?:\.\d{3})+)(?:\s*mm)?$/i);
+   if(!match)return raw;
+   const digits=match[1].replace(/\./g,'').replace(/^0+(?=\d)/,'');
+   return digits.replace(/\B(?=(\d{3})+(?!\d))/g,'.')+' mm';
+ }
  function exportModel(model,changes,db,validateVersion2){
    if(!db?.sheets?.SpecFormExport||!db?.tables)throw Error('Thiếu SpecFormExport hoặc DataTable / Workbook source missing');
    const validation=currentResult(model,changes,db,validateVersion2),isSpecial=String(changes.SPECIAL_NON_ALPHA)==='1';
@@ -1085,6 +1094,9 @@ window.SPEC_CWT_DIRECTION=Object.freeze({
        for(let i=unresolved.length-1;i>=0;i--)if(['C47','C48'].includes(unresolved[i].addr))unresolved.splice(i,1);
      }
    }
+   // Both single and Summary consume these same source cells.
+   const travelAddr=model==='MR'?'C41':'C40';
+   cells[travelAddr]=formatTravelMm(cells[travelAddr]);
    const fatal=unresolved.filter(e=>!hiddenRows.has(cellRow(e.addr))&&/^[ABC]/.test(e.addr));
    if(fatal.length)throw Error('Công thức Export chưa tính được / Cannot evaluate '+fatal.slice(0,5).map(x=>x.addr+' '+x.error).join(' | '));
    const twoGate=model==='MRL'&&String(eng.safe('SpecForm','D16').value)==='1D-2G'?window.SPEC_TWO_GATE_FLOORS.analyze(changes.D19_FRONT,changes.D19_REAR,changes.D19_ORDER,eng.safe('SpecForm','D18').value):null;
@@ -5940,7 +5952,7 @@ async function styleHoistwayPartitionNote(zip,x){
    ct.documentElement.append(mk(ct,'Override',{PartName:'/'+path,ContentType:'application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml'},ct.documentElement.namespaceURI));
    zip.file(wp,serial(w));zip.file(rp,serial(rel));zip.file(cp,serial(ct));zip.file(sp,serial(sty));zip.file(path,xml);return true;
  }
- window.SPEC_EXPORT={FLOOR_LABELS,flooringDescription,centerFloorWeights,appendPONote,isMelcoPO,melcoPONoteLines,poOilBuffer,ceilingMaterialGrade,powerFeederBySpec,powerText,motorText,SITE_REQUIREMENTS_VI,SITE_REQUIREMENTS_EN,plainTwoGateFloors,styleHoistwayPartitionNote,alignProjectItemExport,numericQuantityExport,plainRailExport,mrGuideRails,mrlGuideRails,normalizeReportTitle,automaticOperationFeatures,normalizeExportPunctuation,machineRoomAccessNote,completeSupplementalBilingualNotes,finalizeJambDepths,compactHiddenExport,emphasizeExportCodes,exportCodePattern,vietnameseSheet,exportModel,xlsxFromModel,printHtml,attachMRMaterialThickness};
+ window.SPEC_EXPORT={formatTravelMm,FLOOR_LABELS,flooringDescription,centerFloorWeights,appendPONote,isMelcoPO,melcoPONoteLines,poOilBuffer,ceilingMaterialGrade,powerFeederBySpec,powerText,motorText,SITE_REQUIREMENTS_VI,SITE_REQUIREMENTS_EN,plainTwoGateFloors,styleHoistwayPartitionNote,alignProjectItemExport,numericQuantityExport,plainRailExport,mrGuideRails,mrlGuideRails,normalizeReportTitle,automaticOperationFeatures,normalizeExportPunctuation,machineRoomAccessNote,completeSupplementalBilingualNotes,finalizeJambDepths,compactHiddenExport,emphasizeExportCodes,exportCodePattern,vietnameseSheet,exportModel,xlsxFromModel,printHtml,attachMRMaterialThickness};
 })();
 
 /* R174.171 Main spec PO - original Word templates, blue values only. */
@@ -6067,7 +6079,7 @@ function makeDraft(v,meta={}){
  if(!no(p.nonstop)&&!/\b(?:display|not displayed|shown|not shown|hiển thị|không hiển thị)\b/i.test(p.nonstop))check('nonstop','NEW PO dòng 67: Xác nhận tầng Non-stop có hiển thị trên COP hay không.');
  if(!no(p.emergency)&&!/\b(?:factory|local)\b/i.test(p.emergency))check('emergency','NEW PO dòng 68: Xác nhận Emergency door do Factory hay Local supply.');
  const number=(k,x,zero=false)=>clean(x)&&Number.isFinite(+x)&&(zero?+x>=0:+x>0)?clean(x):check(k,'Thiếu hoặc sai giá trị số: '+k);
- p.travel=number('travel',val('D39','D35'))+' mm';p.door=door==='CO'?(mr?'2-panel center opening doors (CO)':'CO (2-panel center opening doors)'):door==='2S'?'2S ('+window.SPEC_2S_DIRECTION.en(meta.doorDirection)+')':check('door','Chưa có mapping cửa '+door,door);
+ p.travel=window.SPEC_EXPORT.formatTravelMm(number('travel',val('D39','D35')));p.door=door==='CO'?(mr?'2-panel center opening doors (CO)':'CO (2-panel center opening doors)'):door==='2S'?'2S ('+window.SPEC_2S_DIRECTION.en(meta.doorDirection)+')':check('door','Chưa có mapping cửa '+door,door);
  const cwt=val('D22','D23');let pos=cwt.match(/\((Rear drop|Side drop)\)/i)?.[1]||cwt.match(/(?:Rear|Side) drop/i)?.[0];
  assigned('cwt',pos&&(mr?pos:pos+(cwt.match(/BWH-[-\w]+/i)?' ('+cwt.match(/BWH-[-\w]+/i)[0]+')':'')),'Chưa đọc được vị trí/loại đối trọng.');
  if(mr)p.machine='Direct above the hoistway';
