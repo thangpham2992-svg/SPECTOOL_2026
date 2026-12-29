@@ -348,13 +348,15 @@ window.SPEC_ITP_RULE=Object.freeze({
 window.SPEC_MRL_HBV_TOP=Object.freeze({
  suffix(reg){return String(reg||'').trim()==='EN81-20/50'?'E2':String(reg||'').trim()==='Mitsubishi Standard'?'H2':'';},
  isHBV(code){return /^HBV\d+-/i.test(String(code||'').trim());},
- allowed(reg,code){const suffix=this.suffix(reg);return !!suffix&&new RegExp('^HBV[1-4]-C(?:710|720)'+suffix+'$','i').test(String(code||'').trim());},
+ wheelchair(code){return /^HBV[1-4]-F716N$/i.test(String(code||'').trim());},
+ allowed(reg,code){const suffix=this.suffix(reg);return this.wheelchair(code)||!!suffix&&new RegExp('^HBV[1-4]-C(?:710|720)'+suffix+'$','i').test(String(code||'').trim());},
  // Main/other floors retain the ordinary codes from TblK36_HBV, not HIP/ETP variants.
  ordinary(code){return /^HBV[1-4]-(?:A1010N|C716N(?:TL)?|C726N|C736N|F716N)$/i.test(String(code||'').trim());},
  choices(reg,list,floor='TopFloor'){return list.filter(code=>/^Not supplied$/i.test(String(code).trim())||(floor==='TopFloor'?this.allowed(reg,code):this.ordinary(code)));},
  convert(reg,code){const suffix=this.suffix(reg),m=/^(HBV[1-4]-C(?:710|720))[EH]2$/i.exec(String(code||'').trim());return suffix&&m?m[1]+suffix:'';},
  // R174.37: preserve the HBV family; suggest the ordinary two-button counterpart.
  lowerSuggestion(reg,code){
+  if(this.wheelchair(code))return String(code).trim().toUpperCase();
   if(!this.allowed(reg,code))return '';
   const m=/^(HBV[1-4])-C(710|720)[EH]2$/i.exec(String(code||'').trim());
   return m?m[1].toUpperCase()+'-C'+(m[2]==='710'?'716':'726')+'N':'';
@@ -367,7 +369,7 @@ window.SPEC_MRL_HBV_TOP=Object.freeze({
    const hasPIV=/^PIV\d+-/i.test(String(get(pc)||'').trim());
    const hasIndicator=/^PI[HD][- ]/i.test(String(get(ic)||'').trim());
    if(hasPIV&&hasIndicator)issues.push({id:'MRL!PIV_PIH_'+ic,cell:ic,message:floor+': PIV và PIH/PID không được sử dụng đồng thời / PIV and PIH/PID cannot be combined at the same floor.'});
-   if(hasPIV&&this.isHBV(get(bc)))issues.push({id:'MRL!PIV_HBV_'+bc,cell:bc,message:floor+': Chọn PIV hoặc HBV / Select either PIV or HBV.'});
+   if(hasPIV&&this.isHBV(get(bc))&&!this.wheelchair(get(bc)))issues.push({id:'MRL!PIV_HBV_'+bc,cell:bc,message:floor+': Chọn PIV hoặc HBV; ngoại lệ HBV*-F716N / Select either PIV or HBV, except HBV*-F716N.'});
   }
   for(const [cell,floor] of [['E79','Tầng chính / Main floor'],['E82','Tầng khác / Other floors']]){
    const code=get(cell);
@@ -377,8 +379,10 @@ window.SPEC_MRL_HBV_TOP=Object.freeze({
   // suffix is checked only for the panel actually selected at that floor.
   const suffix=this.suffix(reg);
   if(/^PIV\d+-/i.test(String(piv||'').trim())&&(!suffix||!new RegExp(suffix+'$','i').test(String(piv).trim())))issues.push({id:'MRL!PIVTopFloor',cell:'E75',message:'PIV tầng trên cùng / Top floor: '+(suffix?'chọn mã có hậu tố '+suffix+' theo Regulation.':'kiểm tra tiêu chuẩn Regulation (D26).')});
+  // F716N is an auxiliary wheelchair panel, not a substitute for the top HIP/ETP.
+  if(this.wheelchair(top)&&!/^PIV\d+-/i.test(String(piv||'').trim()))issues.push({id:'MRL!HBVTopWheelHIP',cell:'E75',message:'HBV*-F716N tại tầng trên cùng cần có PIV HIP/ETP '+(suffix||'(H2/E2)')+' / Top-floor wheelchair HBV requires a PIV HIP/ETP.'});
   if(!this.isHBV(top)||this.allowed(reg,top))return issues;
-  return [...issues,{id:'MRL!HBVTopFloor',cell:'E76',message:'HBV tầng trên cùng / Top floor: '+(suffix?'chọn HBV*-C710'+suffix+' hoặc HBV*-C720'+suffix+' theo '+(suffix==='E2'?'EN81-20/50 (ETP)':'Mitsubishi Standard (MELCO-HIP)'):'kiểm tra tiêu chuẩn Regulation (D26)')+'.'}];
+  return [...issues,{id:'MRL!HBVTopFloor',cell:'E76',message:'HBV tầng trên cùng / Top floor: '+(suffix?'chọn HBV*-C710'+suffix+' hoặc HBV*-C720'+suffix+' theo '+(suffix==='E2'?'EN81-20/50 (ETP)':'Mitsubishi Standard (MELCO-HIP)'):'kiểm tra tiêu chuẩn Regulation (D26)')+'; hoặc HBV*-F716N.'}];
  }
 });
 

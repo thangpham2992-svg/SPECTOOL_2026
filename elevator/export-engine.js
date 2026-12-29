@@ -731,7 +731,9 @@ window.SPEC_CWT_DIRECTION=Object.freeze({
      if(!notes.length)continue;
      const target=model==='MRL'?({TopFloor:76,MainFloor:79,OtherFloor:82}[floor]):null;
      if(target){
-       cells['C'+target]=[text(cells['C'+target]).trim(),...notes].filter(Boolean).join('\n');
+       const paired=qtyDetails.filter(x=>x.floor===floor);
+       const quantityNotes=paired.length>1?paired.map(x=>x.code+': '+x.count+' hộp / '+x.cars+' thang / 1 tầng'):notes;
+       cells['C'+target]=[text(cells['C'+target]).trim(),...quantityNotes].filter(Boolean).join('\n');
        hiddenRows.delete(target);
      }else{
        // MR keeps separate PIV/HBV export lines. Append to the corresponding cell.

@@ -6,7 +6,7 @@ let loading;
 function loadLibrary(){
  if(library())return Promise.resolve();
  if(!loading)loading=new Promise((resolve,reject)=>{
-  const s=document.createElement('script');s.src='design-car-assets.js?v=R174293';s.onload=()=>library()?resolve():reject(Error('Invalid cabin library'));s.onerror=()=>{s.remove();reject(Error('Không tải được thư viện ảnh cabin.'))};document.head.append(s);
+  const s=document.createElement('script');s.src='design-car-assets.js?v=R174295';s.onload=()=>library()?resolve():reject(Error('Invalid cabin library'));s.onerror=()=>{s.remove();reject(Error('Không tải được thư viện ảnh cabin.'))};document.head.append(s);
  }).catch(e=>{loading=null;throw e});
  return loading;
 }
@@ -161,7 +161,7 @@ async function open(values){
 let hallLoading;
 function loadHall(){
  if(window.R107_HALL_LIBRARY)return Promise.resolve(window.R107_HALL_LIBRARY);
- if(!hallLoading)hallLoading=new Promise((resolve,reject)=>{const s=document.createElement('script');s.src='design-hall-assets.js?v=R174293';s.onload=()=>window.R107_HALL_LIBRARY?resolve(window.R107_HALL_LIBRARY):reject(Error('Invalid hall library'));s.onerror=()=>{s.remove();reject(Error('Không tải được thư viện cửa tầng.'))};document.head.append(s);}).catch(e=>{hallLoading=null;throw e});
+ if(!hallLoading)hallLoading=new Promise((resolve,reject)=>{const s=document.createElement('script');s.src='design-hall-assets.js?v=R174295';s.onload=()=>window.R107_HALL_LIBRARY?resolve(window.R107_HALL_LIBRARY):reject(Error('Invalid hall library'));s.onerror=()=>{s.remove();reject(Error('Không tải được thư viện cửa tầng.'))};document.head.append(s);}).catch(e=>{hallLoading=null;throw e});
  return hallLoading;
 }
 const absent=v=>!norm(v)||none(norm(v));
@@ -170,7 +170,7 @@ function mrlHBVGeometry(code,level){
  const v=norm(code).toUpperCase();
  if(level==='top'&&/^HBV[1-4]-C(?:710|720)[EH]2$/.test(v))return {w:115,h:525,top:true,body:'C710'};
  const m=/^HBV[1-4]-(A1010|C716|C726|C736|F716)N(TL)?$/.exec(v);
- if(level!=='top'&&m)return {w:90,h:220,body:({C726:'C716',C736:'C716'})[m[1]]||m[1],touch:!!m[2]};
+ if(m&&(level!=='top'||m[1]==='F716'))return {w:90,h:220,body:({C726:'C716',C736:'C716'})[m[1]]||m[1],touch:!!m[2]};
  return null;
 }
 function hbvPlacement(lib,level,code,pos){
@@ -217,8 +217,12 @@ async function drawHallHBV(ctx,p,w,h,lib){
  const img=await hbvImage(lib,p.asset),touchImg=p.touch?await hbvImage(lib,p.touch):null;
  ctx.save();ctx.scale(w/405,h/570);ctx.translate(p.box[0],p.box[1]);ctx.scale(p.scale,p.scale);drawHBVBitmap(ctx,p,img,touchImg,lib.bounds?.[p.touch]);ctx.restore();
 }
+const wheelchairHBVCode=value=>/^HBV[1-6]-F710N$/i.test(norm(value));
+const wheelchairHBVAsset='hbv_f710n_reference';
 async function hbvThumbnail(code,level){
- const lib=await loadHall(),p=hbvPlacement(lib,level,code,'A');if(!p)return '';
+ const lib=await loadHall();
+ if(wheelchairHBVCode(code))return lib.images[wheelchairHBVAsset]?'data:image/webp;base64,'+lib.images[wheelchairHBVAsset]:'';
+ const p=hbvPlacement(lib,level,code,'A');if(!p)return '';
  const c=document.createElement('canvas');c.width=Math.ceil(p.g.w*.18)+4;c.height=Math.ceil(p.g.h*.18)+4;
  const ctx=c.getContext('2d');ctx.translate(2,2);ctx.scale(.18,.18);
  drawHBVBitmap(ctx,p,await hbvImage(lib,p.asset),p.touch?await hbvImage(lib,p.touch):null,lib.bounds?.[p.touch]);return c.toDataURL('image/png');
@@ -252,6 +256,11 @@ function hallDepth(v,level='main'){
 function hallPanels(v,level){
  const f=level==='top'?75:level==='main'?78:81,p='E'+f,b='E'+(f+1);
  let piv=norm(v[p]),hbv=norm(v[b]),conflict=false;
+ const separate=level==='top'?'':norm(v['MR_NA_WHEEL_'+(level==='main'?'MAIN':'OTHER')]);
+ const mrlWheel=v._model==='MRL'&&/^HBV[1-4]-F716N$/i.test(hbv);
+ const wheelchair=wheelchairHBVCode(separate)?separate:wheelchairHBVCode(hbv)||mrlWheel?hbv:'';
+ // A wheelchair call button is an additional lower fixture, not a competing PIV.
+ if(wheelchairHBVCode(hbv)||mrlWheel)hbv='Not supplied';
  if(!absent(piv)&&!absent(hbv)){
   const manual=v._hallManual||[],auto=v._hallAuto||[];
   if(manual.includes(p)&&!manual.includes(b))hbv='Not supplied';
@@ -260,17 +269,17 @@ function hallPanels(v,level){
   else if(auto.includes(b)&&!auto.includes(p))hbv='Not supplied';
   else conflict=true;
  }
- return {piv,hbv,conflict};
+ return {piv,hbv,conflict,wheelchair};
 }
 // A double PIV or a shared HBV represents adjacent entrances in a group.
 // Use the same group size and saved box quantities as the specification export.
 function hallPair(v,level){
  const group=norm(v[v._model==='MR'?'D21':'D22']),n=Number(group.match(/(?:^|\D)([1-4])\s*C(?:\D|$)/i)?.[1]||1);
- const {piv,hbv,conflict}=hallPanels(v,level);
+ const {piv,hbv,conflict,wheelchair}=hallPanels(v,level);
  if(n<2||conflict)return false;
  if(!absent(piv)&&window.SPEC_PIV_RULES?.classify(piv)?.count===2)return true;
  // HBV has no individual car display: a single HBV can serve both MR and MRL cars.
- if(absent(piv)&&!absent(hbv)){
+ if(absent(piv)&&(!absent(hbv)||wheelchair)){
   const cell=level==='top'?'E76':level==='main'?'E79':'E82';
   const qty=Number(v['HALL_QTY_'+cell]??1);
   return Number.isInteger(qty)&&qty>=1&&qty<n;
@@ -307,7 +316,7 @@ function hallSpec(v,lib,level='main'){
  const windowSize=largeWindowSize(val('E'+d)),dsj2s=is2S(val('D15'))&&isDSGlassDoor(val('E'+d)),doorWindow=key&&(windowSize||dsj2s)?{size:windowSize,g:cabinGeometry(v),type:val('D15'),dsj:dsj2s}:null;
  const doors=row('HallDoors',doorWindow?(/^Painted/i.test(val('E'+d))?artworkFinish(val('F'+d),v._model):'Hairline stainless-steel'):artworkFinish(df,v._model));
  if(doorWindow&&!(doorWindow.dsj?dsj1Rects(doorWindow.g):windowRects(doorWindow.size,doorWindow.g)).length)fail('Kích thước kính cửa tầng / Window dimensions',val('E'+d)+' · JJ/HH');else if(isDSGlassDoor(val('E'+d))&&key==='png_co')add('hall_dsj1_co','Cửa tầng / Landing door',val('E'+d));else if(doors&&key&&doors[key]){add(doors[key]+'_r','Cửa tầng / Landing door',df);add(doors[key]+'_l','Cửa tầng / Landing door',df);}else fail('Cửa tầng / Landing door',df);
- const {piv,hbv,conflict}=hallPanels(v,level),indicator=v._model==='MR'&&level!=='main'&&!v._nonAlpha?'Not supplied':val('E'+(f+2)),lantern=v._model==='MR'&&v._nonAlpha?val('MR_NA_LANTERN_'+(main?'MAIN':'OTHER')):val(level==='top'?'HL_TOP':main?'HL_MAIN':'HL_OTHER');
+ const {piv,hbv,conflict,wheelchair}=hallPanels(v,level),indicator=v._model==='MR'&&level!=='main'&&!v._nonAlpha?'Not supplied':val('E'+(f+2)),lantern=v._model==='MR'&&v._nonAlpha?val('MR_NA_LANTERN_'+(main?'MAIN':'OTHER')):val(level==='top'?'HL_TOP':main?'HL_MAIN':'HL_OTHER');
  if(conflict)fail('PIV / HBV', 'Kiểm tra lại hai hộp gọi đang cùng được chọn / Verify the two selected call panels');
  if(v._model==='MRL'&&!absent(piv)&&!absent(indicator))fail('PIV / PIH/PID','Không dùng đồng thời PIV và PIH/PID tại cùng tầng / PIV and PIH/PID cannot be combined at the same floor');
  const occupied=[],hbvOverlays=[];
@@ -340,8 +349,9 @@ function hallSpec(v,lib,level='main'){
   }
   if(!placed)fail('Hộp gọi tầng / Hall button',hbv);
  }else panel(hbv);
- fixture(indicator);if(reveal.transom&&reveal.pid&&reveal.pid!==indicator)fixture(reveal.pid);fixture(lantern);if(v._model==='MR'&&v._nonAlpha){const suf=main?'MAIN':'OTHER',wh=val('MR_NA_WHEEL_'+suf);if(!absent(wh))panel(wh);fixture(val('MR_NA_PIE_'+suf));fixture(val('MR_NA_SN_'+suf));}
- return {layers,missing,hbvOverlays,doorWindow,hallDepth:{...reveal,pair:hallPair(v,level),fireSwitches:fireSwitches(v,level)},details:[['Jamb',jamb+' · '+jf+ ((jamb==='E-202'||jamb==='E-302'||reveal.transom)&&reveal.selected?' · JD='+reveal.metal+' mm':'')],...(reveal.transom?[['Hall transom',reveal.finish+' · MH='+reveal.mh+' mm'],...(reveal.pid?[['Incorporated indicator',reveal.pid]]:[])]:[]),['Doors',df+' · '+val('D15')],['PIV',piv],['HBV',hbv],['PIH / PID',indicator],['Hall Lantern',lantern],...(unillustrated.length?[['Fixtures not illustrated',unillustrated.join(', ')]]:[]),...(v._model==='MR'&&v._nonAlpha?[['Wheelchair hall button',val('MR_NA_WHEEL_'+(main?'MAIN':'OTHER'))],['PIE',val('MR_NA_PIE_'+(main?'MAIN':'OTHER'))],['No-entry indicator',val('MR_NA_SN_'+(main?'MAIN':'OTHER'))]]:[])]};
+ if(wheelchair&&!wheelchairHBVCode(wheelchair)&&!hbvPlacement(lib,level,wheelchair,'A'))fail('Hộp gọi xe lăn / Wheelchair hall button',wheelchair);
+ fixture(indicator);if(reveal.transom&&reveal.pid&&reveal.pid!==indicator)fixture(reveal.pid);fixture(lantern);if(v._model==='MR'&&v._nonAlpha){const suf=main?'MAIN':'OTHER',wh=val('MR_NA_WHEEL_'+suf);if(!absent(wh)&&!wheelchairHBVCode(wh))panel(wh);fixture(val('MR_NA_PIE_'+suf));fixture(val('MR_NA_SN_'+suf));}
+ return {layers,missing,hbvOverlays,doorWindow,hallDepth:{...reveal,pair:hallPair(v,level),fireSwitches:fireSwitches(v,level),wheelchairHBV:wheelchair},details:[['Jamb',jamb+' · '+jf+ ((jamb==='E-202'||jamb==='E-302'||reveal.transom)&&reveal.selected?' · JD='+reveal.metal+' mm':'')],...(reveal.transom?[['Hall transom',reveal.finish+' · MH='+reveal.mh+' mm'],...(reveal.pid?[['Incorporated indicator',reveal.pid]]:[])]:[]),['Doors',df+' · '+val('D15')],['PIV',piv],['HBV',hbv],...(wheelchair?[['Wheelchair hall button',wheelchair]]:[]),['PIH / PID',indicator],['Hall Lantern',lantern],...(unillustrated.length?[['Fixtures not illustrated',unillustrated.join(', ')]]:[]),...(v._model==='MR'&&v._nonAlpha?[...(!wheelchair?[['Wheelchair hall button',val('MR_NA_WHEEL_'+(main?'MAIN':'OTHER'))]]:[]),['PIE',val('MR_NA_PIE_'+(main?'MAIN':'OTHER'))],['No-entry indicator',val('MR_NA_SN_'+(main?'MAIN':'OTHER'))]]:[])]};
 }
 // Adaptive cabin rendering: MR S00 and MRL Version2 original artwork. Equipment layers remain independent.
 // Source quadrilaterals correspond to the two views of the original 705 x 570 image.
@@ -1172,7 +1182,7 @@ async function adaptiveHall(layers,images,lib,v,hbvOverlays,doorWindow,reveal){
   const ax=a[0]-p[0],ay=a[1]-p[1],bx=b[0]-p[0],by=b[1]-p[1];
   ctx.transform(ax,ay,bx,by,p[0]-ax*cx-bx*cy,p[1]-ay*cx-by*cy);
  }
- let callPanelX=null;
+ let callPanelX=null,callPanelBottom=null;
  for(const {name,img,box} of fixtures){if(!box)continue;
   const [a,b,c,e]=box,F=fixturePosition(box,name);
   const sharedPanel=/^(?:r118_(?:piv|hbv)_|hall_07_hf_(?:piv|piss|pisc|hbv|hbs)|hall_08_hf_t-less_(?:piv|hbv))/i.test(name);
@@ -1182,6 +1192,10 @@ async function adaptiveHall(layers,images,lib,v,hbvOverlays,doorWindow,reveal){
   const hallPanel=/^hall_07_hf_(?:hbv|piv|hbvx|pie_b)/i.test(name||'');
   const scaleFix=hallPanel?1.18:1;
   const cx=(a+c)/2, cy=(b+e)/2, dw=(c-a)*scaleFix, dh=(e-b)*scaleFix, da=cx-dw/2, db=cy-dh/2;
+  if(sharedPanel&&!/t-less/i.test(name)){
+   const bottom=Math.max(...[[a,e],[c,e]].map(pt=>F.y+project(pt,h.toRef)[1]-F.ry));
+   callPanelBottom=callPanelBottom===null?bottom:Math.max(callPanelBottom,bottom);
+  }
   // The original layer already contains perspective. Map its local pixel axes
   // back to millimetres, then onto the new wall, preserving tilt and dimensions.
   for(const shift of pair&&individualFixture?[0,pitch]:[0]){ctx.save();affineAt((u,t)=>{const [rx,ry]=project([u,t],h.toRef);return project([F.x+shift+rx-F.rx,F.y+ry-F.ry],h.fromFace);},F.cx,F.cy);
@@ -1190,7 +1204,7 @@ async function adaptiveHall(layers,images,lib,v,hbvOverlays,doorWindow,reveal){
  for(const p of hbvOverlays){
   const F=fixturePosition(p.box),w=p.g.w,hmm=p.g.h;
   if(pair)F.x=jj+gap/2;
-  callPanelX=F.x;
+  callPanelX=F.x;callPanelBottom=Math.max(callPanelBottom??-Infinity,F.y+hmm/2);
   // Same physical plane as the landing facade. Compose original HBV at 3 px/mm,
   // then project its four corners; do not apply another source-image scale.
   const plate=document.createElement('canvas');plate.width=w*3;plate.height=hmm*3;
@@ -1210,6 +1224,19 @@ async function adaptiveHall(layers,images,lib,v,hbvOverlays,doorWindow,reveal){
   }
   const patch=document.createElement('canvas');patch.width=x1-x0;patch.height=y1-y0;patch.getContext('2d').putImageData(out,0,0);
   ctx.save();ctx.setTransform(1,0,0,1,0,0);ctx.drawImage(patch,x0,y0);ctx.restore();
+ }
+ // Wheelchair panel: original photo, same centreline as the primary PIV/HBV.
+ // 90 x 220 mm and 25 mm separation are illustrative, from reference proportions.
+ if(depth.wheelchairHBV){
+  const w=90,ht=220,x=callPanelX??(pair?jj+gap/2:jj+right+flange+trim+160);
+  const y=callPanelBottom===null?hh-900:callPanelBottom+25+ht/2;
+  const p=wheelchairHBVCode(depth.wheelchairHBV)?null:hbvPlacement(lib,'main',depth.wheelchairHBV,'A');
+  if(!p&&!wheelchairHBVCode(depth.wheelchairHBV))throw Error('Thiếu ảnh '+depth.wheelchairHBV);
+  const img=await hbvImage(lib,p?p.asset:wheelchairHBVAsset);
+  ctx.save();affineAt((u,t)=>project([x+u,y+t],h.fromFace),0,0);
+  if(p){ctx.translate(-w/2,-ht/2);drawHBVBitmap(ctx,p,img,null,null);}
+  else ctx.drawImage(img,-w/2,-ht/2,w,ht);
+  ctx.restore();
  }
  // Fire switches: 90 mm wide; centre 1800 mm above floor, on same wall plane.
  // Single entrance: FE above the call panel, FER across the entrance.

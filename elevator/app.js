@@ -3039,9 +3039,16 @@ function oppositeHallField(field){
  const m=String(field?.name||'').match(/^K36_(PIV|HBV)(TopFloor|MainFloor|OtherFloor)$/);
  return m?current.fields.find(f=>f.name==='K36_'+(m[1]==='PIV'?'HBV':'PIV')+m[2]):null;
 }
+function mrlPivWheelchairPair(field,code,opposite){
+ if($('model').value!=='MRL'||!opposite)return false;
+ const hbv=/^K36_HBV/.test(field?.name||'')?code:currentValue(opposite.cell);
+ const piv=/^K36_PIV/.test(field?.name||'')?code:currentValue(opposite.cell);
+ return /^PIV\d+-/i.test(String(piv||'').trim())&&window.SPEC_MRL_HBV_TOP.wheelchair(hbv);
+}
 function clearUnrequestedHallPanel(field,explicit=false){
  const opposite=oppositeHallField(field),code=hallCodeBody(currentValue(field.cell));
  if(!opposite||!code||!hallCodeBody(currentValue(opposite.cell))||(!explicit&&hallManualSelections.has(opposite.cell)))return;
+ if(mrlPivWheelchairPair(field,currentValue(field.cell),opposite))return;
  const el=activeInput(opposite.cell),empty=[...(el?.options||[])].find(o=>/^(?:Not supplied|No|None)$/i.test(o.value.trim()));
  if(empty){applyValue(opposite.cell,empty.value);hallAutoSelections.delete(opposite.cell);if(explicit){hallManualSelections.delete(opposite.cell);hallManualQuantities.delete(HALL_QTY_KEY(opposite.cell));}}
 }
@@ -3079,19 +3086,20 @@ function autoFillHallSiblingFields(sourceField){
   if(model==='MRL'&&kind==='PIH_PID'){const piv=current.fields.find(f=>f.name==='K36_PIV'+floor);if(piv&&hallCodeBody(currentValue(piv.cell)))continue;}
   if(model==='MRL'&&kind==='PIV'){const indicator=current.fields.find(f=>f.name==='K36_PIH_PID'+floor);if(indicator&&hallCodeBody(currentValue(indicator.cell))&&hallManualSelections.has(indicator.cell))continue;}
   const opposite=oppositeHallField(target);
-  if(opposite&&hallManualSelections.has(opposite.cell)&&hallCodeBody(currentValue(opposite.cell)))continue;
-  if(model==='MRL'&&kind!=='PIH_PID'){
-   // Default may replace untouched factory defaults or earlier suggestions,
-   // never an explicitly selected/loaded panel. It is not a validation rule.
-   const configured=f=>f&&(hallManualSelections.has(f.cell)||
-    (Object.prototype.hasOwnProperty.call(changes,f.cell)&&!hallAutoSelections.has(f.cell)&&String(currentValue(f.cell))!==String(f.value??'')));
-   if(configured(target)||configured(opposite))continue;
-  }
   const el=activeInput(target.cell);
   const topHBV=model==='MRL'&&kind==='HBV'&&from==='TopFloor';
   const mapped=topHBV?window.SPEC_MRL_HBV_TOP.lowerSuggestion(currentValue('D26'),sourceValue):'';
   const next=topHBV?(mapped&&el?.tagName==='SELECT'&&!el.disabled&&[...el.options].some(o=>o.value===mapped&&!o.disabled&&!o.dataset.invalid)?mapped:''):hallSiblingSuggestion(sourceValue,el,floor);
   if(!next||next===String(currentValue(target.cell)))continue;
+  const compatible=mrlPivWheelchairPair(target,next,opposite);
+  if(!compatible&&opposite&&hallManualSelections.has(opposite.cell)&&hallCodeBody(currentValue(opposite.cell)))continue;
+  if(model==='MRL'&&kind!=='PIH_PID'){
+   // Never overwrite a manually selected panel. An independent wheelchair HBV
+   // may coexist with a selected PIV.
+   const configured=f=>f&&(hallManualSelections.has(f.cell)||
+    (Object.prototype.hasOwnProperty.call(changes,f.cell)&&!hallAutoSelections.has(f.cell)&&String(currentValue(f.cell))!==String(f.value??'')));
+   if(configured(target)||(!compatible&&configured(opposite)))continue;
+  }
   if(model==='MR'&&kind==='PIV'&&/C(?:766|776)(?!\d)/i.test(next))continue;
   applyValue(target.cell,next);
   clearUnrequestedHallPanel(target);
@@ -4336,7 +4344,7 @@ async function exportFinalExcel(){
 // R107: optional read-only graphics. Only loaded on explicit preview or single MRL PDF export.
 // Renderer compatibility is based on its public API, not exact release equality.
 // A newer compatible engine may be served during a GitHub Pages deployment.
-const DESIGN_ENGINE_REVISION='R174293';
+const DESIGN_ENGINE_REVISION='R174295';
 const DESIGN_ENGINE_API=1;
 let designPreviewLoading;
 function loadDesignPreview(){
