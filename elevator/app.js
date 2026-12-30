@@ -1544,14 +1544,14 @@ function syncLandingPaintFromCar(previous){
 }
 
 function refreshR160Inputs(){
- const mr=$('model').value==='MR'&&mrSpecialActive()&&!nexwayActive(),mrl=$('model').value==='MRL';
+ const mr=$('model').value==='MR'&&mrSpecialActive(),mrl=$('model').value==='MRL';
  if(!mr&&!mrl){
   const wrap=document.querySelector('.r160-gate-floors');if(wrap){wrap.hidden=true;wrap.style.display='none';const ordinary=activeInput('D17');if(ordinary){ordinary.hidden=false;ordinary.style.display='';}}
   const opens=activeInput('TWO_GATE_OPENS');if(opens){opens.hidden=true;opens.disabled=true;}
   return;
  }
  const floorCell=mr?'D17':'D19',entranceCell=mr?'D20':'D16',stopCell=mr?'D16':'D18';
- const analyze=(front,rear)=>window.SPEC_TWO_GATE_FLOORS.analyze(front,rear,changes.D19_ORDER,currentValue(stopCell),mr?{entrance:currentValue(entranceCell),requireTopFront:false}:undefined);
+ const analyze=(front,rear)=>window.SPEC_TWO_GATE_FLOORS.analyze(front,rear,changes.D19_ORDER,currentValue(stopCell),{entrance:currentValue(entranceCell),requireTopFront:!mr});
  const hl=mrl?activeInput('D30'):null,bn=!specialActive()&&String(currentValue('D41'))==='BN1';
  if(hl){const title=hl.closest('.spec-row')?.querySelector('.spec-row-title');if(title)title.textContent=bn?'HC – Chiều cao trần thô / Canopy height':'HL – Cao / Height';
   const label=hl.closest('.field')?.querySelector('.nm');if(label)label.textContent=bn?'HC – Chiều cao trần thô / Canopy height':'HL – Cao / Height';
@@ -1561,7 +1561,7 @@ function refreshR160Inputs(){
  const original=activeInput(floorCell);if(!original)return;
  // Keep Stops numeric for the Technical Study. This separate choice represents
  // the aggregate number of openings (Front + Rear) for MR Non Alpha 2D-2G.
- const opensActive=mr&&String(currentValue(entranceCell))==='2D-2G';
+ const opensActive=String(currentValue(entranceCell))==='2D-2G';
  const stopInput=activeInput(stopCell);
  let opensInput=activeInput('TWO_GATE_OPENS');
  if(opensActive&&stopInput&&!opensInput){
@@ -1573,7 +1573,7 @@ function refreshR160Inputs(){
  function syncOpens(){
   const opensInput=activeInput('TWO_GATE_OPENS');
   if(!opensInput)return;
-  const opensActive=mr&&String(currentValue(entranceCell))==='2D-2G';
+  const opensActive=String(currentValue(entranceCell))==='2D-2G';
   opensInput.hidden=!opensActive;opensInput.disabled=!opensActive;opensInput.style.display=opensActive?'':'none';
   if(!opensActive){delete changes.TWO_GATE_OPENS;return;}
   const n=Number(currentValue(stopCell)),a=analyze(changes.D19_FRONT,changes.D19_REAR);
@@ -2099,7 +2099,7 @@ function row(field,displayName='',compact=false){
     const nextHeight=mrlCeilingHeightTransition(previousValue,input.value,currentValue('D30'));
     applyValue('D30',nextHeight);
    }
-   if(($('model').value==='MRL'&&field.cell==='D19'&&!/2G$/.test(String(currentValue('D16'))))||(mrSpecialActive()&&!nexwayActive()&&field.cell==='D17'&&!/2G$/.test(String(currentValue('D20'))))){changes.D19_ORDER=input.value;delete changes.D19_FRONT;delete changes.D19_REAR;}
+   if(($('model').value==='MRL'&&field.cell==='D19'&&!/2G$/.test(String(currentValue('D16'))))||(mrSpecialActive()&&field.cell==='D17'&&!/2G$/.test(String(currentValue('D20'))))){changes.D19_ORDER=input.value;delete changes.D19_FRONT;delete changes.D19_REAR;}
    // Both MR two-gate layouts use Side drop only (Attachment 27-1/27-2).
    if(mrSpecialActive()&&!nexwayActive()&&field.cell==='D20'&&/2G$/.test(input.value)&&/Rear/i.test(currentValue('D22')))applyValue('D22','Bên hông phòng thang (Side drop)');
    if(specialActive()&&field.cell==='D41')renderFeatures();
@@ -4438,7 +4438,7 @@ async function exportFinalExcel(){
 // R107: optional read-only graphics. Only loaded on explicit preview or single MRL PDF export.
 // Renderer compatibility is based on its public API, not exact release equality.
 // A newer compatible engine may be served during a GitHub Pages deployment.
-const DESIGN_ENGINE_REVISION='R174308';
+const DESIGN_ENGINE_REVISION='R174309';
 const DESIGN_ENGINE_API=1;
 let designPreviewLoading;
 function loadDesignPreview(){

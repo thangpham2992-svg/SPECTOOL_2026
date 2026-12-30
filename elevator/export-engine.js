@@ -1139,9 +1139,27 @@ window.SPEC_CWT_DIRECTION=Object.freeze({
    cells[travelAddr]=formatTravelMm(cells[travelAddr]);
    const fatal=unresolved.filter(e=>!hiddenRows.has(cellRow(e.addr))&&/^[ABC]/.test(e.addr));
    if(fatal.length)throw Error('Công thức Export chưa tính được / Cannot evaluate '+fatal.slice(0,5).map(x=>x.addr+' '+x.error).join(' | '));
-   const mrGate=model==='MR'&&isSpecial&&!nx&&/2G$/.test(String(eng.safe('SpecForm','D20').value)),mrlGate=model==='MRL'&&String(eng.safe('SpecForm','D16').value)==='1D-2G';const twoGate=mrGate||mrlGate?window.SPEC_TWO_GATE_FLOORS.analyze(changes.D19_FRONT,changes.D19_REAR,changes.D19_ORDER,eng.safe('SpecForm',mrGate?'D16':'D18').value,mrGate?{entrance:eng.safe('SpecForm','D20').value,requireTopFront:false,expectedOpens:String(eng.safe('SpecForm','D20').value)==='2D-2G'?changes.TWO_GATE_OPENS:undefined}:undefined):null;
-   if(twoGate)twoGate.explicitOpenCount=mrGate&&String(eng.safe('SpecForm','D20').value)==='2D-2G';
-   return {model,extraCop,skipDecoration:model==='MR'&&isSpecial&&!nx&&/^NY-30[A-D]$/.test(String(changes.MR_OBSERVATION)),doorDirection,flooringWeight:eng.safe('SpecForm',model==='MR'?'D60':'D56').value,decorationWeight:eng.safe('SpecForm',model==='MR'?'D61':'D57').value,jambDepths,powerFeeder,feeder,twoGate,poHallMaterials,rails:model==='MRL'?mrlGuideRails(...['D13','D17','D35','D26','D24'].map(a=>eng.safe('SpecForm',a).value),isSpecial?(validation.mrlStudy||null):undefined):null,cells,hiddenRows,removedFeatures,includedFeatures,sections,hiddenHall,hallLanternExportRows,totalFormulaUnresolved:unresolved.length,fatal,traction:model==='MR'?(nx?{...duty,found:null}:mrStudy?{...duty,found:{motor:feeder?.motor,sheave:/PM(?:F)?0(?:15|21)S/i.test(mrStudy.traction)?500:410,rope:'Ø'+String(mrStudy.rope).replace('x',' × ')}}:mrDutyBySpec(eng)):null,mrlMotor:model==='MRL'?mrlMotorBySpec(eng):null};
+   const mrGate=model==='MR'&&isSpecial&&/2G$/.test(String(eng.safe('SpecForm','D20').value)),mrlGate=model==='MRL'&&/2G$/.test(String(eng.safe('SpecForm','D16').value));
+   const entrance=String(eng.safe('SpecForm',model==='MR'?'D20':'D16').value);
+   const twoGate=mrGate||mrlGate?window.SPEC_TWO_GATE_FLOORS.analyze(changes.D19_FRONT,changes.D19_REAR,changes.D19_ORDER,eng.safe('SpecForm',mrGate?'D16':'D18').value,{entrance,requireTopFront:!mrGate,expectedOpens:entrance==='2D-2G'?changes.TWO_GATE_OPENS:undefined}):null;
+   if(twoGate){
+     twoGate.explicitOpenCount=entrance==='2D-2G';twoGate.entrance=entrance;
+     if(twoGate.errors.length)throw Error(twoGate.errors.join(' | '));
+     if(twoGate.explicitOpenCount){
+       const rule=window.SPEC_TWO_GATE_FLOORS,scopes=rule.hallScopes(twoGate,mainFloor,model);
+       twoGate.hallScopes=scopes;
+       const groups=model==='MRL'?{main:[79],other:[82],top:[76]}:{main:[76,77,78],other:[79,80]};
+       for(const [scope,rows] of Object.entries(groups)){
+         const {one,both}=scopes[scope];if(!both.length)continue;
+         const active=rows.filter(r=>!hiddenRows.has(r)&&text(cells['C'+r]).trim());
+         if(!active.length)continue;
+         if(scope==='other'&&one.length){
+           twoGate.extraHall={label:rule.floorLabel(both),floors:both,value:active.map(r=>rule.hallMultiply(cells['C'+r])).join('\n')};
+         }else for(const r of active)cells['C'+r]=rule.hallMultiply(cells['C'+r]);
+       }
+     }
+   }
+   return {model,extraCop,hallSelectedQuantities:qtyDetails,skipDecoration:model==='MR'&&isSpecial&&!nx&&/^NY-30[A-D]$/.test(String(changes.MR_OBSERVATION)),doorDirection,flooringWeight:eng.safe('SpecForm',model==='MR'?'D60':'D56').value,decorationWeight:eng.safe('SpecForm',model==='MR'?'D61':'D57').value,jambDepths,powerFeeder,feeder,twoGate,poHallMaterials,rails:model==='MRL'?mrlGuideRails(...['D13','D17','D35','D26','D24'].map(a=>eng.safe('SpecForm',a).value),isSpecial?(validation.mrlStudy||null):undefined):null,cells,hiddenRows,removedFeatures,includedFeatures,sections,hiddenHall,hallLanternExportRows,totalFormulaUnresolved:unresolved.length,fatal,traction:model==='MR'?(nx?{...duty,found:null}:mrStudy?{...duty,found:{motor:feeder?.motor,sheave:/PM(?:F)?0(?:15|21)S/i.test(mrStudy.traction)?500:410,rope:'Ø'+String(mrStudy.rope).replace('x',' × ')}}:mrDutyBySpec(eng)):null,mrlMotor:model==='MRL'?mrlMotorBySpec(eng):null};
  }
  // Material thickness for MR and MRL Version2; applied only when technical export is enabled.
  // Laminated steel sheet corresponds to the PPS column of the supplied material-thickness chart.
@@ -2330,6 +2348,45 @@ async function styleHoistwayPartitionNote(zip,x){
    const make=tag=>x.createElementNS(n,tag),row=make('row'),rn=pivot+1;row.setAttribute('r',String(rn));row.setAttribute('ht',doc.onlyVi?'40':'70');row.setAttribute('customHeight','1');
    for(const col of ['A','B','C']){const c=make('c');c.setAttribute('r',col+rn);c.setAttribute('s',styles[col]);row.append(c);if(col==='A'){updateCell(x,c,'Tiết diện dây điện nguồn (chiều dài 100 m)'+(doc.onlyVi?'':'\nPower feeder size (100 m cable length)'));if(!doc.onlyVi){const i=child(c,'is');child(i,'t')?.remove();for(const [body,en] of [['Tiết diện dây điện nguồn (chiều dài 100 m)\n',false],['Power feeder size (100 m cable length)',true]]){const r=make('r'),pr=make('rPr'),font=make('rFont');font.setAttribute('val','Arial');pr.append(font);if(en){pr.append(make('i'));const color=make('color');color.setAttribute('rgb','FF245A86');pr.append(color);}const t=make('t');t.setAttribute('xml:space','preserve');t.textContent=body;r.append(pr,t);i.append(r);}}}if(col==='C')updateCell(x,c,doc.feeder?(doc.feeder.format+(doc.onlyVi?'':'\n'+doc.feeder.formatEN)):(doc.onlyVi?'Cần xác nhận kỹ thuật':'Cần xác nhận kỹ thuật / Technical Inquiry'));}
    base.parentNode.insertBefore(row,base.nextSibling);const merges=all(x,'mergeCells')[0];if(merges){const m=make('mergeCell');m.setAttribute('ref','A'+rn+':B'+rn);merges.append(m);merges.setAttribute('count',String(all(merges,'mergeCell').length));}
+ }
+ async function insertTwoGateHallRow(zip,x,workbook,doc){
+   const extra=doc.twoGate?.extraHall;if(!extra)return;
+   const sf=zip.file('xl/sharedStrings.xml'),shared=sf?all(parse(await sf.async('string')),'si'):[];
+   const at=(row,col)=>Array.from(row?.children||[]).find(c=>c.getAttribute('r')===col+row.getAttribute('r'));
+   const read=c=>!c?'':c.getAttribute('t')==='s'?all(shared[+child(c,'v')?.textContent],'t').map(t=>t.textContent).join(''):all(c,'t').map(t=>t.textContent).join('');
+   const rows=all(x,'row'),merges=all(x,'mergeCells')[0];
+   const candidates=rows.filter(row=>row.getAttribute('hidden')!=='1'&&/Tầng khác|Other floors/i.test(read(at(row,'B'))));
+   const anchor=candidates.find(row=>/Hall indicators|Hiển thị và nút bấm/i.test(read(at(row,'A')))||/\b(?:PIV|HBV|PIH|PID)[A-Z0-9]*[- ]|hộp gọi tầng|Hiển thị tầng/i.test(read(at(row,'C'))))||candidates.at(-1);
+   if(!anchor)throw Error('Không tìm thấy nhóm hộp gọi Tầng khác để xuất số lượng cho hai phía cửa.');
+   const start=+anchor.getAttribute('r');
+   const ranges=all(merges,'mergeCell').map(el=>({el,m:/^([A-Z]+)(\d+):([A-Z]+)(\d+)$/.exec(el.getAttribute('ref')||'')})).filter(q=>q.m);
+   const bRange=ranges.find(q=>q.m[1]==='B'&&q.m[3]==='B'&&+q.m[2]===start);
+   let pivot=bRange?+bRange.m[4]:start;
+   // Some MR variants keep separate visible fixture rows under the same B label.
+   const aRange=ranges.find(q=>q.m[1]==='A'&&q.m[3]==='A'&&+q.m[2]<=start&&+q.m[4]>=start);
+   if(aRange)pivot=Math.max(pivot,+aRange.m[4]);
+   const tail=rows.find(r=>+r.getAttribute('r')===pivot)||anchor;
+   const shift=ref=>String(ref).replace(/(\$?[A-Z]{1,3}\$?)(\d+)/g,(m,col,r)=>col+(+r>pivot?+r+1:+r));
+   for(const row of rows)if(+row.getAttribute('r')>pivot){row.setAttribute('r',String(+row.getAttribute('r')+1));for(const c of Array.from(row.children))if(c.hasAttribute('r'))c.setAttribute('r',shift(c.getAttribute('r')));}
+   for(const [tag,attr] of [['mergeCell','ref'],['dimension','ref'],['autoFilter','ref'],['conditionalFormatting','sqref'],['dataValidation','sqref'],['hyperlink','ref'],['protectedRange','sqref'],['ignoredError','sqref']])for(const el of all(x,tag))if(el.hasAttribute(attr))el.setAttribute(attr,shift(el.getAttribute(attr)));
+   for(const br of all(child(x.documentElement,'rowBreaks'),'brk'))if(+br.getAttribute('id')>=pivot)br.setAttribute('id',String(+br.getAttribute('id')+1));
+   for(const dn of all(workbook,'definedName'))if(dn.getAttribute('name')==='_xlnm.Print_Area')dn.textContent=shift(dn.textContent);
+   const rn=pivot+1,make=tag=>x.createElementNS(n,tag),row=make('row');row.setAttribute('r',String(rn));row.setAttribute('customHeight','1');
+   for(const col of ['A','B','C']){
+     const c=make('c');c.setAttribute('r',col+rn);c.setAttribute('s',at(anchor,col)?.getAttribute('s')||'0');row.append(c);
+     if(col==='A'&&!aRange)updateCell(x,c,'Hiển thị và nút bấm'+(doc.onlyVi?'':' (Hall indicators & buttons)'));
+     if(col==='B')updateCell(x,c,extra.label+' (Front + Rear)');
+     if(col==='C'){
+       const runs=bilingualRuns(extra.value).filter(r=>!doc.onlyVi||!r.english);
+       const inline=make('is');c.setAttribute('t','inlineStr');
+       for(const part of runs){const run=make('r'),pr=make('rPr'),font=make('rFont');font.setAttribute('val','Arial');pr.append(font);if(part.english)pr.append(make('i'));const color=make('color');color.setAttribute('rgb',part.english?'FF245A86':'FF000000');pr.append(color);const t=make('t');t.setAttribute('xml:space','preserve');t.textContent=part.text;run.append(pr,t);inline.append(run);}
+       c.append(inline);row.setAttribute('ht',String(Math.min(409,Math.max(35,Math.ceil(runs.map(r=>r.text).join('').length/65)*15+25))));
+     }
+   }
+   tail.parentNode.insertBefore(row,tail.nextSibling);
+   if(aRange)aRange.el.setAttribute('ref','A'+aRange.m[2]+':A'+rn);
+   // Make it explicit that the ordinary other-floor row is for the remaining floors.
+   // Other-floor base quantities are for the remaining floors; the explicit subgroup is the exception.
  }
  async function xlsxFromModel(zip, model, db, doc){
    const workbookXML=await zip.file('xl/workbook.xml').async('string');
@@ -5651,7 +5708,7 @@ async function styleHoistwayPartitionNote(zip,x){
        const label=read(rowCell(row,'A')).replace(/\s+/g,' ').trim(),c=rowCell(row,'C');if(!c)continue;
        if(doc.twoGate.explicitOpenCount&&!doc.twoGate.errors.length&&/^(?:Số điểm dừng|Stops and opens)/i.test(label))updateCell(x,c,doc.twoGate.notation);
        if(/^(?:Tầng phục vụ|Service floor)(?:\s|\(|$)/i.test(label)){updateCell(x,c,'Front: '+doc.twoGate.front.join(', ')+'\nRear: '+doc.twoGate.rear.join(', '));row.setAttribute('ht',String(Math.max(Number(row.getAttribute('ht'))||0,35)));row.setAttribute('customHeight','1');}
-       if(model==='MRL'&&/^(?:Bảng điều khiển\s*(?:\(Car operation panel\)|Car operation panel)?|Car operation panel)$/i.test(label)){
+       if(/^(?:Bảng điều khiển(?:\s*\(?Car operation panel\)?)?|Car operation panel)\.?$/i.test(label)){
          const old=child(c,'is'),value=read(c);if(!value)continue;
          let inline=old;if(!inline||!all(inline,'r').length){inline=make('is');if(old)c.removeChild(old);for(const e of Array.from(c.children))if(['v','f'].includes(e.localName))e.remove();c.setAttribute('t','inlineStr');appendRun(inline,value,false);c.append(inline);}
          appendRun(inline,'\n2 bảng / 1 thang',false);if(!doc.onlyVi)appendRun(inline,'\n2 panels / 1 elevator',true);
@@ -5735,6 +5792,7 @@ async function styleHoistwayPartitionNote(zip,x){
      const dim=all(x,'dimension')[0];if(dim)dim.setAttribute('ref',dim.getAttribute('ref').replace(/(\$?[A-Z]+\$?)\d+$/, (_,col)=>col+rn));
      const print=all(workbook,'definedName').find(d=>d.getAttribute('name')==='_xlnm.Print_Area');if(print)print.textContent=print.textContent.replace(/\$C\$\d+$/, '$C$'+rn);
    }
+   await insertTwoGateHallRow(zip,x,workbook,doc);
    await completeSupplementalBilingualNotes(zip,x,doc.onlyVi===true);
    await finalizeJambDepths(zip,x,doc);
    await emphasizeExportCodes(zip,x);
@@ -6211,7 +6269,7 @@ function makeDraft(v,meta={}){
  if(!p.fire)blocked.push('Fireproof door: Chưa có mapping PO cho '+fire+'.');
  const cop=meta.cop||val('F63','F59')||[val('D63','D59'),val('D65','D61')].filter(Boolean).join('-');
  p.cop=cop?poCopCode(cop,model)+' ('+(meta.copGrade||(v.SUS_GRADE_NA_COP_FINISH==='SUS304'?'SUS304':v.SUS_GRADE_NA_COP_FINISH==='Standard'?'SUS430':grade))+')':check('cop','Không đọc được mã COP.');
- if(cop)p.cop+='; '+(meta.packageR&&/CBVF-N229S3/i.test(cop)?'Side':meta.packageR&&/CBVF-C258R1/i.test(cop)?'Front':val('D64','D60'))+(entrance==='1D-2G'?' (2 sets)':'');
+ if(cop)p.cop+='; '+(meta.packageR&&/CBVF-N229S3/i.test(cop)?'Side':meta.packageR&&/CBVF-C258R1/i.test(cop)?'Front':val('D64','D60'))+(/2G$/.test(entrance)?' (2 sets / lift)':'');
  // NEW PO rows 121–124: do not infer EVRC/AS variants solely from COP model.
  if(/C(?:760|770|780)/i.test(cop)){
   const featureCodes=(meta.features||[]).map(f=>String(f.code||'').toUpperCase());
@@ -6222,7 +6280,7 @@ function makeDraft(v,meta={}){
  if(mr&&!no(get('MR_NA_AUX_COP')))p.wheelchairCop=String(get('MR_NA_AUX_COP'));
  if(!mr&&!no(get('D62')))p.wheelchairCop=poCopCode((get('F62')&&!/[-]No$/i.test(get('F62'))?get('F62'):('CBV1-'+get('D62'))),model);
  p.hallLantern=(meta.lanterns||[]).map(f=>f.description+' for '+f.scope).join('; ')||'No';
- function hallRow(start,scope){
+ function hallRow(start,scope,multiplier=1){
   const indices=mr&&start===81?[0,1]:[0,1,2];const codes=indices.map(i=>get('E'+(start+i))).filter(x=>!no(x));if(!codes.length)return 'No for '+scope;
   const strings=[];
   for(const i of indices){const cell='E'+(start+i),x=get(cell);if(no(x))continue;
@@ -6230,11 +6288,15 @@ function makeDraft(v,meta={}){
    const cc=poHallCode(code);
    const mat=/^(?:PIV|HBV)\d*-A/i.test(code)?'SUS-HL with plastic case':meta.hallMaterials?.[cell]||(/^(?:PIV|HBV)\d*-C/i.test(code)?'SUS-HL':'');
    if(!/^(?:PIH|PID)/i.test(code)&&(!Number.isInteger(qty)||qty<1))check(scope==='other floors'&&!mr?'hallOther':'hall','Thiếu số lượng hộp: '+code);
-   const per=group/qty,quantity=qty&&group%qty===0?'1 box/'+(per>1?per+' lifts':'lift')+'/floor':qty+' boxes/'+group+' lifts/floor';
-   strings.push(cc+(mat?' ('+mat+')':'')+(qty?' '+quantity:/^(?:PIH|PID|PIE)/i.test(code)?' 1 box/lift/floor':'')+' for '+scope);
+   const per=group/qty,quantity=multiplier===2?qty*2+' boxes/'+group+' '+(group===1?'lift':'lifts')+'/floor':qty&&group%qty===0?'1 box/'+(per>1?per+' lifts':'lift')+'/floor':qty+' boxes/'+group+' lifts/floor';
+   strings.push(cc+(mat?' ('+mat+')':'')+(qty?' '+quantity:/^(?:PIH|PID|PIE)/i.test(code)?' '+multiplier+' '+(multiplier===1?'box':'boxes')+'/lift/floor':'')+' for '+scope);
   }return strings.join('; ');
  }
- if(mr){const a=hallRow(78,'main floor'),b=hallRow(81,'other floors');p.hall=a.replace('main floor','other floors')===b?a.replace('main floor','all floors'):a+'; '+b;}
+ if(meta.twoGate?.hallScopes){
+  const scopes=meta.twoGate.hallScopes,project=(start,kind)=>[scopes[kind].one.length?hallRow(start,'floor(s) '+scopes[kind].one.join(', '),1):'',scopes[kind].both.length?hallRow(start,'floor(s) '+scopes[kind].both.join(', ')+' (Front + Rear)',2):''].filter(Boolean).join('; ');
+  const main=project(78,'main'),other=project(81,'other');
+  if(mr)p.hall=[main,other].filter(Boolean).join('; ');else{p.hall=project(75,'top');p.hallOther=[main,other].filter(Boolean).join('; ');}
+ }else if(mr){const a=hallRow(78,'main floor'),b=hallRow(81,'other floors');p.hall=a.replace('main floor','other floors')===b?a.replace('main floor','all floors'):a+'; '+b;}
  else{p.hall=hallRow(75,'top floor');const a=hallRow(78,'main floor'),b=hallRow(81,'other floors');p.hallOther=a.replace('main floor','other floors')===b?b:a+'; '+b;}
  p.braille=p.wheelchairCop?'Yes (Main COP + Aux. COP + Hall button)':no(val('D66','D63'))?'No':english(val('D66','D63'));
  const fs=meta.features||[],melco=!mr&&/^Mitsubishi Standard$/i.test(get('D26')),bed=mr&&/\b(?:BED|Hospital Bed)\b/i.test(p.use);

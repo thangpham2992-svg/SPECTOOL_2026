@@ -180,6 +180,10 @@ function mrHallReportRows(source){
   key:'MR Hall indicators & buttons::'+floor+'::'+device,mrHallFloor:floor,mrHallDevice:device,
   value:value||null,englishParts:[],upper:false,lower:false,heading:false,preamble:false
  }));
+ const extra=source[0]?.twoGateExtraHall;
+ if(extra){
+  rows.push({a:hallLabel,b:extra.label+' (Front + Rear)',key:'MR Hall indicators & buttons::two-gate::'+extra.label,mrHallFloor:'two-gate',mrHallDevice:'double',value:source[0].onlyVi?extra.value.replace(/\([^()]*[A-Za-z][^()]*\)/g,m=>/[À-ỹ]/.test(m)?m:'').trim():extra.value,englishParts:[],upper:false,lower:false,heading:false,preamble:false});
+ }
  return [...source.slice(0,start+1),...prefix,...fireRows,...rows,...section.filter(r=>/^doas-hsp-/.test(r.key||'')),...source.slice(finish)];
 }
 // A combined indicator/button (PIV) and separate call button (HBV) occupy
@@ -207,7 +211,13 @@ function alignedRows(cars){
   if(isMixed&&car.model==='MR'){
    const other=reportRows.filter(r=>/Hall indicators & buttons/i.test(r.a)&&/Other floors/i.test(r.b));
    if(other.length&&!reportRows.some(r=>/Hall indicators & buttons/i.test(r.a)&&/Top floor/i.test(r.b))){
-    const top=other.map(r=>({...r,b:r.b.replace(/Tầng khác/gi,'Tầng trên cùng').replace(/Other floors/gi,'Top floor'),key:r.key.replace(/Tầng khác/gi,'Tầng trên cùng').replace(/Other floors/gi,'Top floor')}));
+    const tg=source[0]?.twoGateHall,topDouble=!!tg?.scopes?.other?.both?.includes(tg.top),baseAlreadyDoubled=topDouble&&!tg?.scopes?.other?.one?.length;
+    const top=other.map(r=>({...r,value:topDouble&&!baseAlreadyDoubled?window.SPEC_TWO_GATE_FLOORS.hallMultiply(r.value):r.value,b:r.b.replace(/Tầng khác/gi,'Tầng trên cùng').replace(/Other floors/gi,'Top floor'),key:r.key.replace(/Tầng khác/gi,'Tầng trên cùng').replace(/Other floors/gi,'Top floor')}));
+    // MR treats top as an other floor; mixed Summary has a dedicated top row.
+    if(topDouble&&tg?.extra){
+     const remaining=tg.extra.floors.filter(v=>v!==tg.top),label=window.SPEC_TWO_GATE_FLOORS.floorLabel(remaining);
+     reportRows=reportRows.flatMap(r=>r.b?.includes(tg.extra.label)&&/Front \+ Rear/.test(r.b)?remaining.length?[{...r,b:r.b.replace(tg.extra.label,label),key:r.key.replace(tg.extra.label,label)}]:[]:[r]);
+    }
     const at=reportRows.findIndex(r=>/Hall indicators & buttons/i.test(r.a)&&/Main floor/i.test(r.b));
     reportRows=[...reportRows];reportRows.splice(at<0?reportRows.indexOf(other[0]):at,0,...top);
    }
@@ -557,7 +567,7 @@ function groupSheet(template,cars,featureNotes,wideExcel=false){
    labelEnd=index;continue;
   }
   if((r.fullWidth&&!r.b&&r.values.every(v=>!v))){line(headingCells(),'label');continue}
-  const groupControl=basicSection&&/group control operation|điều khiển (vận hành )?nhóm/i.test(r.key);
+  const groupControl=basicSection&&/group control(?: operation)?|điều khiển (?:vận hành )?nhóm/i.test(r.a+' '+r.key);
   if(groupControl)r.values=r.values.map((v,i)=>v!=null&&cars[i].bankLabel?v+'\n'+cars[i].bankLabel:v);
   if(groupControl)r.values=r.values.map((v,i)=>v!=null&&cars[i].groupId!=null?v+'\n'+(cars[i].groupLabel||cars.filter(c=>sameControlGroup(c,cars[i])).map(c=>c.name).join(' + ')):v);
 
@@ -588,19 +598,74 @@ function groupSheet(template,cars,featureNotes,wideExcel=false){
   const present=r.values.filter(v=>v!=null&&v.trim()&&!/^[-—–]$/.test(v.trim()));
   const common=inFeatures?[...new Map(present.map(v=>[summaryCompareKey(v),v])).values()]:[];
   const scopedCommon=Boolean(scope&&common.length===1);
-  const compare=scopedCommon?cars.map(()=>common[0]):hall&&!r.exclusivePanel?r.values.map(v=>v==null?v:hallPattern(v)):r.values;
+  const compare=scopedCommon?cars.map(()=>common[0]):hall&&!r.exclusivePanel?r.values.map((v,i)=>v==null?v:cars[i].twoGate?v:hallPattern(v)):r.values;
   const allSame=compare.length>0&&compare[0]!=null&&compare.every(v=>summaryRowCompare(r,v)===summaryRowCompare(r,compare[0]));
-  function sharedDoublePanel(i,j){
-   if(!hall||!sameControlGroup(cars[i],cars[j])||!compare[i]?.includes('{PIV:2}')||compare[i].includes('{PIV:1}')||/\b(?:HBV|PIH|PID)\d*[- ]/i.test(compare[i]))return false;
-   if(cars[i].operation==='2C-2BC'&&cars[j].operation==='2C-2BC')return true;
-   // In a 3C Non Alpha bank, two columns may share one double-PIV while the third lift uses a separate panel. Parallel banks retain the same allocation.
-   if(![cars[i],cars[j]].every(c=>c.nonAlpha&&c.operation==='3C-AI22'))return false;
-   const members=cars.map((c,k)=>sameControlGroup(c,cars[i])?k:-1).filter(k=>k>=0);
-   const banks=members.reduce((n,k)=>n+liftCounts[k],0)/3;
-   const matching=members.filter(k=>summaryRowCompare(r,compare[k])===summaryRowCompare(r,compare[i]));
-   return Number.isInteger(banks)&&banks>0&&matching.length===2&&matching.includes(j)&&matching.every(k=>liftCounts[k]===banks);
+  // A shared double-PIV is physical group equipment, even in an Unmerge report.
+  // Separate accessory descriptions must not prevent matching the main PIV.
+  function doublePanel(i){
+   if(!hall||r.exclusivePanel||r.lower||!r.values[i])return null;
+   const lines=String(r.values[i]).replace(/\u2060/g,'').split('\n').map(v=>v.trim()).filter(Boolean);
+   const piv=/\bPIV\d*[- ]?([AC]\d{3,4})[A-Z0-9]*/i;
+   const code=lines.map(v=>v.match(piv)).find(Boolean);
+   if(!code||!['A1020','A1040','A1090','C720','C740','C776','C790'].includes(code[1].toUpperCase()))return null;
+   const primary=[],extras=[];let parsedCount=null,accessory=false;
+   const standaloneQtyCount=lines.filter(line=>/^\(?\s*\d+\s*hộp\s*\//i.test(line)).length;
+   const hasSeparateHBVQty=lines.some(line=>/\bHBV\d*[- ]/i.test(line)&&/\d+\s*hộp\s*\//i.test(line));
 
+   for(const line of lines){
+    const model=line.match(piv);
+    if(model&&model[0].toUpperCase()!==code[0].toUpperCase())return null;
+    const qty=line.match(/(\d+)\s*hộp\s*\/\s*\d+\s*thang\s*\/\s*1\s*tầng/i);
+    const enQty=/\d+\s*panels?\s*\/\s*\d+\s*elevators?\s*\/\s*1\s*floor/i.test(line);
+    if(model){if(qty){parsedCount=Number(qty[1]);continue;}if(enQty)continue;primary.push(line);continue;}
+    if(/\b(?:HBV|PIH|PID|PIE|HL|SN|HSP)\d*[- ]/i.test(line)||/Hộp gọi tầng|Nút gọi tầng|Hiển thị tầng|Đèn báo chiều|Đèn báo không vào|Hall buttons|Hall position indicator|Hall lantern|No-entry indicator/i.test(line))accessory=true;
+    if(qty&&(!accessory||standaloneQtyCount===1&&!hasSeparateHBVQty&&/^\(?\s*\d+\s*hộp\s*\//i.test(line))){parsedCount=Number(qty[1]);continue;}
+    if(enQty&&!accessory)continue;
+    (accessory?extras:primary).push(line);
+   }
+   const reportMeta=cars[i].rows[0]||{},tg=reportMeta.twoGateHall;
+   const key=r.mrHallFloor||(/Front \+ Rear/i.test(r.b)?'two-gate':/Top floor|Tầng trên cùng/i.test(r.key+' '+r.b)?'top':/Main floor|Tầng chính/i.test(r.key+' '+r.b)?'main':'other');
+   const sourceFloor=key==='main'?'MainFloor':key==='top'&&cars[i].model!=='MR'?'TopFloor':'OtherFloor';
+   const selected=reportMeta.hallSelectedQuantities?.find(q=>q.kind==='PIV'&&q.floor===sourceFloor&&String(q.code).toUpperCase()===code[0].toUpperCase());
+   if(!selected&&!Number.isInteger(parsedCount))return null;
+   let multiplier=1,scopeKey='';
+   if(cars[i].twoGate&&tg?.scopes){
+    const scope=tg.scopes[key==='top'&&cars[i].model==='MR'?'other':key];
+    if(key==='two-gate'||/Front \+ Rear/i.test(r.b))multiplier=2;
+    else if(key==='top'&&cars[i].model==='MR'){if(scope?.both?.includes(tg.top))multiplier=2;}
+    else if(scope?.both?.length&&!scope?.one?.length)multiplier=2;
+    scopeKey=JSON.stringify(scope||tg.extra?.floors||[]);
+   }else if(cars[i].twoGate&&!tg)return null; // preserve explicit quantities if floor metadata is unavailable
+   // Selected quantities are raw input; fallback notes already include any door multiplier.
+   const count=selected?Number(selected.count)*multiplier:parsedCount;
+   if(!Number.isSafeInteger(count)||count<1)return null;
+   return {key:summaryCompareKey(primary.join('\n'))+'|'+multiplier+'|'+scopeKey,primary,extras,multiplier,count};
   }
+  const doublePanels=cars.map((_,i)=>doublePanel(i));
+  function sharedDoublePanel(i,j){
+   return Boolean(doublePanels[i]&&doublePanels[j]&&doublePanels[i].key===doublePanels[j].key&&sameControlGroup(cars[i],cars[j]));
+  }
+  function doublePanelValue(i,j){
+   const panel=doublePanels[i],lifts=liftCounts.slice(i,j).reduce((a,b)=>a+b,0);
+   // Group sizes 3C and above expose independent quantity selectors per column.
+   // Sum those exact values. A duplex has one shared, read-only quantity in the
+   // input UI, so do not count its mirrored quantity twice.
+   const sharedDuplex=j-i>1&&cars.slice(i,j).every(c=>c.operation==='2C-2BC');
+   const count=sharedDuplex?Math.ceil(lifts/2)*panel.multiplier:doublePanels.slice(i,j).reduce((n,p)=>n+p.count,0);
+   const result=[...panel.primary,count+' hộp / '+lifts+' thang / 1 tầng'];
+   const notes=new Map();
+   for(let k=i;k<j;k++){
+    const block=doublePanels[k].extras.join('\n');if(!block)continue;
+    if(!notes.has(block))notes.set(block,[]);
+    notes.get(block).push(k);
+   }
+   for(const [block,indices] of notes){
+    result.push(block);
+    if(indices.length!==j-i)result.push('Chỉ áp dụng cho thang '+summaryScopeNames(cars,indices).join(', '));
+   }
+   return result.join('\n');
+  }
+
   const values=[];
   if(index>labelEnd){
    let end=index;
@@ -642,13 +707,19 @@ function groupSheet(template,cars,featureNotes,wideExcel=false){
   for(let i=0;i<cars.length;){
    if(covered[2+i]){i++;continue;}
    const depth=hallCellDepth(i);
-   let j=i+1;while(j<cars.length&&!covered[2+j]&&hallCellDepth(j)===depth&&!r.quantity&&!cop&&!siteSpecific&&compare[i]!=null&&summaryRowCompare(r,compare[i])===summaryRowCompare(r,compare[j])&&(hall?sharedDoublePanel(i,j):groupControl?sameControlGroup(cars[i],cars[j]):sill?Boolean(compare[i]?.trim()):allSame))j++;
+   let j=i+1;while(j<cars.length&&!covered[2+j]&&hallCellDepth(j)===depth&&!r.quantity&&!cop&&!siteSpecific&&compare[i]!=null&&(hall?sharedDoublePanel(i,j):groupControl?sameControlGroup(cars[i],cars[j])&&compare[j]!=null:summaryRowCompare(r,compare[i])===summaryRowCompare(r,compare[j])&&(sill?Boolean(compare[i]?.trim()):allSame)))j++;
    let value=compare[i]??(inFeatures&&scope?'':'—');
+   if(groupControl&&j>i+1){
+    const distinct=new Map();
+    for(let k=i;k<j;k++){const v=compare[k],key=summaryCompareKey(v);if(!distinct.has(key))distinct.set(key,{v,indices:[]});distinct.get(key).indices.push(k);}
+    if(distinct.size>1)value=[...distinct.values()].map(({v,indices})=>v+'\n('+summaryScopeNames(cars,indices).join(', ')+')').join('\n');
+   }
    if(perLift&&liftCounts[i]>=2&&/mm\s*$/i.test(value))value=value.trimEnd()+'/1 thang';
    if(!r.lower&&cars[i].hoistwayPartition===true&&/Hoistway size|Kích thước hố thang|Kích thước giếng thang/i.test(r.a)&&/\d\s*[x×]\s*\d/i.test(value))value=value.trimEnd()+'\n(Bổ sung dầm/ lưới ngăn cách giữa các thang)';
    if(hall){
     const lifts=liftCounts.slice(i,j).reduce((a,b)=>a+b,0);
-    value=value.replace(/\{PIV:([12])\}/g,(_,capacity)=>Math.ceil(lifts/(cars[i].model==='MR'&&cars[i].operation!=='2C-2BC'&&!(cars[i].nonAlpha&&cars[i].operation==='3C-AI22')?1:Number(capacity)))+' hộp / '+lifts+' thang / 1 tầng');
+    if(doublePanels[i])value=doublePanelValue(i,j);
+    else value=value.replace(/\{PIV:([12])\}/g,(_,capacity)=>Math.ceil(lifts/(cars[i].model==='MR'&&cars[i].operation!=='2C-2BC'&&!(cars[i].nonAlpha&&cars[i].operation==='3C-AI22')?1:Number(capacity)))+' hộp / '+lifts+' thang / 1 tầng');
    }
    const emphasizeIdentity=(/Manufacturer/i.test(r.a)&&value.trim()==='MITSUBISHI ELECTRIC')||
       (/Model/i.test(r.a)&&/^NEXIEZ-MRL?\b/i.test(value.trim()));
@@ -658,7 +729,7 @@ function groupSheet(template,cars,featureNotes,wideExcel=false){
     if(qty&&Number.isSafeInteger(Number(qty[1])))value=Number(qty[1]);
    }
    const style=(inFeatures?'feature_':'')+(r.lower||/^\s*\(/.test(r.values[i]||'')?'en':'value');
-   if(separate){
+   if(separate&&!(j>i+1&&(groupControl||hall&&doublePanels[i]))){
     // Retain the shared equipment count for grouped fixtures. Do not copy a
     // scoped feature description into an elevator where it is not supplied.
     for(let k=i;k<j;k++){

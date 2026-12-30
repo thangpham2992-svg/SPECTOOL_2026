@@ -295,7 +295,7 @@ window.addEventListener('message',async event=>{
    }else readControls(section==='P'?$('project-fields'):document.querySelector('.spec-section[data-section="'+section+'"]'));
    if(section==='I'){
     result.push({key:'ui:summary-package',title:'Non Alpha Package',group:'Thông số',value:nonAlphaActive()?'1':'0',alphaAssessment:alphaPackageAssessment(),ebopsNote:specialSelectedFeature('EBOPS')?'Dry contact for UPS/EBOS':'',specialSize:summaryTechnicalInquiry(),nonStandard:mrCatalogueNonStandard(),locked:true});
-    if($('model').value==='MRL'&&String(currentValue('D16'))==='1D-2G'||mrSpecialActive()&&!nexwayActive()&&/2G$/.test(String(currentValue('D20')))){const mrGate=$('model').value==='MR',a=window.SPEC_TWO_GATE_FLOORS.analyze(changes.D19_FRONT,changes.D19_REAR,changes.D19_ORDER,currentValue(mrGate?'D16':'D18'),mrGate?{entrance:currentValue('D20'),requireTopFront:false}:undefined);for(const f of result)if(/^D19_(?:FRONT|REAR)$/.test(f.key))f.topFloor=a.top;}
+    if($('model').value==='MRL'&&/2G$/.test(String(currentValue('D16')))||mrSpecialActive()&&/2G$/.test(String(currentValue('D20')))){const mrGate=$('model').value==='MR',a=window.SPEC_TWO_GATE_FLOORS.analyze(changes.D19_FRONT,changes.D19_REAR,changes.D19_ORDER,currentValue(mrGate?'D16':'D18'),mrGate?{entrance:currentValue('D20'),requireTopFront:false}:undefined);for(const f of result)if(/^D19_(?:FRONT|REAR)$/.test(f.key))f.topFloor=a.top;}
     const mr=$('model').value==='MR';
     const door=result.find(f=>f.key===(mr?'ui:mr-door-choice':'D15'))||result.find(f=>f.key===(mr?'D14':'D15'));
     if(door&&String(door.value).toUpperCase()==='2S')door.doorDirection=window.SPEC_2S_DIRECTION.normalize(changes.DOOR_2S_DIRECTION);
@@ -376,15 +376,21 @@ window.addEventListener('message',async event=>{
    const weight=computedFlooringWeight();
    if(reply.result.length){
      reply.result[0].flooringLimits={weight,thickness};
+     // Read the user-selected quantities before any report formatting or floor multiplier.
+     reply.result[0].hallSelectedQuantities=x.evaluation?.hallSelectedQuantities||[];
      const itp=sourceFeatureRows().find(f=>f.code==='ITP');
      if(itp&&featureIsSelected(itp)){
       const type=String(currentValue(itpCell())||'').trim();
       if(type)for(const row of reply.result)if(/^(?:Hệ thống liên lạc nội bộ|Điện thoại liên lạc nội bộ|\(ITP\)\s*Inter[- ]?communication System|Inter[- ]?communication System|Intercom)(?:\s|$)/iu.test(row.a))row.itpType=type;
      }
      // Preserve source floor and fixture identity before hidden rows can shift labels.
+     if(x.evaluation?.twoGate){const tg=x.evaluation.twoGate;reply.result[0].twoGateHall={scopes:tg.hallScopes,top:tg.top,extra:tg.extraHall};}
      if(x.model==='MR'){
       const d=x.evaluation;
       reply.result[0].mrHallMainFloor=String(currentValue('MAIN_FLOOR_NAME')||'1F');
+      reply.result[0].onlyVi=d.onlyVi;
+      if(d.twoGate?.hallScopes)reply.result[0].twoGateHall={scopes:d.twoGate.hallScopes,top:d.twoGate.top,extra:d.twoGate.extraHall};
+      if(d.twoGate?.extraHall)reply.result[0].twoGateExtraHall=d.twoGate.extraHall;
       reply.result[0].mrHallRows=[['main','PIV',76],['main','HBV',77],['main','PIH',78],['other','PIV',79],['other','HBV',80]].map(([floor,device,rn])=>({floor,device,value:(d.hiddenRows.has(rn)||doasSelected('DOAS')&&doasFloorActive(floor==='main'?'MAIN':'OTHER'))?null:String(d.cells['C'+rn]??'').trim()}));
      }
    }

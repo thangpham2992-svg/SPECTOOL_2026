@@ -496,9 +496,10 @@ window.SPEC_SOURCE_CHECK=function(model,changes,db){
  if(!sus.ok)unverified.push('SpecForm!'+susCell+' — '+sus.error);
  else if(!['SUS Standard','SUS304'].includes(String(sus.value??'').trim()))issue('Material!FullSUS-HL',susCell,'Chọn SUS Standard hoặc SUS304 / Select SUS Standard or SUS304.');
  else verified.push('SpecForm!'+susCell+' — Full SUS-HL (special glass doors use their own grade)');
- if(model==='MRL'&&String(value('SpecForm','D16').value)==='1D-2G'){
-  const floors=window.SPEC_TWO_GATE_FLOORS.analyze(changes.D19_FRONT,changes.D19_REAR,changes.D19_ORDER,value('SpecForm','D18').value);
-  for(const message of floors.errors)issue('MRL!TwoGateFloors','D19_FRONT',message);
+ if(model==='MRL'&&/2G$/.test(String(value('SpecForm','D16').value))){
+  const entrance=String(value('SpecForm','D16').value);
+  const floors=window.SPEC_TWO_GATE_FLOORS.analyze(changes.D19_FRONT,changes.D19_REAR,changes.D19_ORDER,value('SpecForm','D18').value,{entrance,expectedOpens:entrance==='2D-2G'?changes.TWO_GATE_OPENS:undefined});
+  for(const message of floors.errors)issue('MRL!TwoGateFloors',message===floors.opensError?'TWO_GATE_OPENS':'D19_FRONT',message);
  }
  if(model==='MRL'&&String(value('SpecForm','D41').value)==='BN1'&&![2200,2300].includes(Number(value('SpecForm','D30').value)))issue('MRL!BN1HC','D30','BN1: chọn HC 2400 hoặc 2500 mm.');
  if(model==='MRL'){const ceiling=String(value('SpecForm','D41').value).toUpperCase().match(/^(CL1|CL2|DL5|DL6|DL7|FL1)/)?.[1];const heights=({CL1:[2200,2300],CL2:[2200,2300],DL5:[2150,2250],DL6:[2160,2260],DL7:[2200,2300],FL1:[2200,2300]})[ceiling];if(heights&&!heights.includes(Number(value('SpecForm','D30').value)))issue('MRL!CeilingHL','D30',ceiling+': HL phải là '+heights.join(' hoặc ')+' mm.');}
@@ -1162,7 +1163,17 @@ window.SPEC_TWO_GATE_FLOORS={
  const expected=String(options.expectedOpens??'').trim();
  const opensError=expected&&Number(expected)!==opens?'Số lần mở cửa ('+opens+' = Front '+f.length+' + Rear '+r.length+') phải bằng số Opens đã chọn ('+expected+').':'';
  if(opensError)errors.push(opensError);
- return {front:f,rear:r,ordered,top,stops:stopCount,opens,notation:stopCount+'S/'+opens+'O',opensError,errors};}
+ return {front:f,rear:r,ordered,top,stops:stopCount,opens,notation:stopCount+'S/'+opens+'O',opensError,errors};},
+ hallScopes(tg,main,model){
+  const key=v=>String(v??'').trim().toUpperCase(),alias=v=>key(v).replace(/^(?:F|L)(\d+)$/,'$1').replace(/^(\d+)F$/,'$1');
+  const mainName=tg.ordered.find(v=>key(v)===key(main))||tg.ordered.find(v=>alias(v)===alias(main));
+  const front=new Set(tg.front.map(key)),rear=new Set(tg.rear.map(key));
+  const result={main:{one:[],both:[]},other:{one:[],both:[]},top:{one:[],both:[]}};
+  for(const v of tg.ordered){const scope=model==='MRL'&&key(v)===key(tg.top)?'top':key(v)===key(mainName)?'main':'other';result[scope][front.has(key(v))&&rear.has(key(v))?'both':'one'].push(v);}
+  return result;
+ },
+ hallMultiply(value,factor=2){return String(value??'').replace(/(\d+)(\s*(?:hộp|bảng|panels?)\s*\/\s*\d+\s*(?:thang|elevators?)\s*\/\s*1\s*(?:tầng|floor))/gi,(_,n,tail)=>String(Number(n)*factor)+tail);},
+ floorLabel(floors){return floors.map(v=>'Tầng '+v).join(', ');}
 };
 
 // R174280: ordinary auxiliary COP and wheelchair COP share one input, not one code.
