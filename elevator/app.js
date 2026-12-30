@@ -1544,25 +1544,27 @@ function syncLandingPaintFromCar(previous){
 }
 
 function refreshR160Inputs(){
- if($('model').value!=='MRL')return;
- const hl=activeInput('D30'),bn=!specialActive()&&String(currentValue('D41'))==='BN1';
+ const mr=$('model').value==='MR'&&mrSpecialActive()&&!nexwayActive(),mrl=$('model').value==='MRL';if(!mr&&!mrl)return;
+ const floorCell=mr?'D17':'D19',entranceCell=mr?'D20':'D16',stopCell=mr?'D16':'D18';
+ const analyze=(front,rear)=>window.SPEC_TWO_GATE_FLOORS.analyze(front,rear,changes.D19_ORDER,currentValue(stopCell),mr?{entrance:currentValue(entranceCell),requireTopFront:false}:undefined);
+ const hl=mrl?activeInput('D30'):null,bn=!specialActive()&&String(currentValue('D41'))==='BN1';
  if(hl){const title=hl.closest('.spec-row')?.querySelector('.spec-row-title');if(title)title.textContent=bn?'HC – Chiều cao trần thô / Canopy height':'HL – Cao / Height';
   const label=hl.closest('.field')?.querySelector('.nm');if(label)label.textContent=bn?'HC – Chiều cao trần thô / Canopy height':'HL – Cao / Height';
   hl.setAttribute('aria-label',bn?'HC – Chiều cao trần thô / Canopy height':'HL – Cao / Height');
   if(!specialActive()&&bn&&hl.tagName==='SELECT'){let v=String(currentValue('D30'));if(!['2200','2300'].includes(v)){v=['2250','2260','2500'].includes(v)?'2300':'2200';changes.D30=v;}hl.replaceChildren(new Option('2400', '2200'),new Option('2500','2300'));hl.value=v;changes.D30=v;hl.disabled=false;delete hl.dataset.cfLocked;hl.closest('.field')?.classList.remove('cf-locked','locked');}
  }
- const original=activeInput('D19');if(!original)return;
- const gate=/2G$/.test(String(currentValue('D16'))),box=original.closest('.field');if(!box)return;
+ const original=activeInput(floorCell);if(!original)return;
+ const gate=/2G$/.test(String(currentValue(entranceCell))),box=original.closest('.field');if(!box)return;
  let wrap=box.querySelector('.r160-gate-floors');
  if(!wrap){wrap=document.createElement('div');wrap.className='r160-gate-floors';wrap.style.cssText='display:grid;gap:5px;width:100%';
   for(const side of ['FRONT','REAR']){const line=document.createElement('div');line.style.cssText='display:grid;grid-template-columns:60px minmax(0,1fr);align-items:center;gap:6px';const label=document.createElement('label');label.textContent=side==='FRONT'?'Front':'Rear';const inp=document.createElement('input');inp.type='text';inp.dataset.cell='D19_'+side;inp.id='spec-D19_'+side;inp.setAttribute('aria-label','Tầng phục vụ – '+label.textContent);inp.placeholder='Tên tầng, cách nhau bằng dấu phẩy';label.htmlFor=inp.id;line.append(label,inp);wrap.append(line);
-   const save=()=>{changes[inp.dataset.cell]=inp.value;const a=window.SPEC_TWO_GATE_FLOORS.analyze(changes.D19_FRONT,changes.D19_REAR,changes.D19_ORDER,currentValue('D18'));changes.D19=a.ordered.join(', ');original.value=changes.D19;refreshMRLFloorLimit();invalidateCheck();};inp.addEventListener('input',save);inp.addEventListener('change',save);
+   const save=()=>{changes[inp.dataset.cell]=inp.value;const a=analyze(changes.D19_FRONT,changes.D19_REAR);changes[floorCell]=a.ordered.join(', ');original.value=changes[floorCell];refreshMRLFloorLimit();invalidateCheck();};inp.addEventListener('input',save);inp.addEventListener('change',save);
   }box.append(wrap);
  }
  const front=wrap.querySelector('[data-cell="D19_FRONT"]'),rear=wrap.querySelector('[data-cell="D19_REAR"]');
  original.hidden=gate;original.style.display=gate?'none':'';wrap.hidden=!gate;wrap.style.display=gate?'grid':'none';front.hidden=!gate;rear.hidden=!gate;front.disabled=!gate;rear.disabled=!gate;
- if(gate){if(!Object.hasOwn(changes,'D19_ORDER'))changes.D19_ORDER=String(currentValue('D19'));if(!Object.hasOwn(changes,'D19_FRONT'))changes.D19_FRONT='';if(!Object.hasOwn(changes,'D19_REAR'))changes.D19_REAR='';front.value=String(changes.D19_FRONT);rear.value=String(changes.D19_REAR);const a=window.SPEC_TWO_GATE_FLOORS.analyze(front.value,rear.value,changes.D19_ORDER,currentValue('D18'));changes.D19=a.ordered.length?a.ordered.join(', '):String(changes.D19_ORDER);original.value=changes.D19;}
- else{original.value=String(currentValue('D19'));}
+ if(gate){if(!Object.hasOwn(changes,'D19_ORDER'))changes.D19_ORDER=String(currentValue(floorCell));if(!Object.hasOwn(changes,'D19_FRONT'))changes.D19_FRONT='';if(!Object.hasOwn(changes,'D19_REAR'))changes.D19_REAR='';front.value=String(changes.D19_FRONT);rear.value=String(changes.D19_REAR);const a=analyze(front.value,rear.value);changes[floorCell]=a.ordered.length?a.ordered.join(', '):String(changes.D19_ORDER);original.value=changes[floorCell];}
+ else{original.value=String(currentValue(floorCell));}
 }
 
 
@@ -2065,7 +2067,9 @@ function row(field,displayName='',compact=false){
     const nextHeight=mrlCeilingHeightTransition(previousValue,input.value,currentValue('D30'));
     applyValue('D30',nextHeight);
    }
-   if($('model').value==='MRL'&&field.cell==='D19'&&!/2G$/.test(String(currentValue('D16')))){changes.D19_ORDER=input.value;delete changes.D19_FRONT;delete changes.D19_REAR;}
+   if(($('model').value==='MRL'&&field.cell==='D19'&&!/2G$/.test(String(currentValue('D16'))))||(mrSpecialActive()&&!nexwayActive()&&field.cell==='D17'&&!/2G$/.test(String(currentValue('D20'))))){changes.D19_ORDER=input.value;delete changes.D19_FRONT;delete changes.D19_REAR;}
+   // Both MR two-gate layouts use Side drop only (Attachment 27-1/27-2).
+   if(mrSpecialActive()&&!nexwayActive()&&field.cell==='D20'&&/2G$/.test(input.value)&&/Rear/i.test(currentValue('D22')))applyValue('D22','Bên hông phòng thang (Side drop)');
    if(specialActive()&&field.cell==='D41')renderFeatures();
    if($('model').value==='MR'&&field.cell==='D45'){
     if(mrSpecialActive()){/* preserve HL: show the applicable list and report incompatible existing value */}
@@ -4401,7 +4405,7 @@ async function exportFinalExcel(){
 // R107: optional read-only graphics. Only loaded on explicit preview or single MRL PDF export.
 // Renderer compatibility is based on its public API, not exact release equality.
 // A newer compatible engine may be served during a GitHub Pages deployment.
-const DESIGN_ENGINE_REVISION='R174303';
+const DESIGN_ENGINE_REVISION='R174305';
 const DESIGN_ENGINE_API=1;
 let designPreviewLoading;
 function loadDesignPreview(){
@@ -4810,7 +4814,7 @@ function poDraftSnapshot(meta={}){
  const full=values[mr?'D44':'D40'];
  const cop=String(e.cells[mr?'C60':'C59']||'').match(/\bCB[A-Z\d]+-[A-Z\d]+\b/i)?.[0];
  const copGrade=nonAlphaActive()&&changes.NA_COP_FINISH==='SUS-M'?'SUS-M, SUS304':String(e.cells[mr?'C60':'C59']||'').match(/Bề mặt inox sọc nhuyễn (SUS\d+)/i)?.[1];
- const rails=nxIsR()?{car:e.cells.C29,cwt:e.cells.C30}:mr?window.SPEC_EXPORT.mrGuideRails(values.D13,values.D15):e.rails;
+ const rails=nxIsR()||mr&&mrSpecialActive()?{car:e.cells.C29,cwt:e.cells.C30}:mr?window.SPEC_EXPORT.mrGuideRails(values.D13,values.D15):e.rails;
  // Car sill is a fixed workbook field: it is not always exposed as a UI input.
  const sillLabel=Object.keys(e.cells).find(a=>/^A\d+$/.test(a)&&/\bCar sill\b/i.test(String(e.cells[a])));
  const carSill=sillLabel?e.cells['C'+sillLabel.slice(1)]:undefined;

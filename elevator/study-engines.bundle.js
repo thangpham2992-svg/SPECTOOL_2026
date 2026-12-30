@@ -146,6 +146,11 @@ function sizeRangeOnly(issues,kind,p,rear){
    return false;
  });
 }
+// Commercial allowance only: retains original 1830 geometry and flags for factory T/I.
+function railAllowance(result,p){
+ if(!p.allowTI||![900,1000].includes(+p.capacity)||!(result.specialSize?.overtravel||result.specialSize?.decoration))return result;
+ return {...result,carRail:'T89/B',cwtRail:p.safety?'T75-3/B':'5K',railAllowance:{car:'Dự trù T89/B (T75-3/B → T89/B)',cwt:p.safety?'T75-3/B':'Dự trù 5K (3K → 5K)'}};
+}
 function calculate(p,optionsOnly=false){const F={...S.fields},warnings=[],trace=[];let stage='input',feMass=null,specialSize=null,depth=null,rearRange=null,twoGate=null,dutyReference=null,overtravel=null;const ref=(o,k)=>({o,k});const deref=v=>v&&typeof v==='object'&&'o'in v&&'k'in v?v.o[v.k]:v;const err={v:0};
 const text=v=>String(deref(v)??'');const num=v=>{v=deref(v);const n=Number(v);if(!Number.isFinite(n))throw Error('Invalid number '+v);return n};
 const cb={};const heightOptions=[];const control=(k)=>({control:k});const cval=k=>({txtFLRE:'FLRE',txtFLWT:'FLWT',txtDECO:'DECO',txtTRVL:'TRVL',cmbHLXX:'HLXX',cmbWALL:'WALL',cmbFPDR:'FPDR',cmbCODE:'CODE',cmbDRKI:'DRKI',cmbCEIL:'CEIL'}[k]);
@@ -310,10 +315,10 @@ function run(id,args=[]){const rows=S.methods[id],idx=new Map(rows.map((r,i)=>[r
  // Vietnam/local sales rule confirmed by user; the generic 1830 S00 matrix is wider.
  if(capacity===450&&aa===1200&&bb===1100&&ceiling==='S00'){stage='CeilingApplication';throw Error('S00 không áp dụng cho 450 kg / AA1200 × BB1100 theo điều kiện thực tế đã xác nhận.');}stage='KupHBF';if(feMass){const saved=F.CEIL;F.CEIL='N300S';try{run(667,[r]);}finally{F.CEIL=saved;}}else run(667,[r]);stop();stage='CageMassCalculation';run(651);if(!(F.WCEIL>0)){stage='CeilingApplication';throw Error('Thiếu dữ liệu khối lượng trần cho kích thước cabin này.');}if(!(F.WWALL>0&&F.WDOOR>0))throw Error('Thiếu khối lượng vách/cửa trong nguồn');
  stage='MassCalculation';run(683,[r]);
- if(err.v&&p.allowTI===true&&capacity===1000&&F.MAXDECOFLWT-F.FLWT>=0&&decoration>Math.floor(F.MAXDECOFLWT-F.FLWT)){
+ if(err.v&&p.allowTI===true&&[900,1000].includes(capacity)&&F.MAXDECOFLWT-F.FLWT>=0&&decoration>Math.floor(F.MAXDECOFLWT-F.FLWT)){
    const limit=Math.floor(F.MAXDECOFLWT-F.FLWT);
    const reference=calculate({...p,decoration:limit});
-   if(reference.ok){const upgrade=decoration>limit*1.2||!!reference.specialSize?.overtravel;const special={...(reference.specialSize||{kind:'decoration',limits:[]}),decoration:{actual:decoration,reference:limit},tiNo:[reference.specialSize?.tiNo,'Decoration weight'].filter(Boolean).join('\n')};return {...reference,specialSize:special,carRail:upgrade&&reference.carRail==='T75-3/B'?'T89/B':reference.carRail,cwtRail:upgrade&&reference.cwtRail==='3K'?'5K':reference.cwtRail};}
+   if(reference.ok){const special={...(reference.specialSize||{kind:'decoration',limits:[]}),decoration:{actual:decoration,reference:limit},tiNo:[reference.specialSize?.tiNo,'Decoration weight'].filter(Boolean).join('\n')};return railAllowance({...reference,specialSize:special},p);}
  }
  stop();stage='PlanarShaftCalculation';run(regulation==='MELCO STD.'?692:693);
  if(regulation==='MELCO STD.'&&cwt==='Side'&&['1D-2G','2D-2G'].includes(entrance))F.MINBH=F.BSXX+2*(F.VXXX+30);
@@ -348,7 +353,7 @@ function run(id,args=[]){const rows=S.methods[id],idx=new Map(rows.map((r,i)=>[r
    F.MINOH=Math.max(F.MINOH,depth.minOH);
  }
  if(dutyReference&&specialSize)specialSize.dutyReference={...dutyReference,entrance:twoGate?'1D-1G':entrance};
- const out={AH:F.MINAH,BH:F.MINBH,PD:F.MINPD,OH:F.MINOH,geometry:{AS:F.ASXX,BS:F.BSXX,AL:F.ALXX,AR:F.ARXX,V:F.VXXX,WC:F.WCXX,KK:F.KKXX,WW:F.WWXX,WG:F.WGXX,S5:F.ZXXX,EE:F.EEXX,AB:F.AB1X,sourceAH,sourceAL,sourceAR,symmetry},maxDecor:Math.floor(F.MAXDECOFLWT-F.FLWT),mainCopMass:F.WMCOP,auxCopMass:F.WACOP,floorWeight:F.FLWT,carMass:F.SPECWC,traction:F.TMTP,rope:F.NRPX,comp:F.COMP,carRail:F.CARRAIL,cwtRail:F.CWTRAIL,ceilingMass:F.WCEIL,...(feMass?{fevn10Deduction:feMass}:{}),wallMass:F.WWALL,doorMass:F.WDOOR};if(p.allowTI===true&&capacity===1000){if(decoration>out.maxDecor)addTI('Decoration weight','decoration',{actual:decoration,reference:out.maxDecor});if(overtravel||decoration>out.maxDecor*1.2){if(out.carRail==='T75-3/B')out.carRail='T89/B';if(out.cwtRail==='3K')out.cwtRail='5K';}}if([out.AH,out.BH,out.PD,out.OH].some(x=>!Number.isFinite(x)||x<500)||!Number.isFinite(out.maxDecor)||out.maxDecor<0)throw Error('Kết quả ngoài phạm vi đã xác minh');return {ok:true,...out,...(specialSize?{specialSize}:{}),warnings,raw:F};
+ const out={AH:F.MINAH,BH:F.MINBH,PD:F.MINPD,OH:F.MINOH,geometry:{AS:F.ASXX,BS:F.BSXX,AL:F.ALXX,AR:F.ARXX,V:F.VXXX,WC:F.WCXX,KK:F.KKXX,WW:F.WWXX,WG:F.WGXX,S5:F.ZXXX,EE:F.EEXX,AB:F.AB1X,sourceAH,sourceAL,sourceAR,symmetry},maxDecor:Math.floor(F.MAXDECOFLWT-F.FLWT),mainCopMass:F.WMCOP,auxCopMass:F.WACOP,floorWeight:F.FLWT,carMass:F.SPECWC,traction:F.TMTP,rope:F.NRPX,comp:F.COMP,carRail:F.CARRAIL,cwtRail:F.CWTRAIL,ceilingMass:F.WCEIL,...(feMass?{fevn10Deduction:feMass}:{}),wallMass:F.WWALL,doorMass:F.WDOOR};if(p.allowTI===true&&[900,1000].includes(capacity)&&decoration>out.maxDecor)addTI('Decoration weight','decoration',{actual:decoration,reference:out.maxDecor});if([out.AH,out.BH,out.PD,out.OH].some(x=>!Number.isFinite(x)||x<500)||!Number.isFinite(out.maxDecor)||out.maxDecor<0)throw Error('Kết quả ngoài phạm vi đã xác minh');return railAllowance({ok:true,...out,...(specialSize?{specialSize}:{}),warnings,raw:F},p);
  }catch(e){return {ok:false,stage,reason:e.message,...(specialSize?{specialSize}:{}),warnings,raw:F};}}
 globalThis.MRStudy={calculate,copMass:p=>{const v=calculate(p,'copMass');return typeof v==='number'?v:null;},rearDepthRule,rearSpecialRangeRule,twoGateRule,tiTravelCap,sourceDutyTravel,fevn10Layout,fevn10Deduction,floorArea:p=>{const r=calculate(p,'area');return r&&typeof r.actual==='number'?r:null;},heights:p=>{const r=calculate(p,true);return Array.isArray(r)?r:[];}};})();
 

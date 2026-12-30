@@ -1005,7 +1005,7 @@ window.SPEC_CWT_DIRECTION=Object.freeze({
     // TI remains in internal validation / TI no.; keep the existing note only for non-TI sketch cases.
     if(mrStudy.specialSize&&validation.status!=='TI'&&!String(mrStudy.specialSize.tiNo||validation.specialSize?.tiNo||'').trim())put('C26',String(cells.C26||v('D22'))+'\nKích thước bố trí sơ bộ, cần xác nhận với nhà máy.\n(Layout dimensions are preliminary and subject to factory confirmation.)');
     put('C27',/^(?:Yes|Có cung cấp|Provided)/i.test(v('D23'))?'Có cung cấp (Provided)':'Không cung cấp (Not provided)');
-    put('C29',String(mrStudy.carRail||'').replace(/\/Bc$/i,'/B'));put('C30',String(mrStudy.cwtRail||'').replace(/\/Bc$/i,'/B'));
+    put('C29',mrStudy.railAllowance?.car||String(mrStudy.carRail||'').replace(/\/Bc$/i,'/B'));put('C30',mrStudy.railAllowance?.cwt||String(mrStudy.cwtRail||'').replace(/\/Bc$/i,'/B'));
     if(nx){
       const nmm=c=>Number(v(c))>0?v(c)+' mm':'',dims=(...cs)=>cs.every(c=>Number(v(c))>0)?cs.map(c=>v(c)).join('×')+' mm':'';
       put('C23',v('D20'));put('C26',v('D22'));put('C29',mrStudy.carRail||v('D24'));put('C30',mrStudy.cwtRail||v('D25'));
@@ -1139,7 +1139,7 @@ window.SPEC_CWT_DIRECTION=Object.freeze({
    cells[travelAddr]=formatTravelMm(cells[travelAddr]);
    const fatal=unresolved.filter(e=>!hiddenRows.has(cellRow(e.addr))&&/^[ABC]/.test(e.addr));
    if(fatal.length)throw Error('Công thức Export chưa tính được / Cannot evaluate '+fatal.slice(0,5).map(x=>x.addr+' '+x.error).join(' | '));
-   const twoGate=model==='MRL'&&String(eng.safe('SpecForm','D16').value)==='1D-2G'?window.SPEC_TWO_GATE_FLOORS.analyze(changes.D19_FRONT,changes.D19_REAR,changes.D19_ORDER,eng.safe('SpecForm','D18').value):null;
+   const mrGate=model==='MR'&&isSpecial&&!nx&&/2G$/.test(String(eng.safe('SpecForm','D20').value)),mrlGate=model==='MRL'&&String(eng.safe('SpecForm','D16').value)==='1D-2G';const twoGate=mrGate||mrlGate?window.SPEC_TWO_GATE_FLOORS.analyze(changes.D19_FRONT,changes.D19_REAR,changes.D19_ORDER,eng.safe('SpecForm',mrGate?'D16':'D18').value,mrGate?{entrance:eng.safe('SpecForm','D20').value,requireTopFront:false}:undefined):null;
    return {model,extraCop,skipDecoration:model==='MR'&&isSpecial&&!nx&&/^NY-30[A-D]$/.test(String(changes.MR_OBSERVATION)),doorDirection,flooringWeight:eng.safe('SpecForm',model==='MR'?'D60':'D56').value,decorationWeight:eng.safe('SpecForm',model==='MR'?'D61':'D57').value,jambDepths,powerFeeder,feeder,twoGate,poHallMaterials,rails:model==='MRL'?mrlGuideRails(...['D13','D17','D35','D26','D24'].map(a=>eng.safe('SpecForm',a).value),isSpecial?(validation.mrlStudy||null):undefined):null,cells,hiddenRows,removedFeatures,includedFeatures,sections,hiddenHall,hallLanternExportRows,totalFormulaUnresolved:unresolved.length,fatal,traction:model==='MR'?(nx?{...duty,found:null}:mrStudy?{...duty,found:{motor:feeder?.motor,sheave:/PM(?:F)?0(?:15|21)S/i.test(mrStudy.traction)?500:410,rope:'Ø'+String(mrStudy.rope).replace('x',' × ')}}:mrDutyBySpec(eng)):null,mrlMotor:model==='MRL'?mrlMotorBySpec(eng):null};
  }
  // Material thickness for MR and MRL Version2; applied only when technical export is enabled.
@@ -1631,7 +1631,7 @@ window.SPEC_CWT_DIRECTION=Object.freeze({
      for(const c of cells){
        if(!/^[B-Z]+\d+$/.test(c.getAttribute('r')||''))continue;
        const value=read(c).trim();if(!value)continue;
-       if(c!==b&&!/^(?:T\d+(?:-\d+)?\/B|[35]K|Mitsubishi Standard)\.?$/i.test(value))continue;
+       if(c!==b&&!/^(?:T\d+(?:-\d+)?\/B|[35]K|Mitsubishi Standard)\.?$/i.test(value)&&!/^Dự trù (?:T89\/B|5K) \(/.test(value))continue;
        updateCell(x,c,value.replace(/\.$/,''));c.setAttribute('s',String(plainStyle(c.getAttribute('s'))));
      }
    }
@@ -5649,7 +5649,7 @@ async function styleHoistwayPartitionNote(zip,x){
      for(const row of all(x,'row')){
        const label=read(rowCell(row,'A')).replace(/\s+/g,' ').trim(),c=rowCell(row,'C');if(!c)continue;
        if(/^(?:Tầng phục vụ|Service floor)(?:\s|\(|$)/i.test(label)){updateCell(x,c,'Front: '+doc.twoGate.front.join(', ')+'\nRear: '+doc.twoGate.rear.join(', '));row.setAttribute('ht',String(Math.max(Number(row.getAttribute('ht'))||0,35)));row.setAttribute('customHeight','1');}
-       if(/^(?:Bảng điều khiển\s*(?:\(Car operation panel\)|Car operation panel)?|Car operation panel)$/i.test(label)){
+       if(model==='MRL'&&/^(?:Bảng điều khiển\s*(?:\(Car operation panel\)|Car operation panel)?|Car operation panel)$/i.test(label)){
          const old=child(c,'is'),value=read(c);if(!value)continue;
          let inline=old;if(!inline||!all(inline,'r').length){inline=make('is');if(old)c.removeChild(old);for(const e of Array.from(c.children))if(['v','f'].includes(e.localName))e.remove();c.setAttribute('t','inlineStr');appendRun(inline,value,false);c.append(inline);}
          appendRun(inline,'\n2 bảng / 1 thang',false);if(!doc.onlyVi)appendRun(inline,'\n2 panels / 1 elevator',true);
