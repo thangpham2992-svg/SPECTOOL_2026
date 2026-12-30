@@ -766,7 +766,7 @@ window.SPEC_SOURCE_CHECK=function(model,changes,db){
   if(isOn&&String(option.value).trim().toUpperCase()==='X')issue('SpecForm!E'+r,addr,`${db.sheets.SpecForm['B'+r]} không được áp dụng trong Group Control hiện tại / Feature unavailable (Option X)`);
   verified.push('SpecForm!E'+r);
  }
- // HE-B is an optional feature but needs BOTH DKO-TB and EXCL selected.
+ // HE-B requires DKO-TB and EXCL; EXCL-C is independent and optional.
  // Do not auto-enable dependencies: expose the missing features so the user
  // can decide explicitly. This applies to MR and MRL and also protects Export.
  {
@@ -779,7 +779,7 @@ window.SPEC_SOURCE_CHECK=function(model,changes,db){
      const missing=['DKO-TB','EXCL'].filter(code=>!selected(code));
      if(missing.length){
        const heb=featureByCode['he-b'];
-       issue('Feature!HE-B-Dependencies',heb||'','HE-B chỉ áp dụng khi đồng thời chọn DKO-TB và EXCL. Còn thiếu: '+missing.join(' và ')+'. / HE-B requires both DKO-TB and EXCL.');
+       issue('Feature!HE-B-Dependencies',heb||'','HE-B yêu cầu DKO-TB và EXCL. Còn thiếu: '+missing.join(' và ')+'. / HE-B requires DKO-TB and EXCL.');
      }else verified.push('Feature HE-B: DKO-TB and EXCL selected');
    }
  }

@@ -1185,7 +1185,7 @@ function renderFeatures(){
   if(fCode==='HE-B'){
    const selected=name=>features.some(z=>(window.SPEC_V52_FEATURES?.canonical(z.code)||z.code)===name&&featureIsSelected(z));
    const missing=['DKO-TB','EXCL'].filter(name=>!selected(name));
-   line.title='HE-B chỉ hợp lệ khi chọn cả DKO-TB và EXCL / Requires both DKO-TB and EXCL.';
+   line.title='HE-B yêu cầu DKO-TB và EXCL; EXCL-C là tùy chọn / Requires DKO-TB and EXCL; EXCL-C optional.';
    if(missing.length){const requirement=document.createElement('small');requirement.className='feature-dependency-note';
     requirement.textContent='Yêu cầu / Requires: DKO-TB + EXCL'+(chk.checked?' (còn thiếu / missing: '+missing.join(', ')+')':'');
     desc.append(requirement);}
@@ -1229,7 +1229,7 @@ function renderFeatures(){
    if(code==='HE-B'&&chk.checked){
      const active=c=>sourceFeatureRows().some(f=> (window.SPEC_V52_FEATURES?.canonical(f.code)||f.code)===c&&featureIsSelected(f));
      const missing=['DKO-TB','EXCL'].filter(c=>!active(c));
-     if(missing.length)status('HE-B yêu cầu chọn đồng thời DKO-TB và EXCL. Còn thiếu: '+missing.join(', '));
+     if(missing.length)status('HE-B yêu cầu DKO-TB và EXCL. Còn thiếu: '+missing.join(', '));
    }tabs.querySelectorAll('.feature-tab').forEach(b=>{const group=tables.find(t=>b.textContent===(({TblFeature_Emergency:'Khẩn cấp / Emergency',TblFeature_Operation:'Vận hành / Operation',TblFeature_Door:'Cửa / Door',TblFeature_Signal:'Tín hiệu / Signal',TblFeature_Traffic:'Giao thông / Traffic'})[t]||t));if(group)b.classList.toggle('feature-tab-selected',features.some(x=>x.table===group&&featureIsSelected(x)))});
    // v5.8.41: EVRC-C (not EVRC-S) is mandatory with NSCR-C/AS/SCS-B/NS-CB
    // for MR C760/C770/C780 and MRL V02 M*/P* COP codes.
@@ -2446,7 +2446,8 @@ function refreshMRLOverheadMinimum(adjustIfBelow=false){
  }
 }
 // v5.8.75: factory-requested defaults for NEXIEZ-MR hospital-bed models.
-const BED_DEFAULT_FEATURES=new Set(['DKO-TB','HE-B','EXCL','EXCLC']);
+// HE-B requires EXCL; EXCL-C is independent and not an automatic BED requirement.
+const BED_DEFAULT_FEATURES=new Set(['DKO-TB','HE-B','EXCL']);
 // Select only the codes authorized for this model, package and controller.
 // EXCL-C and EXCLC are alternate spellings of the same feature, not two options.
 function bedUseFeatureRows(){
@@ -4437,7 +4438,7 @@ async function exportFinalExcel(){
 // R107: optional read-only graphics. Only loaded on explicit preview or single MRL PDF export.
 // Renderer compatibility is based on its public API, not exact release equality.
 // A newer compatible engine may be served during a GitHub Pages deployment.
-const DESIGN_ENGINE_REVISION='R174306';
+const DESIGN_ENGINE_REVISION='R174308';
 const DESIGN_ENGINE_API=1;
 let designPreviewLoading;
 function loadDesignPreview(){

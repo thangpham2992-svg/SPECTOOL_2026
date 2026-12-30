@@ -6048,7 +6048,8 @@ function bankText(mode,banks){return mode+(Number.parseInt(mode,10)>1&&banks.len
 function poFeatureSelection(features,{mr=false,stops,group,bed=false,melco=false}={}){
  const show=[],hide=[],seen=new Set();
  const norm=c=>String(c||'').trim().toUpperCase();
- const required=new Set(mr&&bed?['DKO-TB','HE-B','EXCL','EXCL-C','EXCLC']:!mr?['FCC-A','FCC-P',...(melco?['MBS','MBS-2D','MULTI - BEAM DOOR SENSOR']:[])]:[]);
+ const required=new Set(mr&&bed?['DKO-TB','HE-B','EXCL']:!mr?['FCC-A','FCC-P',...(melco?['MBS','MBS-2D','MULTI - BEAM DOOR SENSOR']:[])]:[]);
+ if((features||[]).some(f=>norm(f.code)==='HE-B'&&norm(f.option)!=='X')){required.add('DKO-TB');required.add('EXCL');}
  for(const f of features||[]){
   const code=norm(f.code),status=norm(f.option);if(!code||seen.has(code))continue;seen.add(code);
   let reason='';
@@ -6257,8 +6258,10 @@ function makeDraft(v,meta={}){
  }
  else if(melco){fout.push('MBS-2D','Safety switch for Governor Tension Sheave','Lazy-side door close confirmation sw. (Hall)','Governor type based on EN81-20','Safety gear based on EN81-20');featureAudit.poNote=ROOT.SPEC_EXPORT?.melcoPONoteLines?.(speed)||[];}
  // NEW PO 131: standard features still required in ordering specification.
- const expected=bed?(meta.bedRequiredFeatures??['DKO-TB','HE-B','EXCL','EXCL-C']):!mr?[...(Number(stops)>=3?['FCC-P']:[]),...(Number(stops)>=6?['FCC-A']:[]),...(melco?['MBS-2D']:[])]:[];
- const absent=expected.filter(code=>!fout.includes(code));
+ const expected=bed?(meta.bedRequiredFeatures??['DKO-TB','HE-B','EXCL']):!mr?[...(Number(stops)>=3?['FCC-P']:[]),...(Number(stops)>=6?['FCC-A']:[]),...(melco?['MBS-2D']:[])]:[];
+ const requiredFeatures=new Set(expected.filter(code=>!['EXCL-C','EXCLC'].includes(String(code).toUpperCase())));
+ if(fout.includes('HE-B')){requiredFeatures.add('DKO-TB');requiredFeatures.add('EXCL');}
+ const absent=[...requiredFeatures].filter(code=>!fout.includes(code));
  if(absent.length)blocked.push('NEW PO 131/144: Tính năng bắt buộc chưa có trong XLS: '+absent.join(', ')+'. Kiểm tra Input/Check Spec và xuất lại; Word không tự thêm.');
 
  // NEW PO 121: ABP only as an option for simplex >=3 stops; standard for duplex+.
