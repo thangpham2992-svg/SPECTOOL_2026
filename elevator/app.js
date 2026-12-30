@@ -1544,7 +1544,12 @@ function syncLandingPaintFromCar(previous){
 }
 
 function refreshR160Inputs(){
- const mr=$('model').value==='MR'&&mrSpecialActive()&&!nexwayActive(),mrl=$('model').value==='MRL';if(!mr&&!mrl)return;
+ const mr=$('model').value==='MR'&&mrSpecialActive()&&!nexwayActive(),mrl=$('model').value==='MRL';
+ if(!mr&&!mrl){
+  const wrap=document.querySelector('.r160-gate-floors');if(wrap){wrap.hidden=true;wrap.style.display='none';const ordinary=activeInput('D17');if(ordinary){ordinary.hidden=false;ordinary.style.display='';}}
+  const opens=activeInput('TWO_GATE_OPENS');if(opens){opens.hidden=true;opens.disabled=true;}
+  return;
+ }
  const floorCell=mr?'D17':'D19',entranceCell=mr?'D20':'D16',stopCell=mr?'D16':'D18';
  const analyze=(front,rear)=>window.SPEC_TWO_GATE_FLOORS.analyze(front,rear,changes.D19_ORDER,currentValue(stopCell),mr?{entrance:currentValue(entranceCell),requireTopFront:false}:undefined);
  const hl=mrl?activeInput('D30'):null,bn=!specialActive()&&String(currentValue('D41'))==='BN1';
@@ -1554,17 +1559,44 @@ function refreshR160Inputs(){
   if(!specialActive()&&bn&&hl.tagName==='SELECT'){let v=String(currentValue('D30'));if(!['2200','2300'].includes(v)){v=['2250','2260','2500'].includes(v)?'2300':'2200';changes.D30=v;}hl.replaceChildren(new Option('2400', '2200'),new Option('2500','2300'));hl.value=v;changes.D30=v;hl.disabled=false;delete hl.dataset.cfLocked;hl.closest('.field')?.classList.remove('cf-locked','locked');}
  }
  const original=activeInput(floorCell);if(!original)return;
+ // Keep Stops numeric for the Technical Study. This separate choice represents
+ // the aggregate number of openings (Front + Rear) for MR Non Alpha 2D-2G.
+ const opensActive=mr&&String(currentValue(entranceCell))==='2D-2G';
+ const stopInput=activeInput(stopCell);
+ let opensInput=activeInput('TWO_GATE_OPENS');
+ if(opensActive&&stopInput&&!opensInput){
+  opensInput=document.createElement('select');opensInput.dataset.cell='TWO_GATE_OPENS';opensInput.setAttribute('aria-label','Số lần mở cửa (Opens)');
+  opensInput.id='spec-TWO_GATE_OPENS';opensInput.title='Số cửa mở = tổng số tầng phục vụ Front và Rear';
+  stopInput.insertAdjacentElement('afterend',opensInput);
+  opensInput.addEventListener('change',()=>{changes.TWO_GATE_OPENS=opensInput.value;invalidateCheck();});
+ }
+ function syncOpens(){
+  const opensInput=activeInput('TWO_GATE_OPENS');
+  if(!opensInput)return;
+  const opensActive=mr&&String(currentValue(entranceCell))==='2D-2G';
+  opensInput.hidden=!opensActive;opensInput.disabled=!opensActive;opensInput.style.display=opensActive?'':'none';
+  if(!opensActive){delete changes.TWO_GATE_OPENS;return;}
+  const n=Number(currentValue(stopCell)),a=analyze(changes.D19_FRONT,changes.D19_REAR);
+  const values=Number.isInteger(n)&&n>0?Array.from({length:n+1},(_,i)=>String(n+i)):[];
+  const valid=a.errors.length===0;
+  const autoLabel=valid?'Tự động – '+a.notation:'Tự động theo Front/Rear';
+  opensInput.replaceChildren(new Option(autoLabel,''),...values.map(v=>new Option(n+'S/'+v+'O',v)));
+  if(!values.includes(String(changes.TWO_GATE_OPENS??'')))delete changes.TWO_GATE_OPENS;
+  opensInput.value=String(changes.TWO_GATE_OPENS??'');
+ }
+
  const gate=/2G$/.test(String(currentValue(entranceCell))),box=original.closest('.field');if(!box)return;
  let wrap=box.querySelector('.r160-gate-floors');
  if(!wrap){wrap=document.createElement('div');wrap.className='r160-gate-floors';wrap.style.cssText='display:grid;gap:5px;width:100%';
   for(const side of ['FRONT','REAR']){const line=document.createElement('div');line.style.cssText='display:grid;grid-template-columns:60px minmax(0,1fr);align-items:center;gap:6px';const label=document.createElement('label');label.textContent=side==='FRONT'?'Front':'Rear';const inp=document.createElement('input');inp.type='text';inp.dataset.cell='D19_'+side;inp.id='spec-D19_'+side;inp.setAttribute('aria-label','Tầng phục vụ – '+label.textContent);inp.placeholder='Tên tầng, cách nhau bằng dấu phẩy';label.htmlFor=inp.id;line.append(label,inp);wrap.append(line);
-   const save=()=>{changes[inp.dataset.cell]=inp.value;const a=analyze(changes.D19_FRONT,changes.D19_REAR);changes[floorCell]=a.ordered.join(', ');original.value=changes[floorCell];refreshMRLFloorLimit();invalidateCheck();};inp.addEventListener('input',save);inp.addEventListener('change',save);
+   const save=()=>{changes[inp.dataset.cell]=inp.value;const a=analyze(changes.D19_FRONT,changes.D19_REAR);changes[floorCell]=a.ordered.join(', ');original.value=changes[floorCell];syncOpens();refreshMRLFloorLimit();invalidateCheck();};inp.addEventListener('input',save);inp.addEventListener('change',save);
   }box.append(wrap);
  }
  const front=wrap.querySelector('[data-cell="D19_FRONT"]'),rear=wrap.querySelector('[data-cell="D19_REAR"]');
  original.hidden=gate;original.style.display=gate?'none':'';wrap.hidden=!gate;wrap.style.display=gate?'grid':'none';front.hidden=!gate;rear.hidden=!gate;front.disabled=!gate;rear.disabled=!gate;
  if(gate){if(!Object.hasOwn(changes,'D19_ORDER'))changes.D19_ORDER=String(currentValue(floorCell));if(!Object.hasOwn(changes,'D19_FRONT'))changes.D19_FRONT='';if(!Object.hasOwn(changes,'D19_REAR'))changes.D19_REAR='';front.value=String(changes.D19_FRONT);rear.value=String(changes.D19_REAR);const a=analyze(front.value,rear.value);changes[floorCell]=a.ordered.length?a.ordered.join(', '):String(changes.D19_ORDER);original.value=changes[floorCell];}
  else{original.value=String(currentValue(floorCell));}
+ syncOpens();
 }
 
 
@@ -4405,7 +4437,7 @@ async function exportFinalExcel(){
 // R107: optional read-only graphics. Only loaded on explicit preview or single MRL PDF export.
 // Renderer compatibility is based on its public API, not exact release equality.
 // A newer compatible engine may be served during a GitHub Pages deployment.
-const DESIGN_ENGINE_REVISION='R174305';
+const DESIGN_ENGINE_REVISION='R174306';
 const DESIGN_ENGINE_API=1;
 let designPreviewLoading;
 function loadDesignPreview(){

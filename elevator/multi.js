@@ -89,7 +89,7 @@ window.addEventListener('message',async e=>{
 function createFrame(name,frameModel){
  const frame=make('iframe');frame.title=name;frame.hidden=true;
  const ready=new Promise(resolve=>frame.addEventListener('load',resolve,{once:true}));
- frame.src='spec.html?v=R174305&model='+(['NX','NXR'].includes(frameModel)?frameModel+'&nexway=1':frameModel);document.querySelector('main').append(frame);
+ frame.src='spec.html?v=R174306&model='+(['NX','NXR'].includes(frameModel)?frameModel+'&nexway=1':frameModel);document.querySelector('main').append(frame);
  return {name,model:frameModel,frame,ready,nonAlpha:['NX','NXR'].includes(frameModel),location:{text:""},commercial:{},hoistwayPartition:false,ownerFlooring:false};
 }
 function add(){
@@ -671,6 +671,14 @@ function drawSection(section,cache,matrix,from,to,view){
   if(!buckets.has(group))buckets.set(group,[]);buckets.get(group).push({f,row,owner,id});
  }
  if(section==='I')for(const rows of buckets.values()){
+  // Service floors must follow Stops regardless of which model/entrance is first.
+  const stop=rows.find(x=>x.f.semantic==='K9_Stops');
+  if(stop){
+   const keys=['common:two-gate-opens','K10_SFloor','common:D19_FRONT','common:D19_REAR'];
+   const floorRows=keys.flatMap(key=>rows.filter(x=>x.f.semantic===key));
+   for(const item of floorRows)rows.splice(rows.indexOf(item),1);
+   rows.splice(rows.indexOf(stop)+1,0,...floorRows);
+  }
   const use=rows.find(x=>x.row.some(f=>f?.key==='D12')||/Loại thang|Elevator use/i.test(x.f.title||''));
   const obs=rows.find(x=>x.f.semantic==='common:observation');
   if(use&&obs){rows.splice(rows.indexOf(obs),1);rows.splice(rows.indexOf(use)+1,0,obs);}
